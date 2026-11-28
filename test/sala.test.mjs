@@ -64,7 +64,7 @@ export default async function (t) {
     ]);
     t.eq("epico, grimdark e «fantasy» minuscolo sono un reparto solo", r.filter((x) => x.nome.toLowerCase() === "fantasy").length, 1);
     t.eq("e ci stanno tutti e tre", r.find((x) => x.nome === "Fantasy")?.quanti, 3);
-    t.eq("i generi in ordine, poi fumetti e manga, e chi non ne ha chiude", r.map((x) => x.nome).join(" > "), `Fantasy > Horror > Fumetti > Manga > ${SENZA_GENERE}`);
+    t.eq("prima i libri (i generi in ordine, poi chi non ne ha), poi fumetti e manga", r.map((x) => x.nome).join(" > "), `Fantasy > Horror > ${SENZA_GENERE} > Fumetti > Manga`);
     t.eq("un fumetto fantasy sta fra i fumetti", r.find((x) => x.nome === "Fumetti")?.quanti, 1);
   }
 
@@ -85,6 +85,21 @@ export default async function (t) {
     const joe = r.autori.filter((a) => /abercrombie/i.test(a.nome));
     t.eq("«Abercrombie, Joe» e «Joe Abercrombie» sono un autore", joe.length, 1);
     t.eq("e la sua saga sta in ordine di lettura", joe[0]?.libri.map((v) => v.libro.sagaOrder).join(""), "123");
+  }
+
+  // ---- un volume senza autore sta con la sua saga ------------------------
+  {
+    const r = repartiDi([
+      libro("Berserk v10", "", "", { fileType: "cbz", saga: "Berserk", sagaOrder: 10 }),
+      libro("Berserk v2", "", "", { fileType: "cbz", saga: "Berserk", sagaOrder: 2 }),
+      libro("Berserk v1", "", "", { fileType: "cbz", saga: "berserk", sagaOrder: 1 }),
+      libro("Asterix il gallico", "", "", { fileType: "cbz", saga: "Asterix" }),
+      libro("Albo sciolto", "", "", { fileType: "cbz" }),
+      libro("Watchmen", "Alan Moore", "", { fileType: "cbz", saga: "Watchmen" }),
+    ])[0];
+    t.eq("la targa dice la saga, e chi non ha né autore né saga chiude", r.autori.map((a) => a.nome).join(" > "), `Alan Moore > Asterix > Berserk > ${SENZA_AUTORE}`);
+    t.eq("i volumi della saga in ordine di lettura, non di titolo", r.autori.find((a) => a.nome === "Berserk")?.libri.map((v) => v.libro.sagaOrder).join(" "), "1 2 10");
+    t.eq("chi ha un autore resta sotto il suo autore", r.autori.find((a) => a.nome === "Alan Moore")?.libri.length, 1);
   }
 
   // ---- le misure: stabili, e una saga è una collana ----------------------
@@ -201,10 +216,22 @@ export default async function (t) {
     const pianta2 = (o) => (o.x1 - o.x0) * (o.z1 - o.z0);
     t.vicino(
       "dove non c'è uno scaffale si passa",
-      p.ostacoli.reduce((n, o) => n + pianta2(o), 0),
+      p.ostacoli.filter((o) => !o.arredo).reduce((n, o) => n + pianta2(o), 0),
       p.moduli.length * SCAFFALE.largo * SCAFFALE.fondo,
       1e-6
     );
+    // gli arredi dell'ingresso non si attraversano, e non chiudono niente:
+    // stanno nella stanza, fuori dalla navata e lontano dagli scaffali
+    t.eq("ogni arredo è un ostacolo", p.ostacoli.filter((o) => o.arredo).length, p.arredi.length);
+    t.c("e ce ne sono", p.arredi.length > 0, "");
+    for (const o of p.ostacoli.filter((x) => x.arredo)) {
+      t.c(`il ${o.arredo} sta dentro la stanza`, o.x0 > p.confini.x0 && o.x1 < p.confini.x1 && o.z1 < p.confini.z1 - 2 * RAGGIO, JSON.stringify(o));
+      t.c(`il ${o.arredo} lascia libera la navata`, o.x1 < -0.8 || o.x0 > 0.8, JSON.stringify(o));
+      t.c(`fra il ${o.arredo} e gli scaffali si passa`, o.z0 > 2 * RAGGIO + 0.2, JSON.stringify(o));
+      let contro = { x: (o.x0 + o.x1) / 2, z: o.z1 + RAGGIO + 0.3 };
+      for (let i = 0; i < 100; i++) contro = muovi(contro, 0, -0.03, p);
+      t.c(`il ${o.arredo} non si attraversa`, contro.z >= o.z1 + RAGGIO - 1e-9, String(contro.z));
+    }
 
     // davanti a ogni scaffale ci si può stare, e lo si guarda
     let murati = 0;

@@ -5076,6 +5076,13 @@ const SCENE = [
             await p.keyboard.press("e");
             return false;
           }, 60000, `${come}: il libro preso non si apre nel lettore`);
+          // si chiude da lettore, a pagina disegnata: chiuso mentre epub.js
+          // impagina, epub.js lancia dalla sua coda (`_display`), e quello
+          // non è della sala
+          await finche(async () => {
+            for (const f of p.frames()) if ((await f.evaluate(() => document.body?.innerText || "").catch(() => "")).includes(FRASE)) return true;
+            return false;
+          }, 20000, `${come}: il libro aperto dalla sala non mostra il testo`);
           await p.getByRole("button", { name: "Chiudi il libro" }).click();
           await finche(async () => !(await p.locator('[aria-label="Chiudi il libro"]').count()), 5000, `${come}: il libro non si chiude`);
           if (blocca) {
