@@ -986,6 +986,9 @@ export default function Library({
   onOpenBook,
   onReadAt,
   onSala = null,
+  // il giro di «🪄 Completa le schede» vive in App (`completaLeSchede`)
+  completa = null,
+  onCompleta,
   notify,
   localIds,
   onImported,
@@ -2224,6 +2227,44 @@ export default function Library({
   const [titoli, setTitoli] = useState(null);
   // le saghe proposte dai titoli (`saghePropose`): stessa forma, stesso pannello
   const [saghe, setSaghe] = useState(null);
+  // COMPLETA LE SCHEDE: le proposte del giro (in App) si ricordano sul
+  // dispositivo; qui si contano e si guardano. Con proposte che aspettano,
+  // il tasto apre quelle; senza, fa partire il giro sui libri non ancora visti.
+  const [schede, setSchede] = useState(null);
+  const [proposteSchede, setProposteSchede] = useState(0);
+  useEffect(() => {
+    if (!manutenzione) return;
+    let vivo = true;
+    import("../lib/completaSchede.js").then((L) => vivo && setProposteSchede(L.proposteVive(L.leggiMemoria().proposte, books).length));
+    return () => {
+      vivo = false;
+    };
+  }, [manutenzione, books, completa?.proposte, !!completa]);
+  async function completaSchedeOra() {
+    const L = await import("../lib/completaSchede.js");
+    const vive = L.proposteVive(L.leggiMemoria().proposte, booksRef.current);
+    if (!vive.length) {
+      onCompleta?.();
+      return;
+    }
+    setSchede({ vive, proposte: vive.map(L.rigaDelPannello), scelti: new Set(vive.map((p) => p.chiave)) });
+  }
+  async function applicaSchede() {
+    const L = await import("../lib/completaSchede.js");
+    const { vive, scelti } = schede;
+    setSchede(null);
+    const { libri, cambiati } = L.applica(booksRef.current, vive, scelti);
+    if (cambiati.length) {
+      updateBooks(libri);
+      for (const id of cambiati) timbraScheda(id);
+    }
+    // anche quelle lasciate senza spunta se ne vanno: sono una scelta
+    const guardate = new Set(vive.map((p) => p.chiave));
+    const m = L.leggiMemoria();
+    L.scriviMemoria({ ...m, proposte: m.proposte.filter((p) => !guardate.has(p.chiave)) });
+    setProposteSchede(0);
+    notify?.(cambiati.length ? `🪄 ${cambiati.length} ${cambiati.length === 1 ? "scheda completata" : "schede completate"}` : "Nessuna scheda cambiata");
+  }
 
   async function proponiSagheOra() {
     const { saghePropose, fraseSaga } = await import("../lib/sagaBooks.js");
@@ -3154,6 +3195,27 @@ export default function Library({
             >
               ✍ Ripulisci i titoli
             </button>
+            {/* autore, genere e saga da Hardcover (chiesto dal lettore): il
+                giro sta in App, qui il tasto e le proposte */}
+            {onCompleta && (
+              <button
+                onClick={completaSchedeOra}
+                disabled={!!completa}
+                style={{
+                  padding: "7px 16px",
+                  borderRadius: R.piccolo,
+                  border: `1px solid ${proposteSchede ? `${C.accent}88` : C.border}`,
+                  color: completa ? C.muted : C.text,
+                  fontSize: F.nota,
+                }}
+              >
+                {completa
+                  ? `🪄 Completo le schede${completa.totale ? ` · ${completa.i + 1}/${completa.totale}` : "…"}`
+                  : proposteSchede
+                    ? `🪄 Completa le schede · ${proposteSchede} da guardare`
+                    : "🪄 Completa le schede"}
+              </button>
+            )}
             {/* le saghe che il titolo dice diverse dalla scheda: si propongono */}
             <button
               onClick={proponiSagheOra}
@@ -3687,6 +3749,26 @@ export default function Library({
           onVai={sistemaSaghe}
         />
       )}
+      {schede && (
+        <SceltaTitoli
+          titolo="🪄 Completa le schede"
+          spiega="Da Hardcover: chi l'ha scritto, il genere, e la serie col suo numero, solo dove la scheda non li ha. Guarda e spunta: quello che lasci non si tocca, e quello che hai già scritto resta com'è."
+          verbo="Completa"
+          proposte={schede.proposte}
+          scelti={schede.scelti}
+          onCambia={(id) =>
+            setSchede((t) => {
+              if (!t) return t;
+              const scelti = new Set(t.scelti);
+              if (scelti.has(id)) scelti.delete(id);
+              else scelti.add(id);
+              return { ...t, scelti };
+            })
+          }
+          onChiudi={() => setSchede(null)}
+          onVai={applicaSchede}
+        />
+      )}
       {titoli && (
         <SceltaTitoli
           proposte={titoli.proposte}
@@ -3952,19 +4034,22 @@ function SceltaTitoli({
                 {p.sopra && (
                   <span style={{ display: "block", color: C.text, fontSize: F.piccolo, overflowWrap: "anywhere" }}>{p.sopra}</span>
                 )}
-                <span
-                  style={{
-                    display: "block",
-                    color: C.muted,
-                    fontSize: F.minuscolo,
-                    textDecoration: "line-through",
-                  }}
-                >
-                  {p.da}
-                </span>
+                {p.da && (
+                  <span
+                    style={{
+                      display: "block",
+                      color: C.muted,
+                      fontSize: F.minuscolo,
+                      textDecoration: "line-through",
+                    }}
+                  >
+                    {p.da}
+                  </span>
+                )}
                 <span style={{ display: "block", color: C.text, fontSize: F.corpo, marginTop: 2 }}>
                   {p.a}
                 </span>
+                {p.nota && <span style={{ display: "block", color: C.muted, fontSize: F.piccolo, marginTop: 2 }}>{p.nota}</span>}
               </span>
             </button>
           );

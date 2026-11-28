@@ -132,6 +132,12 @@ copertina che sta per comparire sullo schermo partono il suo titolo e il suo
 autore, e se Hardcover ha la copertina l'app la mostra caricandola da
 `assets.hardcover.app` (che vede la richiesta, come per ogni immagine). Non
 si salva e non viaggia: si ricorda solo il suo indirizzo, sul dispositivo.
+E con **«🪄 Completa le schede»** (Libreria › Manutenzione), solo quando lo
+tocchi: per ogni scheda a cui mancano autore, genere o saga partono il suo
+titolo e, se l'hai scritto, il suo autore (per una saga, solo il suo primo
+volume); le schede già complete non partono. Quel che Hardcover risponde
+diventa una proposta che resta sul dispositivo finché non la guardi, e non
+viaggia; viaggia solo quel che spunti, come ogni scheda.
 Siccome la chiave è tua, Hardcover sa che quelle ricerche vengono dal tuo
 account. L'uso dei dati da parte di Hardcover è regolato dalle sue
 condizioni e dalla sua privacy policy, su hardcover.app.

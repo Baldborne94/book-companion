@@ -5102,6 +5102,85 @@ const SCENE = [
       return { guasti };
     },
   },
+  {
+    // COMPLETA LE SCHEDE (chiesto dal lettore: «puoi identificare tu
+    // l'autore, il genere, la saga e distinguere tra serie e libri
+    // singoli?»). Le risposte del finto Hardcover sono quelle vere del 28
+    // novembre, ridotte. Il giro vive in App e si vede in fondo; le proposte
+    // si spuntano in Manutenzione; quello che si lascia non si tocca.
+    nome: "completa le schede: Hardcover propone autore, genere e saga, il lettore spunta, e solo quel che manca si scrive",
+    async fai({ browser }) {
+      const libri = [
+        { id: "b1", title: "Berserk v01 (2019) (Digital) (aKraa)", author: "", genre: "", saga: "Berserk", sagaOrder: 1, fileType: "cbz", addedAt: 1 },
+        { id: "b2", title: "Berserk v02", author: "", genre: "", saga: "Berserk", sagaOrder: 2, fileType: "cbz", addedAt: 2 },
+        { id: "bs", title: "Blood Song", author: "Anthony Ryan", genre: "", saga: "", fileType: "epub", addedAt: 3 },
+        { id: "du", title: "Dune", author: "Frank Herbert", genre: "Fantascienza", saga: "", fileType: "epub", addedAt: 4 },
+        { id: "ro", title: "Il nome della rosa", author: "Umberto Eco", genre: "", saga: "", fileType: "epub", addedAt: 5 },
+        // già completa: non si cerca. Di un altro autore, o l'app metterebbe
+        // da sola Blood Song nella sua saga (la deduzione dai fratelli)
+        { id: "tl", title: "Tower Lord", author: "Qualcun Altro", genre: "Fantasy", saga: "Altra saga", sagaOrder: 2, fileType: "epub", addedAt: 6 },
+      ];
+      const autore = (name, contribution = "Author") => ({ author: { name }, contribution });
+      const RISPOSTE = {
+        "Berserk 1": [{ title: "Berserk, Vol. 1", contributions: [autore("Kentaro Miura"), autore("Jason DeAngelis", "Translator")], author_names: ["Kentaro Miura", "Jason DeAngelis"], genres: ["Fantasy", "Manga", "Comics", "Horror"], featured_series: { series: { name: "Berserk", primary_books_count: 42 }, position: 1, collection: false }, users_count: 753 }],
+        "Blood Song": [{ title: "Blood Song", contributions: [autore("Anthony Ryan")], author_names: ["Anthony Ryan"], genres: ["Fantasy", "Science Fiction", "Adventure"], featured_series: { series: { name: "Raven's Shadow", primary_books_count: 3 }, position: 1, collection: false }, users_count: 1325 }],
+        Dune: [
+          { title: "God Emperor of Dune", contributions: [autore("Frank Herbert")], author_names: ["Frank Herbert"], genres: ["Science Fiction"], featured_series: { series: { name: "Dune", primary_books_count: 6 }, position: 4, collection: false }, users_count: 2791 },
+          { title: "Dune", contributions: [autore("Frank Herbert")], author_names: ["Frank Herbert"], genres: ["Science Fiction", "Space Opera"], featured_series: { series: { name: "Dune", primary_books_count: 6 }, position: 1, collection: false }, users_count: 9000 },
+        ],
+      };
+      const cercate = [];
+      const d = await dispositivo(browser, {
+        misura: { viewport: { width: 1280, height: 860 } },
+        prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});
+          localStorage.setItem("bc_hardcover_key", "finta");`,
+        hardcover: async ({ query, variables }) => {
+          if (!/query_type: "Book", per_page: 10/.test(query)) return { data: { search: { results: { hits: [] } } } };
+          cercate.push(variables.q);
+          return { data: { search: { results: { hits: (RISPOSTE[variables.q] || []).map((document) => ({ document })) } } } };
+        },
+      });
+      const { p } = d;
+      const scheda = async (id) => (await libriDi(p)).find((b) => b.id === id);
+      await p.goto(`${URL_APP}?apri=libreria`);
+      await p.getByRole("button", { name: /Manutenzione/ }).first().click();
+      await p.getByRole("button", { name: /^🪄 Completa le schede$/ }).click();
+      await finche(() => p.getByRole("status").filter({ hasText: "🪄 Completo le schede" }).count(), 8000, "il giro non si vede in fondo");
+      await finche(() => p.getByRole("button", { name: /🪄 Completa le schede · 3 da guardare/ }).count(), 30000, `alla fine del giro il tasto non dice le tre proposte (cercate: ${cercate.join(" | ")})`);
+      if (cercate.filter((q) => /^Berserk/.test(q)).length !== 1) throw new Error(`i due Berserk andavano cercati una volta sola: ${cercate.join(" | ")}`);
+      if (!cercate.includes("Il nome della rosa Umberto Eco")) throw new Error("un libro non trovato col titolo non si è riprovato col nome");
+      if (cercate.some((q) => /Tower Lord/.test(q))) throw new Error("si è cercata una scheda già completa");
+
+      await p.getByRole("button", { name: /🪄 Completa le schede · 3 da guardare/ }).click();
+      const pannello = p.getByRole("heading", { name: "🪄 Completa le schede" }).locator("..");
+      await finche(() => pannello.getByText("Kentaro Miura · Fantasy").count(), 5000, "il pannello non propone l'autore di Berserk");
+      await finche(() => pannello.getByText("Fantasy · Raven's Shadow n. 1").count(), 5000, "il pannello non propone la saga di Blood Song").catch(async (e) => {
+        throw new Error(`${e.message}: ${(await pannello.innerText()).replace(/\s+/g, " ").slice(0, 600)}`);
+      });
+      await finche(() => pannello.getByText("Dune n. 1", { exact: true }).count(), 5000, "Dune non è proposto come primo della sua serie");
+      // Dune si lascia stare
+      await pannello.getByRole("button", { name: /^☑\s*Dune/ }).click();
+      await pannello.getByRole("button", { name: /^Completa/ }).click();
+      await finche(async () => (await scheda("b2"))?.author === "Kentaro Miura", 5000, "l'autore non è arrivato a tutti i volumi di Berserk");
+      const ber = await scheda("b1");
+      const bs = await scheda("bs");
+      const du = await scheda("du");
+      const ro = await scheda("ro");
+      if (ber.genre !== "Fantasy" || ber.saga !== "Berserk") throw new Error(`Berserk: ${JSON.stringify(ber)}`);
+      if (bs.author !== "Anthony Ryan" || bs.genre !== "Fantasy" || bs.saga !== "Raven's Shadow" || bs.sagaOrder !== 1) throw new Error(`Blood Song: ${JSON.stringify(bs)}`);
+      if (du.saga) throw new Error("Dune era senza spunta e ha preso la saga");
+      if (ro.author !== "Umberto Eco" || ro.genre) throw new Error(`Il nome della rosa, non trovato, è cambiato: ${JSON.stringify(ro)}`);
+      if (!(await p.evaluate((id) => localStorage.getItem(`bc_sch_${id}`), "bs"))) throw new Error("una scheda completata non è timbrata: non viaggerebbe");
+
+      // il tasto ripulito, e un secondo giro che non ricerca niente e lo dice
+      await finche(() => p.getByRole("button", { name: /^🪄 Completa le schede$/ }).count(), 5000, "dopo aver completato il tasto dice ancora delle proposte");
+      const prima = cercate.length;
+      await p.getByRole("button", { name: /^🪄 Completa le schede$/ }).click();
+      await finche(() => testoAvviso(p, /Niente di nuovo da cercare/), 8000, "il secondo giro non dice che non c'è niente di nuovo");
+      if (cercate.length !== prima) throw new Error("il secondo giro ha richiesto Hardcover per schede già cercate");
+      return { guasti: d.guasti, nota: `${prima} domande` };
+    },
+  },
 ];
 
 // OGNI ATTESA HA UN TETTO, anche quelle delle prove: una scena che non
