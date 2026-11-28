@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
-import { pianta } from "../lib/sala.js";
+import { pianta, MODI, modoDellaSala, ricordaModo } from "../lib/sala.js";
 import { creaSala } from "../lib/sala3d.js";
 import { getProgress } from "../lib/library.js";
 import { miniaturaDi } from "./BookCover.jsx";
@@ -19,6 +19,12 @@ const COMANDI = [
   ["Esc", "fermati"],
 ];
 
+const COME = {
+  genere: "per genere, e dentro per autore",
+  autore: "per autore, dalla A alla Z",
+  saga: "per saga coi volumi in ordine di lettura, e i libri singoli a parte",
+};
+
 const impronta = (libri) => libri.map((b) => `${b.id}|${b.title}|${b.author}|${b.genre}|${b.saga}|${b.series}|${b.sagaOrder}|${b.tipo}`).join("\n");
 
 export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook }) {
@@ -35,6 +41,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   const [velo, setVelo] = useState(false);
   const [guasto, setGuasto] = useState(null);
   const [elenco, setElenco] = useState(false);
+  // come stanno gli scaffali: per genere, per autore o per saga (`MODI`)
+  const [modo, setModo] = useState(modoDellaSala);
   const sbloccatoAlle = useRef(0);
 
   // la sala non si ricostruisce per un progresso o un voto cambiato: solo
@@ -42,7 +50,13 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   const segno = useMemo(() => impronta(books), [books]);
   const libri = useRef(books);
   libri.current = books;
-  const p = useMemo(() => pianta(libri.current), [segno]);
+  const p = useMemo(() => pianta(libri.current, modo), [segno, modo]);
+  // UNA TELA NUOVA PER OGNI SALA: chi se ne va rende il contesto 3D
+  // (`forceContextLoss`), e una sala ricostruita sulla stessa tela (cambio di
+  // disposizione, un libro cambiato a sala aperta) lo trovava perso e diceva
+  // che il browser non sa disegnare in 3D (preso dalla scena e2e)
+  const costruzioni = useRef(0);
+  const versione = useMemo(() => ++costruzioni.current, [p]);
   const azioni = useRef({});
   azioni.current = { onRead, onOpenBook };
 
@@ -165,7 +179,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
 
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 40, background: C.bg, animation: "bc-fade-in 0.3s ease-out", userSelect: "none" }}>
-      <canvas ref={tela} aria-label="La sala della biblioteca" style={{ width: "100%", height: "100%", display: "block", cursor: stato.libero ? "grab" : "default" }} />
+      <canvas key={versione} ref={tela} aria-label="La sala della biblioteca" style={{ width: "100%", height: "100%", display: "block", cursor: stato.libero ? "grab" : "default" }} />
 
       {pronta && !guasto && !fermo && (
         <>
@@ -252,10 +266,37 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               <>
                 <p style={{ color: C.muted, fontSize: F.nota, margin: "0 0 18px" }}>
                   {p.libri > 0
-                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, per genere e per autore.`
+                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, ${COME[modo]}.`
                     : "Gli scaffali sono vuoti: i libri che aggiungi in Libreria li trovi qui."}
                 </p>
-                <button style={principale} onClick={entra}>{entrato ? "Riprendi" : "Entra"}</button>
+                <div role="group" aria-label="Come stanno gli scaffali" style={{ display: "inline-flex", flexWrap: "wrap", justifyContent: "center", borderRadius: R.tondo, border: `1px solid ${C.border}`, overflow: "hidden", marginBottom: 18 }}>
+                  {MODI.map((m) => {
+                    const attivo = m.id === modo;
+                    return (
+                      <button
+                        key={m.id}
+                        aria-pressed={attivo}
+                        onClick={() => {
+                          if (attivo) return;
+                          ricordaModo(m.id);
+                          setModo(m.id);
+                        }}
+                        style={{
+                          minHeight: 44,
+                          padding: "0 16px",
+                          fontSize: F.nota,
+                          color: attivo ? C.accent : C.muted,
+                          background: attivo ? `${C.accent}1f` : "transparent",
+                        }}
+                      >
+                        {m.nome}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div>
+                  <button style={principale} onClick={entra}>{entrato ? "Riprendi" : "Entra"}</button>
+                </div>
                 <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px", margin: "20px auto 0", maxWidth: px(420), textAlign: "left", fontSize: F.nota }}>
                   {COMANDI.filter(([chi]) => !stato.libero || (chi !== "Esc" && chi !== "Mouse")).map(([chi, cosa]) => (
                     <div key={chi} style={{ display: "contents" }}>

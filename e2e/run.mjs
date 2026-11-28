@@ -5050,7 +5050,18 @@ const SCENE = [
           await p.getByRole("button", { name: /Entra nella sala/ }).click();
           const sala = p.locator("canvas[aria-label='La sala della biblioteca']").locator("..");
           await finche(() => sala.getByRole("button", { name: "Entra", exact: true }).count(), 30000, `${come}: la sala non si apre`);
-          await sala.getByRole("button", { name: /^Senza genere/ }).click();
+          // la seconda volta per autore (chiesto dal lettore: «scegli se vedere
+          // gli scaffali per autore, saghe e libri singoli, o per genere»): la
+          // sala si ricostruisce, e la scelta si ricorda
+          const reparto = blocca ? /^Senza genere/ : /^Autori A/;
+          if (!blocca) {
+            await sala.getByRole("button", { name: "Per autore", exact: true }).click();
+            await finche(() => sala.getByRole("button", { name: reparto }).count(), 30000, "scelto «Per autore», i reparti non sono per lettera").catch(async (e) => {
+              throw new Error(`${e.message}: ${(await sala.innerText()).replace(/\s+/g, " ").slice(0, 300)}`);
+            });
+            if ((await p.evaluate(() => localStorage.getItem("bc_sala_vista"))) !== "autore") throw new Error("la disposizione scelta non si ricorda");
+          }
+          await sala.getByRole("button", { name: reparto }).click();
           await finche(async () => !(await sala.getByRole("button", { name: "Esci dalla sala" }).count()), 10000, `${come}: il pannello d'ingresso non se ne va`);
           const bloccato = await p.evaluate(() => !!document.pointerLockElement);
           if (bloccato !== blocca) throw new Error(`${come}: il mouse ${bloccato ? "si è bloccato" : "non si è bloccato"}`);

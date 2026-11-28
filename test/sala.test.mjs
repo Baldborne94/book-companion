@@ -7,6 +7,13 @@
 // autore spezzato fra due reparti, uno scaffale che si attraversa
 // camminando. Niente di tutto questo alza un errore: si vedrebbe e basta.
 import {
+  MODI,
+  modoDellaSala,
+  ricordaModo,
+  inLettere,
+  letteraDi,
+  SOGLIA_LETTERE,
+  LIBRI_SINGOLI,
   pianta,
   repartiDi,
   riempi,
@@ -78,13 +85,74 @@ export default async function (t) {
       libro("Anonimo", "", "Fantasy"),
       libro("Piranesi", "Susanna Clarke", "Fantasy"),
     ])[0];
-    const nomi = r.autori.map((a) => a.nome);
+    const nomi = r.gruppi.map((a) => a.nome);
     t.eq("un autore da un libro solo ha comunque il suo nome", nomi.includes("Terry Pratchett") && nomi.includes("Susanna Clarke"), true);
     t.eq("chi non ha autore chiude la fila", nomi[nomi.length - 1], SENZA_AUTORE);
     t.eq("gli altri in ordine alfabetico", nomi.slice(0, -1).join(" > "), [...nomi.slice(0, -1)].sort((a, b) => a.localeCompare(b, "it")).join(" > "));
-    const joe = r.autori.filter((a) => /abercrombie/i.test(a.nome));
+    const joe = r.gruppi.filter((a) => /abercrombie/i.test(a.nome));
     t.eq("«Abercrombie, Joe» e «Joe Abercrombie» sono un autore", joe.length, 1);
     t.eq("e la sua saga sta in ordine di lettura", joe[0]?.libri.map((v) => v.libro.sagaOrder).join(""), "123");
+  }
+
+  // ---- le tre disposizioni ---------------------------------------------------
+  {
+    const libri = [
+      libro("Before They Are Hanged", "Joe Abercrombie", "Fantasy", { saga: "The First Law", sagaOrder: 2 }),
+      libro("The Blade Itself", "Joe Abercrombie", "Fantasy", { saga: "The First Law", sagaOrder: 1 }),
+      libro("Red Country", "Joe Abercrombie", "Fantasy"),
+      libro("The Black Company", "Glen Cook", "Fantasy", { saga: "The Black Company", sagaOrder: 1 }),
+      libro("Dune", "Frank Herbert", "Fantascienza", { saga: "Dune", sagaOrder: 1 }),
+      libro("Piranesi", "Susanna Clarke", ""),
+      libro("Anonimo", "", ""),
+      libro("Berserk v01", "", "", { saga: "Berserk", sagaOrder: 1, fileType: "cbz" }),
+      libro("Watchmen", "Alan Moore", "", { fileType: "cbz" }),
+      libro("Akira v01", "Katsuhiro Otomo", "", { saga: "Akira", sagaOrder: 1, tipo: "manga", fileType: "cbz" }),
+    ];
+    const nomiDi = (modo) => repartiDi(libri, modo).map((r) => r.nome).join(" > ");
+    const targheDi = (modo, nome) => repartiDi(libri, modo).find((r) => r.nome === nome)?.gruppi.map((g) => g.nome).join(" > ");
+    t.eq("tre disposizioni", MODI.map((m) => m.id).join(), "genere,autore,saga");
+    t.eq("per autore: le lettere, chi non ha autore, poi fumetti e manga", nomiDi("autore"), `Autori F–S > ${SENZA_AUTORE} > Fumetti > Manga`);
+    t.eq("per autore: una targa per autore, saghe in fila", targheDi("autore", "Autori F–S"), "Frank Herbert > Glen Cook > Joe Abercrombie > Susanna Clarke");
+    t.eq("per saga: le saghe, i libri singoli, poi fumetti e manga", nomiDi("saga"), `Saghe B–F > ${LIBRI_SINGOLI} > Fumetti > Manga`);
+    t.eq("per saga: una targa per saga, senza l'articolo («The Black Company» alla B)", targheDi("saga", "Saghe B–F"), "The Black Company > Dune > The First Law");
+    t.eq("i libri singoli per autore, chi non ne ha in fondo", targheDi("saga", LIBRI_SINGOLI), `Joe Abercrombie > Susanna Clarke > ${SENZA_AUTORE}`);
+    t.eq("fra i fumetti per saga: prima le saghe, poi i singoli", targheDi("saga", "Fumetti"), "Berserk > Alan Moore");
+    t.eq("i volumi della saga in ordine di lettura", repartiDi(libri, "saga")[0].gruppi.find((g) => g.nome === "The First Law")?.libri.map((v) => v.libro.sagaOrder).join(), "1,2");
+    for (const m of MODI) t.eq(`${m.nome}: nessun libro perso`, repartiDi(libri, m.id).reduce((n, r) => n + r.quanti, 0), libri.length);
+    t.eq("un modo sconosciuto è per genere", nomiDi("boh"), nomiDi("genere"));
+    // sul ripiano il libro porta il suo autore vero, la targa la saga
+    const m = riempi(repartiDi(libri, "saga"))[0];
+    const bc = m.libri.find((b) => b.titolo === "The Black Company");
+    t.eq("in una saga la targa è la saga", bc?.gruppo, "The Black Company");
+    t.eq("ma il libro dice chi l'ha scritto", bc?.autore, "Glen Cook");
+  }
+
+  // ---- lettera per lettera ------------------------------------------------------------
+  {
+    t.eq("la lettera senza accenti", letteraDi("Émile Zola"), "E");
+    t.eq("e un numero sta sotto #", letteraDi("20th Century Boys"), "#");
+    const g = (nome, n) => ({ nome, libri: Array(n).fill(0) });
+    const tanti = SOGLIA_LETTERE;
+    const r = inLettere([g("Asimov", tanti), g("Bova", 3), g("Brin", 3), g("Clarke", tanti), g("Quinn", 2), g("Zelazny", 2)], "Autori");
+    t.eq("le lettere piene stanno da sole, le povere insieme", r.map((x) => x.nome).join(" | "), "Autori A | Autori B–C | Autori Q–Z");
+    t.eq("una lettera non si spezza fra due reparti", r.flatMap((x) => x.gruppi.map((y) => letteraDi(y.nome))).join(""), "ABBCQZ");
+    t.eq("niente gruppi, niente reparti", inLettere([], "Autori").length, 0);
+  }
+
+  // ---- la scelta si ricorda; la prima volta, come la Libreria -------------------------
+  {
+    const memoria = {};
+    const st = { getItem: (k) => memoria[k] ?? null, setItem: (k, v) => (memoria[k] = String(v)) };
+    t.eq("senza niente: per genere", modoDellaSala(st), "genere");
+    memoria.bc_vista = JSON.stringify({ group: "shelf" });
+    t.eq("la Libreria a «Saga e autore»: per saga", modoDellaSala(st), "saga");
+    memoria.bc_vista = JSON.stringify({ group: "autore" });
+    t.eq("la Libreria per autore: per autore", modoDellaSala(st), "autore");
+    ricordaModo("genere", st);
+    t.eq("e la scelta fatta nella sala vince", modoDellaSala(st), "genere");
+    ricordaModo("boh", st);
+    t.eq("una scelta che non esiste non si scrive", modoDellaSala(st), "genere");
+    t.eq("e una memoria storta non rompe niente", modoDellaSala({ getItem: () => { throw new Error("no"); } }), "genere");
   }
 
   // ---- un volume senza autore sta con la sua saga ------------------------
@@ -97,9 +165,9 @@ export default async function (t) {
       libro("Albo sciolto", "", "", { fileType: "cbz" }),
       libro("Watchmen", "Alan Moore", "", { fileType: "cbz", saga: "Watchmen" }),
     ])[0];
-    t.eq("la targa dice la saga, e chi non ha né autore né saga chiude", r.autori.map((a) => a.nome).join(" > "), `Alan Moore > Asterix > Berserk > ${SENZA_AUTORE}`);
-    t.eq("i volumi della saga in ordine di lettura, non di titolo", r.autori.find((a) => a.nome === "Berserk")?.libri.map((v) => v.libro.sagaOrder).join(" "), "1 2 10");
-    t.eq("chi ha un autore resta sotto il suo autore", r.autori.find((a) => a.nome === "Alan Moore")?.libri.length, 1);
+    t.eq("la targa dice la saga, e chi non ha né autore né saga chiude", r.gruppi.map((a) => a.nome).join(" > "), `Alan Moore > Asterix > Berserk > ${SENZA_AUTORE}`);
+    t.eq("i volumi della saga in ordine di lettura, non di titolo", r.gruppi.find((a) => a.nome === "Berserk")?.libri.map((v) => v.libro.sagaOrder).join(" "), "1 2 10");
+    t.eq("chi ha un autore resta sotto il suo autore", r.gruppi.find((a) => a.nome === "Alan Moore")?.libri.length, 1);
   }
 
   // ---- le misure: stabili, e una saga è una collana ----------------------
@@ -155,7 +223,7 @@ export default async function (t) {
     // i libri di un autore stanno di fila, nell'ordine in cui si leggono i ripiani
     let spezzati = 0;
     for (const nome of new Set(nomi)) {
-      const fila = moduli.filter((m) => m.reparto === nome).flatMap((m) => m.libri.map((b) => b.autore));
+      const fila = moduli.filter((m) => m.reparto === nome).flatMap((m) => m.libri.map((b) => b.gruppo));
       const visti = new Set();
       fila.forEach((a, i) => {
         if (i && a !== fila[i - 1] && visti.has(a)) spezzati += 1;
@@ -170,7 +238,7 @@ export default async function (t) {
       for (let r = 0; r < SCAFFALE.ripiani; r++) {
         const fila = m.libri.filter((b) => b.ripiano === r).sort((a, b) => a.x - b.x);
         fila.forEach((b, i) => {
-          if (i && b.autore !== fila[i - 1].autore && b.x - (fila[i - 1].x + fila[i - 1].spesso) < STACCO - 1e-9) attaccati += 1;
+          if (i && b.gruppo !== fila[i - 1].gruppo && b.x - (fila[i - 1].x + fila[i - 1].spesso) < STACCO - 1e-9) attaccati += 1;
         });
       }
     }
@@ -181,7 +249,7 @@ export default async function (t) {
     let targaStorta = 0;
     for (const m of moduli) {
       for (const b of m.libri) {
-        const sua = m.targhe.filter((g) => g.ripiano === b.ripiano && g.nome === b.autore && b.x >= g.x - 1e-9 && b.x + b.spesso <= g.x + g.largo + 1e-9);
+        const sua = m.targhe.filter((g) => g.ripiano === b.ripiano && g.nome === b.gruppo && b.x >= g.x - 1e-9 && b.x + b.spesso <= g.x + g.largo + 1e-9);
         if (sua.length !== 1) senzaTarga += 1;
       }
       for (const g of m.targhe) if (!(g.largo > 0) || g.x + g.largo > UTILE + 1e-9) targaStorta += 1;
@@ -190,7 +258,15 @@ export default async function (t) {
     t.eq("e nessuna targa esce dallo scaffale", targaStorta, 0);
   }
 
-  // ---- la stanza ---------------------------------------------------------
+  // ---- la stanza, in ogni disposizione --------------------------------------
+  for (const modo of ["autore", "saga"]) {
+    const libri = biblioteca();
+    const p = pianta(libri, modo);
+    t.eq(`${modo}: tutti i libri sugli scaffali`, p.libri, libri.length);
+    t.eq(`${modo}: una volta sola`, new Set(p.moduli.flatMap((m) => m.libri.map((b) => b.id))).size, libri.length);
+    t.c(`${modo}: i reparti sono quelli della disposizione`, p.indice[0]?.nome.startsWith(modo === "saga" ? "Saghe" : "Autori"), p.indice[0]?.nome);
+    t.c(`${modo}: ogni reparto è nell'indice e su un'insegna`, p.indice.length > 1 && new Set(p.insegne.flatMap((i) => i.nomi)).size === p.indice.length, `${p.indice.length}`);
+  }
   {
     const libri = biblioteca();
     const p = pianta(libri);
