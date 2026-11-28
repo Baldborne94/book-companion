@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import { pianta } from "../lib/sala.js";
 import { creaSala } from "../lib/sala3d.js";
@@ -124,7 +124,10 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   }, [ferma, stato.bloccato, elenco, onClose]);
 
   const fermo = pronta && !guasto && !ferma && !stato.bloccato && (!stato.libero || elenco || !entrato);
-  useEffect(() => {
+  // prima del disegno, non dopo: fra il pannello che sparisce e un effetto
+  // normale c'era un fotogramma in cui la sala si vedeva viva e i tasti
+  // non rispondevano ancora (preso dalla scena e2e, una volta su sei)
+  useLayoutEffect(() => {
     sala.current?.comandi(!fermo);
   }, [fermo, pronta]);
   const entra = () => {

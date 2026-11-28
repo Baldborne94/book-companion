@@ -94,20 +94,30 @@ export function misureDelLibro(libro, tipo = "libri") {
 
 // GENERE, POI AUTORE. Dentro un autore l'ordine è quello di lettura dello
 // scaffale (`disponi` «per autore»: saga, numero); chi là finisce fra i
-// «Volumi soli» qui ha comunque il suo nome sul ripiano.
+// «Volumi soli» qui ha comunque il suo nome sul ripiano. E UN VOLUME SENZA
+// AUTORE STA CON LA SUA SAGA (visto nella sala del lettore: centinaia di
+// fumetti sotto un'unica targa «Senza autore», in ordine di titolo): la
+// targa dice la saga, i volumi stanno in ordine di lettura.
+const perLettura = (a, b) => (a.sagaOrder ?? Infinity) - (b.sagaOrder ?? Infinity) || perNome(String(a.title || ""), String(b.title || ""));
 function autoriDi(libri) {
   const per = new Map();
   const metti = (chiave, nome, b) => {
     if (!per.has(chiave)) per.set(chiave, { nome, libri: [] });
     per.get(chiave).libri.push(b);
   };
+  const orfani = new Set();
   for (const r of disponi(libri, null, "autore")) {
     for (const b of r.libri) {
       const k = chiaveAutore(b.author);
-      if (r.tipo === "soli" || !k) metti(k || "", k ? String(b.author).trim() : SENZA_AUTORE, b);
+      const saga = String(b.saga || "").trim();
+      if (!k && saga) {
+        metti(`saga:${saga.toLowerCase()}`, saga, b);
+        orfani.add(`saga:${saga.toLowerCase()}`);
+      } else if (r.tipo === "soli" || !k) metti(k || "", k ? String(b.author).trim() : SENZA_AUTORE, b);
       else metti(k, r.nome, b);
     }
   }
+  for (const k of orfani) per.get(k).libri.sort(perLettura);
   const senza = per.get("");
   per.delete("");
   if (senza) senza.libri.sort((a, b) => perNome(String(a.title || ""), String(b.title || "")));
@@ -126,9 +136,11 @@ export function repartiDi(libri = []) {
     if (!per.has(k)) per.set(k, { nome, tipo, libri: [] });
     per.get(k).libri.push(b);
   }
-  // i generi in ordine alfabetico, poi fumetti e manga, e chi non ha
-  // genere chiude la fila come i «Volumi soli» sullo scaffale
-  const peso = (r) => (r.nome === SENZA_GENERE ? 3 : r.nome === REPARTO_DEL_TIPO.manga ? 2 : r.nome === REPARTO_DEL_TIPO.fumetti ? 1 : 0);
+  // PRIMA I LIBRI, POI FUMETTI E MANGA (il lettore, entrato: «vedo solo
+  // manga e fumetti, io ho anche tanti libri»: i suoi romanzi, quasi tutti
+  // senza genere, stavano in fondo alla sala dietro centinaia di albi):
+  // i generi in ordine alfabetico, chi non ha genere subito dopo
+  const peso = (r) => (r.nome === REPARTO_DEL_TIPO.manga ? 3 : r.nome === REPARTO_DEL_TIPO.fumetti ? 2 : r.nome === SENZA_GENERE ? 1 : 0);
   return [...per.values()]
     .sort((a, b) => peso(a) - peso(b) || perNome(a.nome, b.nome))
     .map((r) => ({
@@ -271,6 +283,14 @@ export function pianta(libri = []) {
   }
   const confini = { x0: -fuori, x1: fuori, z0: zFila(perLato), z1: INGRESSO };
 
+  // GLI ARREDI DELL'INGRESSO, ai due lati di chi entra: un tavolo da
+  // lettura e un leggio. Stanno nella pianta perché non si attraversano.
+  const arredi = [
+    { tipo: "tavolo", x: -(mezza + 1.2), z: INGRESSO - 1.65, mezzo: 0.6 },
+    { tipo: "leggio", x: mezza + 1.2, z: INGRESSO - 1.65, mezzo: 0.4 },
+  ];
+  for (const a of arredi) ostacoli.push({ x0: a.x - a.mezzo, x1: a.x + a.mezzo, z0: a.z - a.mezzo, z1: a.z + a.mezzo, arredo: a.tipo });
+
   // un'insegna per corsia, sulla navata: dice i reparti che ci trovi
   const insegne = [];
   for (let c = 0; c < 2 * perLato; c++) {
@@ -299,6 +319,7 @@ export function pianta(libri = []) {
     confini,
     insegne,
     tabelle,
+    arredi,
     indice,
     perFaccia,
     perLato,

@@ -9,11 +9,13 @@ import {
   BufferGeometry,
   CanvasTexture,
   Color,
+  CylinderGeometry,
   Euler,
   Float32BufferAttribute,
   Fog,
   Group,
   HemisphereLight,
+  InstancedMesh,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -28,6 +30,7 @@ import {
   Raycaster,
   RepeatWrapping,
   Scene,
+  SphereGeometry,
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
@@ -41,6 +44,7 @@ import {
   PASSO_FILA,
   SOFFITTO,
   OCCHI,
+  CUOI,
   muovi,
   nelMondo,
   postoDelLibro,
@@ -206,6 +210,169 @@ function tramaFinestra(arcano) {
   return trama(c, false);
 }
 
+// il soffitto è un cielo di notte: le stelline ✦ sono quelle dell'app
+function tramaCielo(fondo, accento, arcano) {
+  const c = tela(1024, 1024);
+  const g = c.getContext("2d");
+  const r = caso(97);
+  const s = g.createRadialGradient(512, 512, 60, 512, 512, 720);
+  s.addColorStop(0, "#1c1840");
+  s.addColorStop(0.6, "#100d26");
+  s.addColorStop(1, fondo);
+  g.fillStyle = s;
+  g.fillRect(0, 0, 1024, 1024);
+  g.globalAlpha = 0.1;
+  for (let i = 0; i < 5; i++) {
+    const n = g.createRadialGradient(r() * 1024, r() * 1024, 0, r() * 1024, r() * 1024, 260 + r() * 200);
+    n.addColorStop(0, arcano);
+    n.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = n;
+    g.fillRect(0, 0, 1024, 1024);
+  }
+  for (let i = 0; i < 620; i++) {
+    g.globalAlpha = 0.25 + r() * 0.7;
+    g.fillStyle = r() < 0.85 ? "#f1ecff" : accento;
+    const d = r() < 0.9 ? 1 + r() * 1.4 : 2.4 + r() * 1.4;
+    g.fillRect(r() * 1024, r() * 1024, d, d);
+  }
+  const stella = (x, y, raggio) => {
+    g.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      const q = k % 2 ? raggio * 0.22 : raggio;
+      g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+    }
+    g.closePath();
+    g.fill();
+  };
+  g.fillStyle = accento;
+  const punti = [];
+  for (let i = 0; i < 34; i++) {
+    const x = 40 + r() * 944;
+    const y = 40 + r() * 944;
+    g.globalAlpha = 0.55 + r() * 0.45;
+    stella(x, y, 5 + r() * 9);
+    punti.push([x, y]);
+  }
+  // qualche costellazione: le stelle vicine unite da un filo
+  g.strokeStyle = accento;
+  g.lineWidth = 1;
+  g.globalAlpha = 0.28;
+  for (let i = 0; i + 3 < punti.length; i += 5) {
+    const gruppo = punti.slice(i, i + 4).sort((a, b) => a[0] - b[0]);
+    g.beginPath();
+    gruppo.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.stroke();
+  }
+  return trama(c);
+}
+
+// lo stendardo: il viola e l'oro del tema, la stella e il libro aperto
+function tramaStendardo(accento, arcano) {
+  const c = tela(256, 640);
+  const g = c.getContext("2d");
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(256, 0);
+  g.lineTo(256, 560);
+  g.lineTo(128, 640);
+  g.lineTo(0, 560);
+  g.closePath();
+  g.save();
+  g.clip();
+  const s = g.createLinearGradient(0, 0, 0, 640);
+  s.addColorStop(0, "#2a1f4d");
+  s.addColorStop(1, "#150f2c");
+  g.fillStyle = s;
+  g.fillRect(0, 0, 256, 640);
+  g.globalAlpha = 0.25;
+  g.fillStyle = arcano;
+  g.fillRect(0, 0, 256, 640);
+  g.globalAlpha = 1;
+  g.strokeStyle = accento;
+  g.lineWidth = 6;
+  g.beginPath();
+  g.moveTo(14, 0);
+  g.lineTo(14, 552);
+  g.lineTo(128, 622);
+  g.lineTo(242, 552);
+  g.lineTo(242, 0);
+  g.stroke();
+  g.fillStyle = accento;
+  g.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4 - Math.PI / 2;
+    const q = k % 2 ? 13 : 58;
+    g.lineTo(128 + Math.cos(a) * q, 170 + Math.sin(a) * q);
+  }
+  g.closePath();
+  g.fill();
+  // il libro aperto
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(128, 330);
+  g.quadraticCurveTo(90, 300, 48, 318);
+  g.lineTo(48, 400);
+  g.quadraticCurveTo(90, 382, 128, 412);
+  g.quadraticCurveTo(166, 382, 208, 400);
+  g.lineTo(208, 318);
+  g.quadraticCurveTo(166, 300, 128, 330);
+  g.lineTo(128, 412);
+  g.stroke();
+  g.globalAlpha = 0.6;
+  for (const [x, y, q] of [[70, 90, 9], [190, 110, 7], [64, 480, 8], [196, 470, 10], [128, 520, 6]]) {
+    g.beginPath();
+    g.arc(x, y, q / 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+  return trama(c, false);
+}
+
+function tramaPagine() {
+  const c = tela(256, 180);
+  const g = c.getContext("2d");
+  g.fillStyle = PAGINA;
+  g.fillRect(0, 0, 256, 180);
+  const r = caso(5);
+  g.fillStyle = "rgba(60,45,30,0.55)";
+  for (const x0 of [14, 140]) {
+    for (let y = 18; y < 166; y += 9) g.fillRect(x0, y, 70 + r() * 32, 2);
+  }
+  g.fillStyle = "rgba(60,45,30,0.25)";
+  g.fillRect(127, 0, 2, 180);
+  return trama(c, false);
+}
+
+function tramaGlobo() {
+  const c = tela(256, 128);
+  const g = c.getContext("2d");
+  const r = caso(61);
+  g.fillStyle = "#b9a273";
+  g.fillRect(0, 0, 256, 128);
+  g.fillStyle = "rgba(90,62,30,0.75)";
+  for (let i = 0; i < 9; i++) {
+    g.beginPath();
+    g.ellipse(r() * 256, 20 + r() * 88, 12 + r() * 30, 8 + r() * 18, r() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.strokeStyle = "rgba(50,35,15,0.4)";
+  g.lineWidth = 1;
+  for (let x = 0; x < 256; x += 32) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x, 128);
+    g.stroke();
+  }
+  for (let y = 16; y < 128; y += 24) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(256, y);
+    g.stroke();
+  }
+  return trama(c);
+}
+
 // Un mucchio di facce che diventa una geometria sola: uno scaffale intero
 // è una chiamata di disegno, non una per libro.
 function mucchio() {
@@ -290,6 +457,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   camera.rotation.order = "YXZ";
   scena.add(camera);
 
+  let finita = false;
   const daButtare = [];
   const tieni = (x) => {
     daButtare.push(x);
@@ -321,7 +489,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   piano(larga, SOFFITTO, matMuro, 0, SOFFITTO / 2, p.confini.z1, 0, Math.PI);
   piano(lunga, SOFFITTO, matMuro, p.confini.x0, SOFFITTO / 2, zMezzo, 0, Math.PI / 2);
   piano(lunga, SOFFITTO, matMuro, p.confini.x1, SOFFITTO / 2, zMezzo, 0, -Math.PI / 2);
-  piano(larga, lunga, tieni(new MeshLambertMaterial({ color: new Color("#3a2a1c") })), 0, SOFFITTO, zMezzo, Math.PI / 2, 0);
+  const cielo = tieni(tramaCielo(colori.fondo, colori.accento, colori.arcano));
+  cielo.repeat.set(Math.max(1, Math.round(larga / 7)), Math.max(1, Math.round(lunga / 7)));
+  piano(larga, lunga, tieni(new MeshBasicMaterial({ map: cielo, fog: false })), 0, SOFFITTO, zMezzo, Math.PI / 2, 0);
 
   const tappeto = tieni(tramaTappeto(colori.accento));
   tappeto.repeat.set(1, (lunga - 1.2) / 3.2);
@@ -605,19 +775,167 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     scena.add(l);
     lumi.push(l);
   }
-  // una candela in fondo a ogni corsia: solo l'alone, la luce la porta chi cammina
-  const geoCandela = tieni(new BoxGeometry(0.03, 0.12, 0.03));
+  // LE CANDELE: tutte le fiammelle in una nuvola di punti sola (una chiamata
+  // di disegno, non una per candela) e tutte le cere in una geometria ripetuta
+  const lumini = [];
   const matCera = tieni(new MeshLambertMaterial({ color: new Color("#cdbf9a"), emissive: new Color("#40301a") }));
+  const candela = (x, y, z, sospesa = false) => lumini.push({ x, y, z, sospesa, fase: lumini.length * 2.1 });
+
+  // in fondo a ogni corsia una finestrella sulla notte, con la sua candela
+  const geoFinestrella = tieni(new PlaneGeometry(0.9, 1.32));
+  // più spente del finestrone: sopra gli scaffali, piene, abbagliavano
+  const matFinestrella = tieni(new MeshBasicMaterial({ map: finestra, color: new Color(0.5, 0.5, 0.56), fog: false }));
+  const geoMensola = tieni(new BoxGeometry(0.16, 0.03, 0.5));
+  const matLegno = tieni(new MeshStandardMaterial({ map: legno, roughness: 0.74, metalness: 0 }));
   for (let j = 0; j < p.perLato; j++) {
     const z = (p.file[j] + p.file[j + 1]) / 2;
     for (const lato of [-1, 1]) {
-      const x = lato * (p.confini.x1 - 0.07);
-      const cera = new Mesh(geoCandela, matCera);
-      cera.position.set(x, 1.86, z);
-      scena.add(cera);
-      fiamma(x, 1.97, z, 0.34);
+      const x = lato * (p.confini.x1 - 0.01);
+      const vetro = new Mesh(geoFinestrella, matFinestrella);
+      vetro.position.set(x, 2.5, z);
+      vetro.rotation.y = lato < 0 ? Math.PI / 2 : -Math.PI / 2;
+      const mensola = new Mesh(geoMensola, matLegno);
+      mensola.position.set(lato * (p.confini.x1 - 0.08), 1.62, z);
+      scena.add(vetro, mensola);
+      candela(lato * (p.confini.x1 - 0.09), 1.635, z - 0.14);
+      candela(lato * (p.confini.x1 - 0.09), 1.635, z + 0.14);
     }
   }
+  // una candela su ogni testata di scaffale, lungo la navata
+  p.file.forEach((z, j) => {
+    // la prima e l'ultima fila hanno una faccia sola: la candela sta sul loro legno
+    const sulLegno = z + (j === 0 ? -S.fondo / 2 : j === p.file.length - 1 ? S.fondo / 2 : 0);
+    for (const lato of [-1, 1]) candela(lato * (NAVATA / 2 + 0.12), S.alto, sulLegno);
+  });
+  // e le candele sospese sopra la navata, come un cielo di lumi
+  {
+    const r = caso(19);
+    const quante = tra(Math.round(lunga * 1.4), 8, 24);
+    // in due file strette al centro: più larghe coprirebbero le insegne delle corsie
+    for (let i = 0; i < quante; i++) candela((i % 2 ? 1 : -1) * (0.16 + r() * 0.26), 2.5 + r() * 0.55, p.confini.z0 + 1.1 + r() * (lunga - 1.8), true);
+  }
+
+  // ---- gli stendardi e il ritratto ----------------------------------------
+  const stendardo = tieni(tramaStendardo(colori.accento, colori.arcano));
+  const matStendardo = tieni(new MeshLambertMaterial({ map: stendardo, transparent: true, alphaTest: 0.5 }));
+  const geoStendardo = tieni(new PlaneGeometry(0.8, 2));
+  const appendi = (x, y, z, ry, scala = 1) => {
+    const m = new Mesh(geoStendardo, matStendardo);
+    m.position.set(x, y, z);
+    m.rotation.y = ry;
+    m.scale.setScalar(scala);
+    scena.add(m);
+  };
+  appendi(-1.75, 2.15, p.confini.z1 - 0.015, Math.PI);
+  appendi(1.75, 2.15, p.confini.z1 - 0.015, Math.PI);
+  appendi(-1.18, 2.35, p.confini.z0 + 0.02, 0, 0.62);
+  appendi(1.18, 2.35, p.confini.z0 + 0.02, 0, 0.62);
+
+  // sopra la porta, l'icona dell'app in cornice: lo scheletro che legge.
+  // È un file dell'app, già nella cache del service worker; se non arriva
+  // resta la pergamena.
+  {
+    const cornice = new Mesh(tieni(new BoxGeometry(1.24, 1.24, 0.05)), tieni(new MeshStandardMaterial({ color: new Color(colori.accento).multiplyScalar(0.55), roughness: 0.45, metalness: 0.5 })));
+    cornice.position.set(0, 2.15, p.confini.z1 - 0.03);
+    const matRitratto = tieni(new MeshBasicMaterial({ color: new Color(PAGINA).multiplyScalar(0.5), toneMapped: false }));
+    const ritratto = new Mesh(tieni(new PlaneGeometry(1.08, 1.08)), matRitratto);
+    ritratto.position.set(0, 2.15, p.confini.z1 - 0.06);
+    ritratto.rotation.y = Math.PI;
+    scena.add(cornice, ritratto);
+    const img = new Image();
+    img.onload = () => {
+      if (finita) return;
+      const t = tieni(trama(img, false));
+      t.anisotropy = anis;
+      matRitratto.map = t;
+      matRitratto.color.setScalar(0.8);
+      matRitratto.needsUpdate = true;
+    };
+    img.src = `${import.meta.env.BASE_URL}icons/icon-512.png`;
+  }
+
+  // ---- il tavolo da lettura e il leggio, all'ingresso ----------------------
+  const pagine = tieni(tramaPagine());
+  const matPagine = tieni(new MeshBasicMaterial({ map: pagine, color: new Color(0.92, 0.9, 0.82), toneMapped: false }));
+  const geoPagine = tieni(new PlaneGeometry(0.46, 0.32));
+  const libroAperto = (x, y, z, pendenza, ry) => {
+    const g = new Group();
+    const coperta = new Mesh(tieni(new BoxGeometry(0.5, 0.025, 0.34)), tieni(new MeshStandardMaterial({ color: new Color(CUOI[0]), roughness: 0.6, metalness: 0 })));
+    const fogli = new Mesh(geoPagine, matPagine);
+    fogli.rotation.x = -Math.PI / 2;
+    fogli.position.y = 0.016;
+    g.add(coperta, fogli);
+    g.position.set(x, y, z);
+    g.rotation.set(pendenza, ry, 0, "YXZ");
+    scena.add(g);
+  };
+  const cilindro = (raggioSu, raggioGiu, alto, mat, x, y, z) => {
+    const m = new Mesh(tieni(new CylinderGeometry(raggioSu, raggioGiu, alto, 20)), mat);
+    m.position.set(x, y, z);
+    scena.add(m);
+    return m;
+  };
+  for (const a of p.arredi) {
+    if (a.tipo === "tavolo") {
+      cilindro(0.3, 0.34, 0.04, matLegno, a.x, 0.02, a.z);
+      cilindro(0.06, 0.08, 0.72, matLegno, a.x, 0.38, a.z);
+      cilindro(0.56, 0.56, 0.05, matLegno, a.x, 0.765, a.z);
+      libroAperto(a.x + 0.05, 0.805, a.z + 0.12, 0, 0.25);
+      // una pila di libri chiusi
+      [0.34, 0.3, 0.27].forEach((largo, i) => {
+        const b = new Mesh(tieni(new BoxGeometry(largo, 0.045, 0.22)), tieni(new MeshStandardMaterial({ color: new Color(CUOI[3 + i * 2]), roughness: 0.6, metalness: 0 })));
+        b.position.set(a.x - 0.24, 0.813 + i * 0.045, a.z - 0.2);
+        b.rotation.y = 0.5 + i * 0.35;
+        scena.add(b);
+      });
+      const globo = new Mesh(tieni(new SphereGeometry(0.13, 24, 16)), tieni(new MeshStandardMaterial({ map: tieni(tramaGlobo()), roughness: 0.7, metalness: 0 })));
+      globo.position.set(a.x + 0.28, 0.97, a.z - 0.22);
+      globo.rotation.z = 0.4;
+      scena.add(globo);
+      cilindro(0.02, 0.07, 0.06, matFerro, a.x + 0.28, 0.82, a.z - 0.22);
+      candela(a.x - 0.3, 0.79, a.z + 0.26);
+      candela(a.x + 0.4, 0.79, a.z + 0.12);
+      const luce = new PointLight(new Color("#ffb86b"), 2.2, 4.5, 2);
+      luce.position.set(a.x, 1.25, a.z);
+      luce.userData = { forza: 2.2, fase: 5.1 };
+      scena.add(luce);
+      lumi.push(luce);
+    } else {
+      // il leggio col suo libro, e accanto un candelabro a tre braccia
+      cilindro(0.05, 0.07, 1.02, matLegno, a.x, 0.51, a.z);
+      cilindro(0.2, 0.24, 0.04, matLegno, a.x, 0.02, a.z);
+      const tavola = new Mesh(tieni(new BoxGeometry(0.56, 0.03, 0.4)), matLegno);
+      tavola.position.set(a.x, 1.08, a.z + 0.02);
+      tavola.rotation.x = 0.5;
+      scena.add(tavola);
+      libroAperto(a.x, 1.105, a.z + 0.03, 0.5, 0);
+      const cx = a.x + 0.22;
+      const cz = a.z - 0.22;
+      cilindro(0.02, 0.03, 1.5, matFerro, cx, 0.75, cz);
+      cilindro(0.14, 0.17, 0.03, matFerro, cx, 0.015, cz);
+      const braccio = new Mesh(tieni(new BoxGeometry(0.44, 0.02, 0.02)), matFerro);
+      braccio.position.set(cx, 1.46, cz);
+      scena.add(braccio);
+      for (const dx of [-0.21, 0, 0.21]) candela(cx + dx, dx ? 1.47 : 1.5, cz);
+    }
+  }
+
+  // le cere e le fiammelle, tutte insieme
+  const cere = new InstancedMesh(tieni(new CylinderGeometry(0.014, 0.016, 0.12, 8)), matCera, lumini.length);
+  const posa = new Matrix4();
+  const puntiFiamma = new Float32Array(lumini.length * 3);
+  lumini.forEach((c, i) => {
+    cere.setMatrixAt(i, posa.makeTranslation(c.x, c.y + 0.06, c.z));
+    puntiFiamma.set([c.x, c.y + 0.17, c.z], i * 3);
+  });
+  cere.frustumCulled = false;
+  scena.add(cere);
+  const geoFiamme = tieni(new BufferGeometry());
+  geoFiamme.setAttribute("position", new Float32BufferAttribute(puntiFiamma, 3));
+  const matFiamme = tieni(new PointsMaterial({ map: alone, size: 0.3, transparent: true, blending: AdditiveBlending, depthWrite: false, sizeAttenuation: true, fog: false }));
+  const fiammelle = new Points(geoFiamme, matFiamme);
+  fiammelle.frustumCulled = false;
+  scena.add(fiammelle);
 
   const lanterna = new PointLight(new Color("#ffc890"), 3.4, 9, 1.6);
   lanterna.position.set(0.22, -0.18, 0.1);
@@ -1129,6 +1447,16 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       if (q.materiale && q.materiale.emissiveIntensity < 1) q.materiale.emissiveIntensity = Math.min(1, q.materiale.emissiveIntensity + dt * 2.5);
     }
     if (!calmo) {
+      matFiamme.size = 0.3 * (1 + 0.05 * Math.sin(orologio * 11) + 0.03 * Math.sin(orologio * 27));
+      const pf = geoFiamme.getAttribute("position");
+      lumini.forEach((c, i) => {
+        if (!c.sospesa) return;
+        const y = c.y + Math.sin(orologio * 0.7 + c.fase) * 0.035;
+        cere.setMatrixAt(i, posa.makeTranslation(c.x, y + 0.06, c.z));
+        pf.setY(i, y + 0.17);
+      });
+      cere.instanceMatrix.needsUpdate = true;
+      pf.needsUpdate = true;
       for (const f of fiamme) f.scale.setScalar(f.userData.grande * (1 + 0.05 * Math.sin(orologio * 9 + f.userData.fase) + 0.03 * Math.sin(orologio * 23 + f.userData.fase)));
       for (const l of lumi) l.intensity = l.userData.forza * (1 + 0.04 * Math.sin(orologio * 8 + l.userData.fase) + 0.03 * Math.sin(orologio * 19.7 + l.userData.fase));
       if (polvere) {
@@ -1201,6 +1529,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       vel.x = vel.z = 0;
     },
     distruggi() {
+      finita = true;
       ferma();
       osserva?.disconnect();
       telaScena.removeEventListener("webglcontextlost", persa);
