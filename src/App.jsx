@@ -1541,6 +1541,44 @@ export default function App() {
     }
   }, [sospeso, lavoro, localIds, restanti.length]);
 
+  // COMPLETA LE SCHEDE (`lib/completaSchede.js`): autore, genere e saga da
+  // Hardcover, un gruppo alla volta. È un lavoro lungo (una domanda al
+  // secondo), quindi vive qui e si vede da ogni sezione; le proposte si
+  // ricordano sul dispositivo e si guardano in Manutenzione.
+  const [completa, setCompleta] = useState(null);
+  const filoCompleta = useRef(null);
+  async function completaLeSchede() {
+    if (filoCompleta.current) return;
+    const H = await import("./lib/hardcover.js");
+    const chiave = H.chiaveHardcover();
+    if (!chiave) {
+      notify("Per completare le schede serve la chiave di Hardcover: Impostazioni › «Le serie da Hardcover»");
+      return;
+    }
+    const L = await import("./lib/completaSchede.js");
+    const mio = {};
+    filoCompleta.current = mio;
+    const memoria = L.leggiMemoria();
+    setCompleta({ i: 0, totale: 0, titolo: "", proposte: memoria.proposte.length });
+    try {
+      const esito = await L.completaSchede(loadBooks(), {
+        chiedi: H.domandaHardcover(chiave),
+        memoria,
+        salva: L.scriviMemoria,
+        aspetta: () => new Promise((ok) => setTimeout(ok, H.PASSO_MS)),
+        vivo: () => filoCompleta.current === mio,
+        onProgress: (p) => filoCompleta.current === mio && setCompleta(p),
+      });
+      const da = L.proposteVive(L.leggiMemoria().proposte, loadBooks()).length;
+      notify(`🪄 ${L.fraseGiro(esito)}${da ? ` · ${da} ${da === 1 ? "proposta" : "proposte"} da guardare: Libreria › Manutenzione` : ""}`);
+    } catch (e) {
+      notify(e instanceof H.ChiaveRifiutata ? H.fraseHardcover("chiave").split(". Intanto")[0] : "Hardcover non risponde adesso: riprova più tardi, riparte da dove era arrivato");
+    } finally {
+      if (filoCompleta.current === mio) filoCompleta.current = null;
+      setCompleta(null);
+    }
+  }
+
   async function convertiICbr(lista) {
     if (filoLavoro.current || !lista.length) return;
     const mio = {};
@@ -2481,6 +2519,8 @@ export default function App() {
             onOpenBook={setOpenId}
             onReadAt={(id, punto) => handleRead(id, punto)}
             onSala={puoLaSala ? () => setSalaOpen(true) : null}
+            completa={completa}
+            onCompleta={completaLeSchede}
             notify={notify}
             localIds={localIds}
             // i file di qui si ricontano subito: senza cloud il giro non
@@ -2525,8 +2565,12 @@ export default function App() {
         )}
       </main>
       </div>
-      {(lavoro || importo || hdd || lex || fan || imm || ill || wikt || restanti.length > 0) && (
+      {(lavoro || importo || hdd || lex || fan || imm || ill || wikt || completa || restanti.length > 0) && (
         <BarraLavoro
+          completa={completa}
+          onFermaCompleta={() => {
+            filoCompleta.current = null;
+          }}
           lex={lex}
           onFermaLex={fermaLex}
           fan={fan}

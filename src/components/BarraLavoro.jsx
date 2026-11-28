@@ -8,7 +8,7 @@ import { fmtGoogle } from "../lib/bytes.js";
 import { fraseLexicanum, fraseImmagini, fraseIllustrazioni } from "../lib/lexicanum.js";
 import { fraseWiktionary } from "../lib/wiktionaryOffline.js";
 
-export default function BarraLavoro({ lex = null, onFermaLex, fan = null, onFermaFan, imm = null, onFermaImm, ill = null, onFermaIll, wikt = null, onFermaWikt, hdd = null, onFermaHdd, importo = null, onFermaImport, lavoro, restanti = 0, onFerma, onRiprendi, onLascia }) {
+export default function BarraLavoro({ completa = null, onFermaCompleta, lex = null, onFermaLex, fan = null, onFermaFan, imm = null, onFermaImm, ill = null, onFermaIll, wikt = null, onFermaWikt, hdd = null, onFermaHdd, importo = null, onFermaImport, lavoro, restanti = 0, onFerma, onRiprendi, onLascia }) {
   const tasto = {
     minHeight: 44,
     padding: "6px 14px",
@@ -91,6 +91,19 @@ export default function BarraLavoro({ lex = null, onFermaLex, fan = null, onFerm
             <span style={{ color: C.text }}>📚 Wiktionary:</span> {fraseWiktionary(wikt)}
           </span>
           <button onClick={onFermaWikt} style={tasto}>
+            Ferma
+          </button>
+        </div>
+      )}
+      {completa && (
+        <div role="status" style={riga}>
+          <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+            <span style={{ color: C.text }}>🪄 Completo le schede:</span>
+            {completa.totale ? ` ${completa.i + 1} di ${completa.totale}` : " preparo l'elenco"}
+            {completa.titolo ? ` · «${completa.titolo}»` : ""}
+            {completa.proposte ? ` · ${completa.proposte} ${completa.proposte === 1 ? "proposta" : "proposte"}` : ""}
+          </span>
+          <button onClick={onFermaCompleta} style={tasto}>
             Ferma
           </button>
         </div>

@@ -276,6 +276,12 @@ export const MAPPA = [
   // ---- IN LIBRERIA -------------------------------------------------------
   {
     luogo: "libreria",
+    nome: "Completa le schede da Hardcover",
+    cosa: "Per ogni libro senza autore, genere o saga, Hardcover propone chi l'ha scritto, il genere e la serie col suo numero (o dice che è un libro singolo). Una domanda per saga, non per volume; il giro si vede in fondo e si ferma quando vuoi. Le proposte si spuntano: quello che lasci non si tocca, e quello che hai già scritto resta. Serve la chiave di Hardcover.",
+    dove: "«🧰 Manutenzione» in Libreria, il tasto «🪄 Completa le schede»; quando ci sono proposte dice quante.",
+  },
+  {
+    luogo: "libreria",
     nome: "La sala: la biblioteca in cui si cammina",
     cosa: "Una stanza in 3D coi tuoi libri sugli scaffali: un reparto per genere, una targa per autore, le saghe in fila. Cammini fra le corsie, punti un dorso, lo prendi, lo apri e sei nel lettore; chiuso il libro ti ritrovi davanti al suo scaffale. Per ora solo con tastiera e mouse.",
     dove: "Il tasto «🚪 Entra nella sala» accanto a «Scaffale · Raccolte», sul computer.",
