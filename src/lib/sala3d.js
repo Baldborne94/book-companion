@@ -1,0 +1,1219 @@
+// LA SCENA DELLA SALA: disegna la pianta di `sala.js` e ci fa camminare.
+// Qui non si decide niente sui libri: reparti, ripiani e collisioni sono
+// di là, dove un test li raggiunge. Tutto è costruito dal codice (niente
+// modelli né immagini da scaricare): la sala si apre anche senza rete.
+import {
+  ACESFilmicToneMapping,
+  AdditiveBlending,
+  BoxGeometry,
+  BufferGeometry,
+  CanvasTexture,
+  Color,
+  Euler,
+  Float32BufferAttribute,
+  Fog,
+  Group,
+  HemisphereLight,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PlaneGeometry,
+  PointLight,
+  Points,
+  PointsMaterial,
+  Quaternion,
+  Raycaster,
+  RepeatWrapping,
+  Scene,
+  Sprite,
+  SpriteMaterial,
+  SRGBColorSpace,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import {
+  SCAFFALE,
+  NAVATA,
+  PASSO_FILA,
+  SOFFITTO,
+  OCCHI,
+  muovi,
+  nelMondo,
+  postoDelLibro,
+  quotaRipiano,
+  scrittaDelDorso,
+  nomeSullaTarga,
+} from "./sala.js";
+
+// pixel per metro delle scritte: a un passo dallo scaffale uno schermo da
+// 1080 righe mostra circa mille pixel per metro, di più sarebbe sprecato
+const FITTO = 1024;
+// quanti scaffali hanno le scritte insieme: ognuno è una tela da nove mega
+const SCRITTI = 6;
+const VISTA_SCRITTE = 7;
+const BRACCIO = 2.6;
+const PASSO = 2.3;
+const CORSA = 4.4;
+const SENSO = 0.0022;
+const SALTO = 350;
+const PAGINA = "#d9cdb2";
+
+const dolce = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const tra = (v, a, b) => Math.min(b, Math.max(a, v));
+
+function caso(semeIniziale) {
+  let a = semeIniziale >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function tela(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function trama(c, ripeti = true) {
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  if (ripeti) t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+
+function tramaLegno() {
+  const c = tela(256, 256);
+  const g = c.getContext("2d");
+  const r = caso(7);
+  g.fillStyle = "#6a4a30";
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 180; i++) {
+    const x = r() * 256;
+    g.fillStyle = `rgba(${r() < 0.5 ? "30,18,8" : "150,110,70"},${0.05 + r() * 0.1})`;
+    g.fillRect(x, 0, 1 + r() * 3, 256);
+  }
+  return trama(c);
+}
+
+function tramaPavimento() {
+  const c = tela(512, 512);
+  const g = c.getContext("2d");
+  const r = caso(11);
+  const asse = 64;
+  for (let riga = 0; riga < 8; riga++) {
+    let x = -r() * 200;
+    while (x < 512) {
+      const lungo = 140 + r() * 160;
+      const v = 52 + r() * 22;
+      g.fillStyle = `rgb(${v + 22},${v},${v - 18})`;
+      g.fillRect(x, riga * asse, lungo, asse);
+      g.fillStyle = "rgba(10,6,3,0.55)";
+      g.fillRect(x, riga * asse, 2, asse);
+      x += lungo;
+    }
+    g.fillStyle = "rgba(10,6,3,0.6)";
+    g.fillRect(0, riga * asse, 512, 2);
+  }
+  for (let i = 0; i < 500; i++) {
+    g.fillStyle = `rgba(0,0,0,${r() * 0.07})`;
+    g.fillRect(r() * 512, r() * 512, 20 + r() * 60, 1);
+  }
+  return trama(c);
+}
+
+function tramaMuro() {
+  const c = tela(256, 256);
+  const g = c.getContext("2d");
+  const r = caso(23);
+  g.fillStyle = "#7d7468";
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(${r() < 0.5 ? "0,0,0" : "255,240,220"},${r() * 0.05})`;
+    g.fillRect(r() * 256, r() * 256, 2 + r() * 10, 2 + r() * 10);
+  }
+  return trama(c);
+}
+
+function tramaTappeto(accento) {
+  const c = tela(128, 256);
+  const g = c.getContext("2d");
+  g.fillStyle = "#4a1420";
+  g.fillRect(0, 0, 128, 256);
+  g.strokeStyle = accento;
+  g.globalAlpha = 0.75;
+  g.lineWidth = 3;
+  g.strokeRect(9, -8, 110, 272);
+  g.lineWidth = 1;
+  g.strokeRect(16, -8, 96, 272);
+  g.globalAlpha = 0.35;
+  for (let y = 0; y < 256; y += 64) {
+    g.beginPath();
+    g.moveTo(64, y + 8);
+    g.lineTo(92, y + 32);
+    g.lineTo(64, y + 56);
+    g.lineTo(36, y + 32);
+    g.closePath();
+    g.stroke();
+  }
+  return trama(c);
+}
+
+function tramaAlone() {
+  const c = tela(128, 128);
+  const g = c.getContext("2d");
+  const s = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  s.addColorStop(0, "rgba(255,236,190,1)");
+  s.addColorStop(0.18, "rgba(255,190,110,0.75)");
+  s.addColorStop(0.5, "rgba(255,140,60,0.18)");
+  s.addColorStop(1, "rgba(255,120,40,0)");
+  g.fillStyle = s;
+  g.fillRect(0, 0, 128, 128);
+  return trama(c, false);
+}
+
+function tramaFinestra(arcano) {
+  const c = tela(256, 384);
+  const g = c.getContext("2d");
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, 256, 384);
+  g.beginPath();
+  g.moveTo(8, 384);
+  g.lineTo(8, 128);
+  g.arc(128, 128, 120, Math.PI, 0);
+  g.lineTo(248, 384);
+  g.closePath();
+  g.save();
+  g.clip();
+  const s = g.createLinearGradient(0, 0, 0, 384);
+  s.addColorStop(0, "#dfe6ff");
+  s.addColorStop(0.45, arcano);
+  s.addColorStop(1, "#1b1838");
+  g.fillStyle = s;
+  g.fillRect(0, 0, 256, 384);
+  g.fillStyle = "#07060d";
+  for (const x of [84, 170]) g.fillRect(x - 3, 0, 6, 384);
+  for (const y of [128, 214, 300]) g.fillRect(0, y - 3, 256, 6);
+  g.restore();
+  return trama(c, false);
+}
+
+// Un mucchio di facce che diventa una geometria sola: uno scaffale intero
+// è una chiamata di disegno, non una per libro.
+function mucchio() {
+  const pos = [];
+  const nor = [];
+  const uv = [];
+  const col = [];
+  const idx = [];
+  const m = {
+    facce: 0,
+    faccia(vertici, n, colore, uvs) {
+      const i = pos.length / 3;
+      for (let k = 0; k < 4; k++) {
+        pos.push(vertici[k][0], vertici[k][1], vertici[k][2]);
+        nor.push(n[0], n[1], n[2]);
+        col.push(colore.r, colore.g, colore.b);
+        uv.push(uvs[k][0], uvs[k][1]);
+      }
+      idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+      m.facce += 1;
+    },
+    geometria() {
+      const g = new BufferGeometry();
+      g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+      g.setAttribute("normal", new Float32BufferAttribute(nor, 3));
+      g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+      g.setAttribute("color", new Float32BufferAttribute(col, 3));
+      g.setIndex(idx);
+      g.computeBoundingSphere();
+      g.computeBoundingBox();
+      return g;
+    },
+  };
+  return m;
+}
+
+const FACCE = {
+  davanti: { n: [0, 0, 1], v: (a) => [[a.x0, a.y0, a.z1], [a.x1, a.y0, a.z1], [a.x1, a.y1, a.z1], [a.x0, a.y1, a.z1]], piano: (p) => [p[0], p[1]] },
+  dietro: { n: [0, 0, -1], v: (a) => [[a.x1, a.y0, a.z0], [a.x0, a.y0, a.z0], [a.x0, a.y1, a.z0], [a.x1, a.y1, a.z0]], piano: (p) => [p[0], p[1]] },
+  destra: { n: [1, 0, 0], v: (a) => [[a.x1, a.y0, a.z1], [a.x1, a.y0, a.z0], [a.x1, a.y1, a.z0], [a.x1, a.y1, a.z1]], piano: (p) => [p[2], p[1]] },
+  sinistra: { n: [-1, 0, 0], v: (a) => [[a.x0, a.y0, a.z0], [a.x0, a.y0, a.z1], [a.x0, a.y1, a.z1], [a.x0, a.y1, a.z0]], piano: (p) => [p[2], p[1]] },
+  sopra: { n: [0, 1, 0], v: (a) => [[a.x0, a.y1, a.z1], [a.x1, a.y1, a.z1], [a.x1, a.y1, a.z0], [a.x0, a.y1, a.z0]], piano: (p) => [p[0], p[2]] },
+  sotto: { n: [0, -1, 0], v: (a) => [[a.x0, a.y0, a.z0], [a.x1, a.y0, a.z0], [a.x1, a.y0, a.z1], [a.x0, a.y0, a.z1]], piano: (p) => [p[0], p[2]] },
+};
+
+// una faccia di una scatola scritta nelle misure del modulo, posata nel mondo
+function facciaModulo(m, modulo, quale, scatola, colore, uvDi) {
+  const f = FACCE[quale];
+  const s = modulo.giro ? -1 : 1;
+  const locali = f.v(scatola);
+  const mondo = locali.map((p) => {
+    const w = nelMondo(modulo, p[0], p[1], p[2]);
+    return [w.x, w.y, w.z];
+  });
+  m.faccia(mondo, [s * f.n[0], f.n[1], s * f.n[2]], colore, locali.map((p, k) => uvDi(p, mondo[k], f)));
+}
+
+const NERO_ATLANTE = [0.5, 0.012];
+
+export function webglPossibile() {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = false, su = {} }) {
+  const rend = new WebGLRenderer({ canvas: telaScena, antialias: true, powerPreference: "high-performance" });
+  rend.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  rend.toneMapping = ACESFilmicToneMapping;
+  rend.toneMappingExposure = 1.2;
+
+  const fondo = new Color(colori.fondo).multiplyScalar(0.55);
+  const scena = new Scene();
+  scena.background = fondo;
+  const lunga = p.confini.z1 - p.confini.z0;
+  scena.fog = new Fog(fondo, 5, Math.max(20, lunga * 1.3));
+
+  const camera = new PerspectiveCamera(62, 1, 0.05, 80);
+  camera.rotation.order = "YXZ";
+  scena.add(camera);
+
+  const daButtare = [];
+  const tieni = (x) => {
+    daButtare.push(x);
+    return x;
+  };
+  const anis = Math.min(4, rend.capabilities.getMaxAnisotropy());
+
+  // ---- la stanza ----------------------------------------------------------
+  const larga = p.confini.x1 - p.confini.x0;
+  const zMezzo = (p.confini.z0 + p.confini.z1) / 2;
+  const legno = tieni(tramaLegno());
+  legno.anisotropy = anis;
+  const assi = tieni(tramaPavimento());
+  assi.anisotropy = anis;
+  assi.repeat.set(larga / 2.4, lunga / 2.4);
+  const intonaco = tieni(tramaMuro());
+
+  const piano = (w, h, mat, x, y, z, rx, ry) => {
+    const m = new Mesh(tieni(new PlaneGeometry(w, h)), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, 0);
+    scena.add(m);
+    return m;
+  };
+  piano(larga, lunga, tieni(new MeshStandardMaterial({ map: assi, roughness: 0.62, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
+  const matMuro = tieni(new MeshLambertMaterial({ map: intonaco, color: new Color(colori.fondo).lerp(new Color("#8a7c6c"), 0.55) }));
+  intonaco.repeat.set(4, 2);
+  piano(larga, SOFFITTO, matMuro, 0, SOFFITTO / 2, p.confini.z0, 0, 0);
+  piano(larga, SOFFITTO, matMuro, 0, SOFFITTO / 2, p.confini.z1, 0, Math.PI);
+  piano(lunga, SOFFITTO, matMuro, p.confini.x0, SOFFITTO / 2, zMezzo, 0, Math.PI / 2);
+  piano(lunga, SOFFITTO, matMuro, p.confini.x1, SOFFITTO / 2, zMezzo, 0, -Math.PI / 2);
+  piano(larga, lunga, tieni(new MeshLambertMaterial({ color: new Color("#3a2a1c") })), 0, SOFFITTO, zMezzo, Math.PI / 2, 0);
+
+  const tappeto = tieni(tramaTappeto(colori.accento));
+  tappeto.repeat.set(1, (lunga - 1.2) / 3.2);
+  piano(1.6, lunga - 1.2, tieni(new MeshLambertMaterial({ map: tappeto })), 0, 0.004, zMezzo, -Math.PI / 2, 0);
+
+  const finestra = tieni(tramaFinestra(colori.arcano));
+  piano(1.7, 2.5, tieni(new MeshBasicMaterial({ map: finestra, fog: false })), 0, 1.95, p.confini.z0 + 0.01, 0, 0);
+  const luna = new PointLight(new Color(colori.arcano).lerp(new Color("#cfd8ff"), 0.5), 5, 9, 2);
+  luna.position.set(0, 2.2, p.confini.z0 + 0.9);
+  scena.add(luna);
+
+  scena.add(new HemisphereLight(new Color("#7c76a0"), new Color("#3a2818"), 0.9));
+
+  // ---- il legno di tutti gli scaffali, in una geometria sola --------------
+  const chiaro = new Color(1, 1, 1);
+  const ombra = new Color(0.34, 0.34, 0.34);
+  const mezzo = new Color(0.62, 0.62, 0.62);
+  // la venatura corre per il lungo dell'asse: in piedi sui fianchi, coricata sui ripiani
+  const inPiedi = (locale, mondo, f) => {
+    const q = f.piano(locale);
+    return [q[0] * 0.9, q[1] * 0.9];
+  };
+  const coricata = (locale, mondo, f) => {
+    const q = f.piano(locale);
+    return [q[1] * 0.9, q[0] * 0.9];
+  };
+  const S = SCAFFALE;
+  const cima = quotaRipiano(0) + S.passo;
+  {
+    const m = mucchio();
+    const tutte = ["davanti", "dietro", "destra", "sinistra", "sopra", "sotto"];
+    const scatola = (modulo, a, colore = chiaro, facce = tutte, venatura = coricata) => {
+      for (const q of facce) facciaModulo(m, modulo, q, a, colore, venatura);
+    };
+    for (const modulo of p.moduli) {
+      scatola(modulo, { x0: 0, x1: S.fianco, y0: 0, y1: cima, z0: 0, z1: S.fondo }, chiaro, tutte, inPiedi);
+      scatola(modulo, { x0: S.largo - S.fianco, x1: S.largo, y0: 0, y1: cima, z0: 0, z1: S.fondo }, chiaro, tutte, inPiedi);
+      scatola(modulo, { x0: S.fianco, x1: S.largo - S.fianco, y0: 0, y1: cima, z0: 0, z1: 0.015 }, ombra, ["davanti"], inPiedi);
+      scatola(modulo, { x0: S.fianco, x1: S.largo - S.fianco, y0: 0, y1: cima, z0: 0, z1: 0.015 }, mezzo, ["dietro"], inPiedi);
+      for (let r = 0; r <= S.ripiani; r++) {
+        const y = r === S.ripiani ? cima : quotaRipiano(r);
+        scatola(modulo, { x0: S.fianco, x1: S.largo - S.fianco, y0: y - S.asse, y1: y, z0: 0.015, z1: S.fondo }, chiaro, ["davanti", "sopra", "sotto"]);
+      }
+      scatola(modulo, { x0: S.fianco, x1: S.largo - S.fianco, y0: 0, y1: S.base - S.asse, z0: 0.015, z1: S.fondo - 0.025 }, ombra, ["davanti"]);
+      scatola(modulo, { x0: 0, x1: S.largo, y0: cima, y1: S.alto, z0: 0, z1: S.fondo + 0.012 });
+    }
+    // le travi del soffitto, una per fila di scaffali
+    const fermo = { giro: 0, x: 0, z: 0 };
+    for (const z of [...p.file, p.confini.z1 - 0.6]) {
+      scatola(fermo, { x0: p.confini.x0, x1: p.confini.x1, y0: SOFFITTO - 0.22, y1: SOFFITTO, z0: z - 0.11, z1: z + 0.11 }, ombra, ["davanti", "dietro", "sotto"]);
+    }
+    const mesh = new Mesh(tieni(m.geometria()), tieni(new MeshStandardMaterial({ map: legno, vertexColors: true, roughness: 0.74, metalness: 0 })));
+    scena.add(mesh);
+  }
+
+  // ---- i libri: una geometria per modulo ----------------------------------
+  const accento = new Color(colori.accento);
+  const matLontano = tieni(new MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0 }));
+  const cremaPagine = new Color(PAGINA).multiplyScalar(0.8);
+  const targaColore = new Color("#2a2114");
+  const uvAtlante = (locale) => [locale[0] / S.largo, locale[1] / S.alto];
+  const uvNero = () => NERO_ATLANTE;
+  const scatolaLibro = (b) => {
+    const y0 = quotaRipiano(b.ripiano);
+    const z1 = S.fondo - S.rientro;
+    return { x0: S.fianco + b.x, x1: S.fianco + b.x + b.spesso, y0, y1: y0 + b.alto, z0: z1 - b.fondo, z1 };
+  };
+  const FACCE_LIBRO = ["davanti", "sopra", "sinistra", "destra"];
+  const pieni = [];
+  for (const modulo of p.moduli) {
+    if (!modulo.reparto) continue;
+    const m = mucchio();
+    for (const b of modulo.libri) {
+      const a = scatolaLibro(b);
+      const cuoio = new Color(b.colore);
+      facciaModulo(m, modulo, "davanti", a, cuoio, uvAtlante);
+      facciaModulo(m, modulo, "sopra", a, cremaPagine, uvNero);
+      facciaModulo(m, modulo, "sinistra", a, cuoio, uvNero);
+      facciaModulo(m, modulo, "destra", a, cuoio, uvNero);
+    }
+    for (const t of modulo.targhe) {
+      if (t.largo < 0.07) continue;
+      const y = quotaRipiano(t.ripiano);
+      facciaModulo(m, modulo, "davanti", { x0: S.fianco + t.x, x1: S.fianco + t.x + Math.min(t.largo, 0.36), y0: y - S.asse + 0.003, y1: y - 0.003, z1: S.fondo + 0.002 }, targaColore, uvAtlante);
+    }
+    facciaModulo(m, modulo, "davanti", { x0: 0.1, x1: S.largo - 0.1, y0: cima + 0.035, y1: S.alto - 0.035, z1: S.fondo + 0.014 }, targaColore, uvAtlante);
+    const mesh = new Mesh(tieni(m.geometria()), matLontano);
+    mesh.userData.modulo = modulo;
+    scena.add(mesh);
+    const centro = nelMondo(modulo, S.largo / 2, 0, S.fondo);
+    pieni.push({ modulo, mesh, centro, scritto: null });
+  }
+
+  // ---- le scritte: una tela per scaffale vicino ---------------------------
+  const W = Math.round(FITTO * S.largo);
+  const H = Math.round(FITTO * S.alto);
+  const posti = [];
+  const peso = 600;
+  function scrivi(posto, pieno) {
+    if (!posto.tela) {
+      posto.tela = tela(W, H);
+      posto.trama = tieni(new CanvasTexture(posto.tela));
+      posto.trama.colorSpace = SRGBColorSpace;
+      posto.trama.anisotropy = anis;
+      posto.materiale = tieni(
+        new MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0, emissive: accento, emissiveMap: posto.trama, emissiveIntensity: 0 })
+      );
+    }
+    const g = posto.tela.getContext("2d");
+    const misura = (testo, corpo) => {
+      g.font = `${peso} ${corpo}px ${carattere}`;
+      return g.measureText(testo).width;
+    };
+    g.fillStyle = "#000";
+    g.fillRect(0, 0, W, H);
+    g.textBaseline = "middle";
+    const modulo = pieno.modulo;
+    for (const b of modulo.libri) {
+      const x0 = (S.fianco + b.x) * FITTO;
+      const w = b.spesso * FITTO;
+      const h = b.alto * FITTO;
+      const su0 = H - (quotaRipiano(b.ripiano) + b.alto) * FITTO;
+      g.fillStyle = "#8a8a8a";
+      g.fillRect(x0 + 2, su0 + h * 0.055, w - 4, 2);
+      g.fillRect(x0 + 2, su0 + h * 0.945, w - 4, 2);
+      const { corpo, righe } = scrittaDelDorso(b.titolo, w - 5, h * 0.8, misura);
+      if (!corpo) continue;
+      g.save();
+      g.translate(x0 + w / 2, su0 + h / 2);
+      g.rotate(Math.PI / 2);
+      g.font = `${peso} ${corpo}px ${carattere}`;
+      g.textAlign = "center";
+      g.fillStyle = "#fff";
+      righe.forEach((r, i) => g.fillText(r, 0, (i - (righe.length - 1) / 2) * corpo * 1.05));
+      g.restore();
+    }
+    const corpoTarga = 18;
+    g.textAlign = "left";
+    for (const t of modulo.targhe) {
+      if (t.largo < 0.07) continue;
+      const largo = Math.min(t.largo, 0.36) * FITTO;
+      const nome = nomeSullaTarga(t.nome, largo - 10, misura, corpoTarga);
+      if (!nome) continue;
+      g.font = `${peso} ${corpoTarga}px ${carattere}`;
+      g.fillStyle = "#d8d8d8";
+      g.fillText(nome, (S.fianco + t.x) * FITTO + 5, H - (quotaRipiano(t.ripiano) - S.asse / 2) * FITTO + 1);
+    }
+    let corpo = 60;
+    while (corpo > 20 && misura(modulo.reparto, corpo) > W * 0.74) corpo -= 2;
+    g.font = `${peso} ${corpo}px ${carattere}`;
+    g.textAlign = "center";
+    g.fillStyle = "#fff";
+    g.fillText(modulo.reparto, W / 2, H - ((cima + S.alto) / 2) * FITTO + 2);
+
+    posto.trama.needsUpdate = true;
+    if (posto.pieno) {
+      posto.pieno.mesh.material = matLontano;
+      posto.pieno.scritto = null;
+    }
+    posto.pieno = pieno;
+    posto.materiale.emissiveIntensity = 0;
+    pieno.scritto = posto;
+    pieno.mesh.material = posto.materiale;
+  }
+
+  function aggiornaScritte() {
+    const vicini = pieni
+      .map((x) => ({ x, d: Math.hypot(x.centro.x - pos.x, x.centro.z - pos.z) }))
+      .filter((v) => v.d < VISTA_SCRITTE)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, SCRITTI)
+      .map((v) => v.x);
+    const manca = vicini.find((x) => !x.scritto);
+    if (!manca) return;
+    let posto = posti.find((q) => !q.pieno);
+    if (!posto && posti.length < SCRITTI) {
+      posto = {};
+      posti.push(posto);
+    }
+    if (!posto) posto = posti.find((q) => !vicini.includes(q.pieno));
+    if (posto) scrivi(posto, manca);
+  }
+
+  // ---- le insegne delle corsie --------------------------------------------
+  for (const ins of p.insegne) {
+    const alta = 0.2 + 0.15 * Math.min(ins.nomi.length, 4);
+    for (const dietro of [false, true]) {
+      const c = tela(512, Math.round((512 * alta) / 1.0));
+      const g = c.getContext("2d");
+      g.fillStyle = "#1c130b";
+      g.fillRect(0, 0, c.width, c.height);
+      g.strokeStyle = colori.accento;
+      g.lineWidth = 4;
+      g.strokeRect(8, 8, c.width - 16, c.height - 16);
+      g.fillStyle = colori.accento;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      const sinistra = (ins.lato < 0) !== dietro;
+      const nomi = ins.nomi.length > 4 ? [...ins.nomi.slice(0, 3), "…"] : ins.nomi;
+      const riga = (c.height - 40) / nomi.length;
+      nomi.forEach((nome, i) => {
+        const testo = sinistra ? `◂ ${nome}` : `${nome} ▸`;
+        let corpo = 58;
+        g.font = `${peso} ${corpo}px ${carattere}`;
+        while (corpo > 22 && g.measureText(testo).width > c.width - 50) {
+          corpo -= 2;
+          g.font = `${peso} ${corpo}px ${carattere}`;
+        }
+        g.fillText(testo, c.width / 2, 20 + riga * (i + 0.5));
+      });
+      const t = tieni(trama(c, false));
+      t.anisotropy = anis;
+      const m = piano(1.0, alta, tieni(new MeshBasicMaterial({ map: t })), ins.x, ins.y, ins.z + (dietro ? -0.012 : 0.012), 0, dietro ? Math.PI : 0);
+      m.renderOrder = 1;
+    }
+  }
+
+  // ---- le tabelle all'ingresso: cosa c'è da una parte e dall'altra --------
+  for (const tab of p.tabelle) {
+    const c = tela(768, 640);
+    const g = c.getContext("2d");
+    g.fillStyle = "#1c130b";
+    g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = colori.accento;
+    g.lineWidth = 4;
+    g.strokeRect(10, 10, c.width - 20, c.height - 20);
+    g.lineWidth = 1;
+    g.strokeRect(20, 20, c.width - 40, c.height - 40);
+    g.fillStyle = colori.accento;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = `${peso} 30px ${carattere}`;
+    g.globalAlpha = 0.7;
+    g.fillText(tab.lato < 0 ? "◂  DA QUESTA PARTE" : "DA QUESTA PARTE  ▸", c.width / 2, 70);
+    g.globalAlpha = 1;
+    const voci = tab.nomi.length > 9 ? [...tab.nomi.slice(0, 8), "…"] : tab.nomi;
+    const riga = Math.min(74, (c.height - 150) / voci.length);
+    voci.forEach((nome, i) => {
+      let corpo = Math.min(56, riga * 0.8);
+      g.font = `${peso} ${corpo}px ${carattere}`;
+      while (corpo > 22 && g.measureText(nome).width > c.width - 90) {
+        corpo -= 2;
+        g.font = `${peso} ${corpo}px ${carattere}`;
+      }
+      g.fillText(nome, c.width / 2, 130 + riga * (i + 0.5));
+    });
+    const t = tieni(trama(c, false));
+    t.anisotropy = anis;
+    piano(1.5, 1.25, tieni(new MeshBasicMaterial({ map: t })), tab.x, 1.5, tab.z, 0, 0);
+  }
+
+  // ---- le lanterne --------------------------------------------------------
+  const alone = tieni(tramaAlone());
+  const matAlone = tieni(new SpriteMaterial({ map: alone, blending: AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+  const fiamme = [];
+  const fiamma = (x, y, z, grande) => {
+    const s = new Sprite(matAlone);
+    s.position.set(x, y, z);
+    s.scale.setScalar(grande);
+    s.userData = { grande, fase: fiamme.length * 1.7 };
+    scena.add(s);
+    fiamme.push(s);
+    return s;
+  };
+  const lumi = [];
+  const quanteLanterne = tra(Math.ceil(lunga / 4.6), 2, 5);
+  const matFerro = tieni(new MeshLambertMaterial({ color: new Color("#0c0a08") }));
+  const geoLanterna = tieni(new BoxGeometry(0.1, 0.16, 0.1));
+  const geoCatena = tieni(new BoxGeometry(0.012, 0.6, 0.012));
+  for (let i = 0; i < quanteLanterne; i++) {
+    const z = p.confini.z1 - 1.5 - (i * (lunga - 3)) / Math.max(1, quanteLanterne - 1);
+    const corpo = new Mesh(geoLanterna, matFerro);
+    corpo.position.set(0, SOFFITTO - 0.68, z);
+    const catena = new Mesh(geoCatena, matFerro);
+    catena.position.set(0, SOFFITTO - 0.3, z);
+    scena.add(corpo, catena);
+    fiamma(0, SOFFITTO - 0.7, z, 0.75);
+    const l = new PointLight(new Color("#ffb86b"), 9, 10, 2);
+    l.position.set(0, SOFFITTO - 0.8, z);
+    l.userData = { forza: 9, fase: i * 2.3 };
+    scena.add(l);
+    lumi.push(l);
+  }
+  // una candela in fondo a ogni corsia: solo l'alone, la luce la porta chi cammina
+  const geoCandela = tieni(new BoxGeometry(0.03, 0.12, 0.03));
+  const matCera = tieni(new MeshLambertMaterial({ color: new Color("#cdbf9a"), emissive: new Color("#40301a") }));
+  for (let j = 0; j < p.perLato; j++) {
+    const z = (p.file[j] + p.file[j + 1]) / 2;
+    for (const lato of [-1, 1]) {
+      const x = lato * (p.confini.x1 - 0.07);
+      const cera = new Mesh(geoCandela, matCera);
+      cera.position.set(x, 1.86, z);
+      scena.add(cera);
+      fiamma(x, 1.97, z, 0.34);
+    }
+  }
+
+  const lanterna = new PointLight(new Color("#ffc890"), 3.4, 9, 1.6);
+  lanterna.position.set(0.22, -0.18, 0.1);
+  camera.add(lanterna);
+
+  // ---- il pulviscolo ------------------------------------------------------
+  let polvere = null;
+  if (!calmo) {
+    const r = caso(41);
+    const n = 260;
+    const punti = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      punti[i * 3] = p.confini.x0 + r() * larga;
+      punti[i * 3 + 1] = 0.3 + r() * (SOFFITTO - 0.6);
+      punti[i * 3 + 2] = p.confini.z0 + r() * lunga;
+    }
+    const g = tieni(new BufferGeometry());
+    g.setAttribute("position", new Float32BufferAttribute(punti, 3));
+    polvere = new Points(g, tieni(new PointsMaterial({ color: accento, map: alone, size: 0.035, transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false, sizeAttenuation: true })));
+    scena.add(polvere);
+  }
+
+  // ---- chi cammina --------------------------------------------------------
+  const pos = { x: p.partenza.x, z: p.partenza.z };
+  let imbardata = p.partenza.verso;
+  let beccheggio = 0;
+  const vel = { x: 0, z: 0 };
+  let cammino = 0;
+  const tasti = new Set();
+  const stato = { bloccato: false, libero: !("requestPointerLock" in telaScena) };
+  const diStato = () => su.stato?.({ ...stato });
+
+  // ---- puntare e prendere -------------------------------------------------
+  const raggio = new Raycaster();
+  raggio.far = BRACCIO;
+  const mira = new Vector2(0, 0);
+  let puntato = null;
+  const evidenza = new Mesh(
+    tieni(new BoxGeometry(1, 1, 1)),
+    tieni(new MeshBasicMaterial({ color: accento, transparent: true, opacity: 0.26, blending: AdditiveBlending, depthWrite: false }))
+  );
+  evidenza.visible = false;
+  scena.add(evidenza);
+
+  function cercaPuntato() {
+    raggio.setFromCamera(mira, camera);
+    const davanti = pieni.filter((x) => {
+      if (Math.hypot(x.centro.x - pos.x, x.centro.z - pos.z) > BRACCIO + 1) return false;
+      // solo da davanti: dal retro di una fila si prenderebbe un libro attraverso il legno
+      const s = x.modulo.giro ? -1 : 1;
+      return s * (pos.z - x.modulo.z) > S.fondo;
+    });
+    const colpo = raggio.intersectObjects(davanti.map((x) => x.mesh), false)[0];
+    if (!colpo) return null;
+    const modulo = colpo.object.userData.modulo;
+    const libro = modulo.libri[Math.floor(colpo.faceIndex / (FACCE_LIBRO.length * 2))];
+    if (!libro || libro.id === mano?.libro.id) return null;
+    return { libro, modulo };
+  }
+
+  function aggiornaPuntato() {
+    const nuovo = mano ? null : cercaPuntato();
+    if (nuovo?.libro === puntato?.libro) return;
+    puntato = nuovo;
+    if (nuovo) {
+      const q = postoDelLibro(nuovo.modulo, nuovo.libro);
+      evidenza.position.set(q.x, q.y, q.z);
+      evidenza.scale.set(nuovo.libro.spesso + 0.006, nuovo.libro.alto + 0.006, nuovo.libro.fondo + 0.006);
+    }
+    evidenza.visible = !!nuovo;
+    su.punta?.(nuovo ? { ...nuovo.libro, reparto: nuovo.modulo.reparto } : null);
+  }
+
+  // il libro tolto dallo scaffale si schiaccia in un punto, e torna com'era
+  function nascondi(pieno, indice, via) {
+    const attr = pieno.mesh.geometry.getAttribute("position");
+    const da = indice * FACCE_LIBRO.length * 4;
+    const quanti = FACCE_LIBRO.length * 4;
+    if (via) {
+      const b = pieno.modulo.libri[indice];
+      const q = postoDelLibro(pieno.modulo, b);
+      const copia = attr.array.slice(da * 3, (da + quanti) * 3);
+      for (let i = 0; i < quanti; i++) attr.setXYZ(da + i, q.x, q.y, q.z);
+      attr.needsUpdate = true;
+      return copia;
+    }
+    attr.array.set(via === false ? pieno.salvati : [], da * 3);
+    attr.needsUpdate = true;
+    return null;
+  }
+
+  // ---- il libro in mano ---------------------------------------------------
+  let mano = null;
+  const SPESSORE_COPERTA = 0.003;
+  const posaInMano = { pos: new Vector3(0, -0.02, -0.46), giro: new Quaternion().setFromEuler(new Euler(-0.1, -Math.PI / 2 + 0.16, 0, "YXZ")) };
+  const posaAperta = { pos: new Vector3(0.05, -0.01, -0.33), giro: new Quaternion().setFromEuler(new Euler(-0.06, -Math.PI / 2 + 0.02, 0, "YXZ")) };
+
+  function copertaDisegnata(libro) {
+    const c = tela(320, 480);
+    const g = c.getContext("2d");
+    g.fillStyle = libro.colore;
+    g.fillRect(0, 0, 320, 480);
+    g.strokeStyle = colori.accento;
+    g.lineWidth = 3;
+    g.strokeRect(16, 16, 288, 448);
+    g.lineWidth = 1;
+    g.strokeRect(24, 24, 272, 432);
+    g.fillStyle = colori.accento;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    righeInLargo(g, libro.titolo, 250, 34, peso).forEach((r, i, tutte) => g.fillText(r, 160, 190 + (i - (tutte.length - 1) / 2) * 40));
+    g.font = `${peso} 22px ${carattere}`;
+    g.globalAlpha = 0.8;
+    g.fillText(libro.autore, 160, 400, 260);
+    return trama(c, false);
+  }
+
+  function frontespizio(libro) {
+    const c = tela(320, 480);
+    const g = c.getContext("2d");
+    g.fillStyle = PAGINA;
+    g.fillRect(0, 0, 320, 480);
+    g.fillStyle = "#2b2219";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    righeInLargo(g, libro.titolo, 240, 30, peso).forEach((r, i, tutte) => g.fillText(r, 160, 170 + (i - (tutte.length - 1) / 2) * 36));
+    g.font = `${peso} 20px ${carattere}`;
+    g.globalAlpha = 0.7;
+    g.fillText(libro.autore, 160, 300, 250);
+    return trama(c, false);
+  }
+
+  function righeInLargo(g, testo, largo, corpo, grassetto) {
+    g.font = `${grassetto} ${corpo}px ${carattere}`;
+    const righe = [];
+    let riga = "";
+    for (const parola of String(testo || "").split(/\s+/)) {
+      const prova = riga ? `${riga} ${parola}` : parola;
+      if (riga && g.measureText(prova).width > largo) {
+        righe.push(riga);
+        riga = parola;
+      } else riga = prova;
+    }
+    if (riga) righe.push(riga);
+    return righe.slice(0, 5);
+  }
+
+  function creaLibro(libro) {
+    const suoi = [];
+    const mio = (x) => {
+      suoi.push(x);
+      return x;
+    };
+    const g = new Group();
+    const cuoio = mio(new MeshStandardMaterial({ color: new Color(libro.colore), roughness: 0.55, metalness: 0 }));
+    const carta = mio(new MeshBasicMaterial({ color: new Color(PAGINA).multiplyScalar(0.82), toneMapped: false }));
+    // la copertina coi suoi colori, non con quelli della lanterna a due
+    // palmi: illuminata si slava, ed è da lei che si riconosce il libro
+    const prima = mio(new MeshBasicMaterial({ map: mio(frontespizio(libro)), color: new Color(0.9, 0.9, 0.9), toneMapped: false }));
+    const fuori = mio(new MeshBasicMaterial({ map: mio(copertaDisegnata(libro)), color: new Color(0.94, 0.94, 0.94), toneMapped: false }));
+    const c = SPESSORE_COPERTA;
+    const pagine = new Mesh(mio(new BoxGeometry(libro.spesso - 2 * c, libro.alto - 0.006, libro.fondo - 0.004)), [prima, carta, carta, carta, carta, carta]);
+    pagine.position.set(0, 0, -0.002);
+    const retro = new Mesh(mio(new BoxGeometry(c, libro.alto, libro.fondo)), cuoio);
+    retro.position.set(-libro.spesso / 2 + c / 2, 0, 0);
+    const dorso = new Mesh(mio(new BoxGeometry(libro.spesso, libro.alto, c)), cuoio);
+    dorso.position.set(0, 0, libro.fondo / 2 - c / 2);
+    const cardine = new Group();
+    cardine.position.set(libro.spesso / 2 - c / 2, 0, libro.fondo / 2);
+    const piatto = new Mesh(mio(new BoxGeometry(c, libro.alto, libro.fondo)), [fuori, carta, cuoio, cuoio, cuoio, cuoio]);
+    piatto.position.set(0, 0, -libro.fondo / 2);
+    cardine.add(piatto);
+    g.add(pagine, retro, dorso, cardine);
+    let vivo = true;
+    Promise.resolve()
+      .then(() => copertina?.(libro.id))
+      .catch(() => null)
+      .then((url) => {
+        if (!url || !vivo) return;
+        const img = new Image();
+        img.onload = () => {
+          if (!vivo) return;
+          const t = mio(trama(img, false));
+          t.anisotropy = anis;
+          fuori.map = t;
+          fuori.needsUpdate = true;
+          // la copertina vera non è sempre due per tre: il libro prende la sua forma
+          g.scale.z = tra(((img.naturalWidth / img.naturalHeight) * libro.alto) / libro.fondo, 0.75, 1.4);
+        };
+        img.src = url;
+      });
+    return {
+      gruppo: g,
+      cardine,
+      butta() {
+        vivo = false;
+        for (const x of suoi) x.dispose?.();
+      },
+    };
+  }
+
+  const TEMPI = calmo
+    ? { esce: 0.01, vola: 0.01, apre: 0.01, torna: 0.01, rientra: 0.01 }
+    : { esce: 0.26, vola: 0.5, apre: 0.8, torna: 0.45, rientra: 0.24 };
+
+  const tmpPos = new Vector3();
+  const tmpGiro = new Quaternion();
+  const tmpMat = new Matrix4();
+  function posaDaCamera(posa, fuoriPos, fuoriGiro) {
+    camera.updateMatrixWorld();
+    fuoriPos.copy(posa.pos).applyMatrix4(camera.matrixWorld);
+    fuoriGiro.setFromRotationMatrix(tmpMat.extractRotation(camera.matrixWorld)).multiply(posa.giro);
+  }
+
+  function prendi(scelto) {
+    const pieno = pieni.find((x) => x.modulo === scelto.modulo);
+    const indice = scelto.modulo.libri.indexOf(scelto.libro);
+    const q = postoDelLibro(scelto.modulo, scelto.libro);
+    const s = scelto.modulo.giro ? -1 : 1;
+    const modello = creaLibro(scelto.libro);
+    const sulRipiano = { pos: new Vector3(q.x, q.y, q.z), giro: new Quaternion().setFromEuler(new Euler(0, scelto.modulo.giro ? Math.PI : 0, 0)) };
+    const fuori = { pos: new Vector3(q.x, q.y, q.z + s * (scelto.libro.fondo + 0.04)), giro: sulRipiano.giro };
+    modello.gruppo.position.copy(sulRipiano.pos);
+    modello.gruppo.quaternion.copy(sulRipiano.giro);
+    scena.add(modello.gruppo);
+    pieno.salvati = nascondi(pieno, indice, true);
+    mano = { libro: scelto.libro, modulo: scelto.modulo, pieno, indice, modello, sulRipiano, fuori, fase: "esce", t: 0, da: { pos: new Vector3(), giro: new Quaternion() } };
+    puntato = null;
+    evidenza.visible = false;
+    su.punta?.(null);
+    su.mano?.({ fase: "preso", libro: { ...scelto.libro, reparto: scelto.modulo.reparto } });
+  }
+
+  function passaA(fase) {
+    mano.da.pos.copy(mano.modello.gruppo.position);
+    mano.da.giro.copy(mano.modello.gruppo.quaternion);
+    mano.daCardine = mano.modello.cardine.rotation.y;
+    mano.fase = fase;
+    mano.t = 0;
+  }
+
+  function apri() {
+    if (!mano || mano.fase !== "tenuto") return;
+    passaA("apre");
+    su.mano?.({ fase: "apre", libro: mano.libro });
+  }
+
+  function rimetti() {
+    if (!mano || mano.fase === "torna" || mano.fase === "rientra") return;
+    passaA("torna");
+    su.mano?.({ fase: "torna", libro: mano.libro });
+  }
+
+  function posato() {
+    mano.pieno.salvati && nascondi(mano.pieno, mano.indice, false);
+    mano.pieno.salvati = null;
+    scena.remove(mano.modello.gruppo);
+    mano.modello.butta();
+    mano = null;
+    su.mano?.(null);
+  }
+
+  function muoviMano(dt) {
+    const g = mano.modello.gruppo;
+    const k = (durata) => {
+      mano.t = Math.min(1, mano.t + dt / durata);
+      return dolce(mano.t);
+    };
+    if (mano.fase === "esce") {
+      const a = k(TEMPI.esce);
+      g.position.lerpVectors(mano.sulRipiano.pos, mano.fuori.pos, a);
+      if (mano.t >= 1) passaA("vola");
+    } else if (mano.fase === "vola") {
+      const a = k(TEMPI.vola);
+      posaDaCamera(posaInMano, tmpPos, tmpGiro);
+      g.position.lerpVectors(mano.da.pos, tmpPos, a);
+      g.quaternion.slerpQuaternions(mano.da.giro, tmpGiro, a);
+      if (mano.t >= 1) {
+        mano.fase = "tenuto";
+        su.mano?.({ fase: "tenuto", libro: { ...mano.libro, reparto: mano.modulo.reparto } });
+      }
+    } else if (mano.fase === "tenuto") {
+      posaDaCamera(posaInMano, g.position, g.quaternion);
+    } else if (mano.fase === "apre" || mano.fase === "aperto") {
+      const a = mano.fase === "aperto" ? 1 : k(TEMPI.apre);
+      posaDaCamera(posaInMano, tmpPos, tmpGiro);
+      g.position.copy(tmpPos);
+      g.quaternion.copy(tmpGiro);
+      posaDaCamera(posaAperta, tmpPos, tmpGiro);
+      g.position.lerp(tmpPos, a);
+      g.quaternion.slerp(tmpGiro, a);
+      mano.modello.cardine.rotation.y = -2.55 * a;
+      if (mano.fase === "apre" && mano.t >= 1) {
+        mano.fase = "aperto";
+        su.apri?.({ ...mano.libro });
+      }
+    } else if (mano.fase === "torna") {
+      const a = k(TEMPI.torna);
+      g.position.lerpVectors(mano.da.pos, mano.fuori.pos, a);
+      g.quaternion.slerpQuaternions(mano.da.giro, mano.fuori.giro, a);
+      g.scale.z += (1 - g.scale.z) * a;
+      mano.modello.cardine.rotation.y = mano.daCardine * (1 - a);
+      if (mano.t >= 1) passaA("rientra");
+    } else if (mano.fase === "rientra") {
+      const a = k(TEMPI.rientra);
+      g.position.lerpVectors(mano.fuori.pos, mano.sulRipiano.pos, a);
+      if (mano.t >= 1) posato();
+    }
+  }
+
+  function agisci() {
+    if (mano) {
+      if (mano.fase === "tenuto") apri();
+      return;
+    }
+    const scelto = cercaPuntato();
+    if (scelto) prendi(scelto);
+  }
+
+  // ---- i comandi ----------------------------------------------------------
+  const MOSSE = {
+    KeyW: "avanti", ArrowUp: "avanti", KeyS: "dietro", ArrowDown: "dietro",
+    KeyA: "sinistra", ArrowLeft: "sinistra", KeyD: "destra", ArrowRight: "destra",
+    ShiftLeft: "corsa", ShiftRight: "corsa",
+  };
+  let comandi = true;
+  const giuTasto = (e) => {
+    if (!comandi || e.target?.closest?.("input, textarea, select")) return;
+    const mossa = MOSSE[e.code];
+    if (mossa) {
+      tasti.add(mossa);
+      e.preventDefault();
+      return;
+    }
+    if (e.repeat) return;
+    if (e.code === "KeyE" || e.code === "Enter" || e.code === "Space") {
+      e.preventDefault();
+      agisci();
+    } else if (e.code === "KeyQ" || e.code === "Backspace") rimetti();
+    else if (e.code === "KeyI" && mano?.fase === "tenuto") su.scheda?.({ ...mano.libro });
+  };
+  const suTasto = (e) => {
+    const mossa = MOSSE[e.code];
+    if (mossa) tasti.delete(mossa);
+  };
+  const guarda = (dx, dy) => {
+    imbardata -= dx * SENSO;
+    beccheggio = tra(beccheggio - dy * SENSO, -1.45, 1.45);
+  };
+  let trascino = null;
+  const muoviMouse = (e) => {
+    if (stato.bloccato) {
+      mira.set(0, 0);
+      // a mouse bloccato Chrome ogni tanto dà un salto di centinaia di
+      // pixel in un evento solo: quello non è una mano, e girerebbe la testa
+      if (Math.abs(e.movementX) < SALTO && Math.abs(e.movementY) < SALTO) guarda(e.movementX, e.movementY);
+      return;
+    }
+    const r = telaScena.getBoundingClientRect();
+    mira.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    if (trascino) {
+      guarda(-(e.clientX - trascino.x) * 1.4, -(e.clientY - trascino.y) * 1.4);
+      trascino.strada += Math.abs(e.clientX - trascino.x) + Math.abs(e.clientY - trascino.y);
+      trascino.x = e.clientX;
+      trascino.y = e.clientY;
+    }
+  };
+  const giuMouse = (e) => {
+    if (e.button === 2) {
+      rimetti();
+      return;
+    }
+    if (e.button !== 0) return;
+    if (stato.bloccato) {
+      agisci();
+      return;
+    }
+    trascino = { x: e.clientX, y: e.clientY, strada: 0 };
+  };
+  const suMouse = (e) => {
+    if (e.button !== 0 || !trascino) return;
+    const fermo = trascino.strada < 5;
+    trascino = null;
+    if (!fermo) return;
+    if (stato.libero) agisci();
+    else entra();
+  };
+  const menu = (e) => e.preventDefault();
+  const cambioBlocco = () => {
+    stato.bloccato = document.pointerLockElement === telaScena;
+    if (!stato.bloccato) tasti.clear();
+    else mira.set(0, 0);
+    diStato();
+  };
+  const bloccoNegato = () => {
+    stato.libero = true;
+    diStato();
+  };
+  const viaIlFuoco = () => tasti.clear();
+
+  function entra() {
+    if (stato.libero || stato.bloccato) return;
+    try {
+      const esito = telaScena.requestPointerLock();
+      esito?.catch?.(bloccoNegato);
+    } catch {
+      bloccoNegato();
+    }
+  }
+
+  let ascolto = false;
+  function ascolta(si) {
+    if (si === ascolto) return;
+    ascolto = si;
+    const f = si ? "addEventListener" : "removeEventListener";
+    window[f]("keydown", giuTasto);
+    window[f]("keyup", suTasto);
+    window[f]("blur", viaIlFuoco);
+    window[f]("mouseup", suMouse);
+    document[f]("mousemove", muoviMouse);
+    telaScena[f]("mousedown", giuMouse);
+    telaScena[f]("contextmenu", menu);
+    document[f]("pointerlockchange", cambioBlocco);
+    document[f]("pointerlockerror", bloccoNegato);
+  }
+
+  // ---- il giro ------------------------------------------------------------
+  let dove = undefined;
+  function aggiornaDove() {
+    // lo scaffale che ho davanti, non quello alle spalle: in una corsia
+    // le due file stanno alla stessa distanza
+    let vicino = null;
+    let quanto = 2.6;
+    const fx = -Math.sin(imbardata);
+    const fz = -Math.cos(imbardata);
+    for (const x of pieni) {
+      const dx = x.centro.x - pos.x;
+      const dz = x.centro.z - pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < quanto && dx * fx + dz * fz > 0.25 * d) {
+        quanto = d;
+        vicino = x.modulo.reparto;
+      }
+    }
+    if (vicino !== dove) {
+      dove = vicino;
+      su.dove?.(vicino);
+    }
+  }
+
+  function misuraTela() {
+    const w = telaScena.clientWidth || 1;
+    const h = telaScena.clientHeight || 1;
+    rend.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  const osserva = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(misuraTela);
+  osserva?.observe(telaScena);
+  misuraTela();
+
+  const avanti = new Vector3();
+  let prima = 0;
+  let prossimoPunto = 0;
+  let prossimeScritte = 0;
+  let quadro = null;
+  let orologio = 0;
+  function passo(ora) {
+    quadro = requestAnimationFrame(passo);
+    const dt = Math.min(0.25, prima ? (ora - prima) / 1000 : 0.016);
+    prima = ora;
+    orologio += dt;
+
+    const va = (tasti.has("avanti") ? 1 : 0) - (tasti.has("dietro") ? 1 : 0);
+    const lato = (tasti.has("destra") ? 1 : 0) - (tasti.has("sinistra") ? 1 : 0);
+    const svelto = tasti.has("corsa") ? CORSA : PASSO;
+    const lungo = Math.hypot(va, lato) || 1;
+    const sen = Math.sin(imbardata);
+    const cos = Math.cos(imbardata);
+    const vx = ((-sen * va + cos * lato) / lungo) * svelto;
+    const vz = ((-cos * va - sen * lato) / lungo) * svelto;
+    const presa = Math.min(1, dt * 10);
+    vel.x += (vx - vel.x) * presa;
+    vel.z += (vz - vel.z) * presa;
+    // a pochi fotogrammi il passo si spezza: uno lungo salterebbe oltre uno scaffale
+    const pezzi = Math.ceil(dt / 0.04);
+    for (let i = 0; i < pezzi; i++) {
+      const dopo = muovi(pos, (vel.x * dt) / pezzi, (vel.z * dt) / pezzi, p);
+      cammino += Math.hypot(dopo.x - pos.x, dopo.z - pos.z);
+      pos.x = dopo.x;
+      pos.z = dopo.z;
+    }
+    const dondolo = calmo ? 0 : Math.sin(cammino * 7.2) * 0.016 * Math.min(1, Math.hypot(vel.x, vel.z));
+    camera.position.set(pos.x, OCCHI + dondolo, pos.z);
+    camera.rotation.set(beccheggio, imbardata, 0);
+
+    if (mano) muoviMano(dt);
+    // a tempo, non a fotogrammi: su una macchina lenta otto fotogrammi sono due secondi
+    if (orologio >= prossimoPunto) {
+      prossimoPunto = orologio + 0.05;
+      aggiornaPuntato();
+    }
+    if (orologio >= prossimeScritte) {
+      prossimeScritte = orologio + 0.12;
+      aggiornaScritte();
+      aggiornaDove();
+    }
+    for (const q of posti) {
+      if (q.materiale && q.materiale.emissiveIntensity < 1) q.materiale.emissiveIntensity = Math.min(1, q.materiale.emissiveIntensity + dt * 2.5);
+    }
+    if (!calmo) {
+      for (const f of fiamme) f.scale.setScalar(f.userData.grande * (1 + 0.05 * Math.sin(orologio * 9 + f.userData.fase) + 0.03 * Math.sin(orologio * 23 + f.userData.fase)));
+      for (const l of lumi) l.intensity = l.userData.forza * (1 + 0.04 * Math.sin(orologio * 8 + l.userData.fase) + 0.03 * Math.sin(orologio * 19.7 + l.userData.fase));
+      if (polvere) {
+        const a = polvere.geometry.getAttribute("position");
+        for (let i = 0; i < a.count; i++) {
+          let y = a.getY(i) + dt * 0.02;
+          if (y > SOFFITTO - 0.3) y = 0.3;
+          a.setY(i, y);
+          a.setX(i, a.getX(i) + Math.sin(orologio * 0.3 + i) * dt * 0.01);
+        }
+        a.needsUpdate = true;
+      }
+    }
+    rend.render(scena, camera);
+    su.quadro?.(dt);
+  }
+
+  const persa = (e) => {
+    e.preventDefault();
+    ferma();
+    su.guasto?.(new Error("contesto WebGL perso"));
+  };
+  telaScena.addEventListener("webglcontextlost", persa);
+
+  function ferma() {
+    if (quadro != null) cancelAnimationFrame(quadro);
+    quadro = null;
+    prima = 0;
+    tasti.clear();
+    ascolta(false);
+    // tolto l'ascolto, il cambio di blocco non arriverebbe più: si dice qui
+    if (document.pointerLockElement === telaScena) document.exitPointerLock?.();
+    if (stato.bloccato) {
+      stato.bloccato = false;
+      diStato();
+    }
+  }
+
+  function riprendi() {
+    if (quadro != null) return;
+    ascolta(true);
+    if (mano?.fase === "aperto") rimetti();
+    quadro = requestAnimationFrame(passo);
+  }
+
+  // chi comanda deve sapere da subito se il mouse qui si può bloccare
+  diStato();
+  // la prima scritta costa dieci volte le altre (il carattere entra nel
+  // canvas: 350 ms contro 30, misurati): si paga qui, prima di entrare
+  aggiornaScritte();
+
+  return {
+    ferma,
+    riprendi,
+    entra,
+    rimetti,
+    agisci,
+    // sotto il pannello di sosta i tasti non camminano e non prendono libri
+    comandi(si) {
+      comandi = !!si;
+      if (!si) tasti.clear();
+    },
+    vai(indiceModulo) {
+      const m = p.moduli[indiceModulo];
+      if (!m) return;
+      pos.x = m.sosta.x;
+      pos.z = m.sosta.z;
+      imbardata = m.sosta.verso;
+      beccheggio = 0;
+      vel.x = vel.z = 0;
+    },
+    distruggi() {
+      ferma();
+      osserva?.disconnect();
+      telaScena.removeEventListener("webglcontextlost", persa);
+      if (mano) {
+        scena.remove(mano.modello.gruppo);
+        mano.modello.butta();
+        mano = null;
+      }
+      for (const x of daButtare) x.dispose?.();
+      // il contesto si rende subito: un browser ne tiene pochi, e a ogni
+      // ingresso nella sala se ne apre uno
+      rend.forceContextLoss();
+      rend.dispose();
+    },
+  };
+}

@@ -5030,6 +5030,71 @@ const SCENE = [
       return { guasti: d.guasti };
     },
   },
+  {
+    // LA SALA (fase I). Due difetti trovati provando a mano: fermata per
+    // aprire un libro, la sala restava convinta di avere il mouse e al
+    // ritorno non offriva «Riprendi»; e dove il mouse non si blocca il
+    // pannello d'ingresso non se ne andava mai. Il browser è suo: il 3D
+    // senza scheda grafica vuole il disegno software dichiarato.
+    nome: "la sala: si entra, si prende il libro dallo scaffale, si apre nel lettore e chiuso il libro si riprende; anche dove il mouse non si blocca",
+    async fai() {
+      const avvio = await lanciaBrowser(["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]);
+      if (avvio.saltato) throw new Error(avvio.saltato);
+      const guasti = [];
+      try {
+        for (const blocca of [true, false]) {
+          const come = blocca ? "a mouse bloccato" : "senza blocco del mouse";
+          const d = await dispositivo(avvio.browser, { misura: { viewport: { width: 900, height: 560 } }, prima: blocca ? null : "delete Element.prototype.requestPointerLock;" });
+          const { p } = d;
+          await importa(p, "La nebbia.epub", await epub(), "application/epub+zip");
+          await p.getByRole("button", { name: /Entra nella sala/ }).click();
+          const sala = p.locator("canvas[aria-label='La sala della biblioteca']").locator("..");
+          await finche(() => sala.getByRole("button", { name: "Entra", exact: true }).count(), 30000, `${come}: la sala non si apre`);
+          await sala.getByRole("button", { name: /^Senza genere/ }).click();
+          await finche(async () => !(await sala.getByRole("button", { name: "Esci dalla sala" }).count()), 10000, `${come}: il pannello d'ingresso non se ne va`);
+          const bloccato = await p.evaluate(() => !!document.pointerLockElement);
+          if (bloccato !== blocca) throw new Error(`${come}: il mouse ${bloccato ? "si è bloccato" : "non si è bloccato"}`);
+          // l'unico libro è il primo in alto a sinistra dello scaffale che si
+          // ha davanti, a 96 cm: 46 a sinistra e 11 sopra gli occhi. A mouse
+          // bloccato si gira la testa, se no ci si porta il cursore.
+          await p.evaluate(() => {
+            const r = document.querySelector("canvas[aria-label='La sala della biblioteca']").getBoundingClientRect();
+            const mezzaVista = Math.tan((31 * Math.PI) / 180);
+            const x = -0.458 / 0.965 / (mezzaVista * (r.width / r.height));
+            const y = 0.11 / 0.965 / mezzaVista;
+            document.dispatchEvent(new MouseEvent("mousemove", { movementX: -201, movementY: -47, clientX: r.left + ((x + 1) / 2) * r.width, clientY: r.top + ((1 - y) / 2) * r.height }));
+          });
+          const prendi = async () => {
+            await finche(() => sala.getByText("La nebbia", { exact: true }).count(), 15000, `${come}: il libro sullo scaffale non si punta`);
+            await p.keyboard.press("e");
+            await finche(() => sala.getByText(/rimetti a posto/i).count(), 10000, `${come}: il libro non viene in mano`);
+          };
+          await prendi();
+          // in mano ci arriva volando: il tasto vale da quando è fermo
+          await finche(async () => {
+            if (await p.getByRole("button", { name: "Chiudi il libro" }).count()) return true;
+            await p.keyboard.press("e");
+            return false;
+          }, 60000, `${come}: il libro preso non si apre nel lettore`);
+          await p.getByRole("button", { name: "Chiudi il libro" }).click();
+          await finche(async () => !(await p.locator('[aria-label="Chiudi il libro"]').count()), 5000, `${come}: il libro non si chiude`);
+          if (blocca) {
+            await finche(() => sala.getByRole("button", { name: "Riprendi", exact: true }).count(), 8000, "chiuso il libro, la sala non offre di riprendere");
+            await sala.getByRole("button", { name: "Riprendi", exact: true }).click();
+          }
+          // il libro è tornato al suo posto: si riprende e si rimette
+          await prendi();
+          await p.keyboard.press("q");
+          await finche(async () => !(await sala.getByText(/rimetti a posto/i).count()), 10000, `${come}: il libro non torna sullo scaffale`);
+          guasti.push(...d.guasti);
+          await d.ctx.close();
+        }
+      } finally {
+        await avvio.browser.close().catch(() => {});
+      }
+      return { guasti };
+    },
+  },
 ];
 
 // OGNI ATTESA HA UN TETTO, anche quelle delle prove: una scena che non

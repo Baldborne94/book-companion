@@ -23,6 +23,7 @@ partono col pacchetto**, e solo queste vanno dichiarate.
 | [pdf.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`) | 6.3 | Apache-2.0 | il reader PDF |
 | [JSZip](https://stuk.github.io/jszip/) | 3.10 | MIT o GPL-3.0-or-later — **qui si usa alla MIT** | l'archivio della biblioteca, e l'ePub ricucito |
 | [supabase-js](https://github.com/supabase/supabase-js) | 2.111 | MIT | la sincronizzazione, quando è accesa |
+| [three.js](https://threejs.org) | 0.187 | MIT | la sala in 3D |
 
 ## Le dipendenze indirette
 

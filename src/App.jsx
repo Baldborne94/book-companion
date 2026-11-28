@@ -45,6 +45,7 @@ import { doppioniInBiblioteca } from "./lib/doppioni.js";
 import { aRiposo } from "./lib/riposo.js";
 import { daAvvisare } from "./lib/oracle.js";
 import { creaIndietro } from "./lib/indietro.js";
+import { salaPossibile } from "./lib/salaPossibile.js";
 import { nextInSaga } from "./lib/saga.js";
 import { isSyncConfigured } from "./lib/supabase.js";
 import { fraseGiro, ricordaGiro, avvisoArrivi } from "./lib/resoconto.js";
@@ -118,6 +119,9 @@ const Mappa = lazy(STANZE.Mappa);
 const Cammino = lazy(STANZE.Cammino);
 const MusicRoom = lazy(STANZE.MusicRoom);
 const SyncPanel = lazy(STANZE.SyncPanel);
+// la sala NON si precarica a riposo: porta con sé three.js, mezzo mega da
+// compilare su un tablet che per ora non può entrarci (`salaPossibile`)
+const Sala = lazy(() => import("./components/Sala.jsx"));
 function precaricaStanze() {
   // una alla volta e a riposo: scaricarle tutte insieme appena partiti
   // toglierebbe al primo disegno proprio il tempo che si voleva liberare
@@ -973,6 +977,13 @@ export default function App() {
   // il pannello delle schede senza file (`lib/senzaFile.js`)
   const [senzaFileOpen, setSenzaFileOpen] = useState(false);
   const [mappaOpen, setMappaOpen] = useState(false);
+  const [salaOpen, setSalaOpen] = useState(false);
+  const [puoLaSala] = useState(() =>
+    salaPossibile({
+      puntatoreFine: !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches,
+      webgl: !!window.WebGLRenderingContext,
+    })
+  );
   // LE NOVITA' (`lib/novita.js`): la lista sta nel dispositivo, il guscio la
   // guarda ad app chiusa e dice lo stato delle notifiche
   const [novita, setNovita] = useState(leggiNovita);
@@ -2168,6 +2179,8 @@ export default function App() {
   // prima della scheda, che il cammino sa aprire: l'ultimo livello si
   // chiude per primo, e con la scheda aperta sopra dev'essere lei ad
   // andarsene col primo indietro
+  // la sala sotto la scheda e il lettore, che da lei si aprono
+  if (salaOpen) livelli.push(() => setSalaOpen(false));
   if (cammino) livelli.push(() => setCammino(null));
   if (openId) livelli.push(() => setOpenId(null));
   if (gardenOpen) livelli.push(() => setGardenOpen(false));
@@ -2467,6 +2480,7 @@ export default function App() {
             onFermaLavoro={fermaLavoro}
             onOpenBook={setOpenId}
             onReadAt={(id, punto) => handleRead(id, punto)}
+            onSala={puoLaSala ? () => setSalaOpen(true) : null}
             notify={notify}
             localIds={localIds}
             // i file di qui si ricontano subito: senza cloud il giro non
@@ -2596,6 +2610,9 @@ export default function App() {
           niente al posto loro — si apre un attimo dopo, gia' completa */}
       <Suspense fallback={null}>
       {mappaOpen && <Mappa onClose={() => setMappaOpen(false)} />}
+      {salaOpen && (
+        <Sala books={books} ferma={!!readingId || !!openId} onClose={() => setSalaOpen(false)} onRead={handleRead} onOpenBook={setOpenId} />
+      )}
       {/* «Da prendere» sotto il cammino: la guida si apre anche da li' */}
       {prendereOpen && (
         <DaPrendere books={books} onClose={() => setPrendereOpen(false)} onGuida={setCammino} rileggi={cammino ? 0 : giroPrendere} />

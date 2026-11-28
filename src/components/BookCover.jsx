@@ -221,6 +221,10 @@ const DEPS = {
   revoca: (url) => URL.revokeObjectURL(url),
 };
 
+// la miniatura di un libro, per chi la disegna fuori da qui (la sala)
+export const miniaturaDi = (book) =>
+  caricaCopertina(book.id, { ...DEPS, riduci: (blob) => preparaCopertina(blob, LATO_MIN, { verso: versoDelLibro(book) }) });
+
 // quanto prima dello schermo si comincia a leggere: una schermata e mezza,
 // cosi' scorrendo la copertina e' gia' pronta quando arriva
 const ANTICIPO = "900px 0px";
@@ -307,8 +311,7 @@ export default function BookCover({ book, radius = 8, compact = false, version =
     // allo smontaggio: lo riusa il prossimo che disegna lo stesso libro
     // la miniatura di un fumetto la cui copertina e' la sovraccoperta
     // aperta ne tiene il fronte, dalla parte del suo verso
-    const verso = versoDelLibro(book);
-    caricaCopertina(book.id, { ...DEPS, riduci: (blob) => preparaCopertina(blob, LATO_MIN, { verso }) })
+    miniaturaDi(book)
       .catch(() => null)
       .then((u) => {
         if (!alive) return;

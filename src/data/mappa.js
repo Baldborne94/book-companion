@@ -276,6 +276,12 @@ export const MAPPA = [
   // ---- IN LIBRERIA -------------------------------------------------------
   {
     luogo: "libreria",
+    nome: "La sala: la biblioteca in cui si cammina",
+    cosa: "Una stanza in 3D coi tuoi libri sugli scaffali: un reparto per genere, una targa per autore, le saghe in fila. Cammini fra le corsie, punti un dorso, lo prendi, lo apri e sei nel lettore; chiuso il libro ti ritrovi davanti al suo scaffale. Per ora solo con tastiera e mouse.",
+    dove: "Il tasto «🚪 Entra nella sala» accanto a «Scaffale · Raccolte», sul computer.",
+  },
+  {
+    luogo: "libreria",
     nome: "Fumetti in CBZ e CBR",
     cosa: "Entrano come i libri, con la prima pagina per copertina; se l'archivio porta la sua scheda (ComicInfo) arrivano anche serie, numero e autore, e i manga si aprono già nel verso giusto. Un CBZ si legge a pezzi, anche da un giga; un CBR oltre i 300 MB va convertito in CBZ.",
     dove: "«+ Aggiungi libri», o trascinali sulla pagina; «Apri con» da Android.",

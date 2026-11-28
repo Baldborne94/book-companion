@@ -1,0 +1,299 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
+import { pianta } from "../lib/sala.js";
+import { creaSala } from "../lib/sala3d.js";
+import { getProgress } from "../lib/library.js";
+import { miniaturaDi } from "./BookCover.jsx";
+
+// LA SALA: la biblioteca in cui si cammina. La pianta la decide
+// `lib/sala.js`, la scena la disegna `lib/sala3d.js`; qui ci sono solo i
+// comandi a schermo. Sta SOTTO la scheda del libro e i lettori: un libro
+// aperto da qui si legge sopra la sala, che intanto si ferma (`ferma`), e
+// chiuso il libro ci si ritrova davanti allo scaffale da cui lo si è preso.
+const COMANDI = [
+  ["W A S D o frecce", "cammina"],
+  ["Mouse", "guardati intorno"],
+  ["Clic", "prendi il libro che punti, poi aprilo"],
+  ["Q o tasto destro", "rimettilo a posto"],
+  ["Maiusc", "corri"],
+  ["Esc", "fermati"],
+];
+
+const impronta = (libri) => libri.map((b) => `${b.id}|${b.title}|${b.author}|${b.genre}|${b.saga}|${b.series}|${b.sagaOrder}|${b.tipo}`).join("\n");
+
+export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook }) {
+  const tela = useRef(null);
+  const sala = useRef(null);
+  const fermaRef = useRef(ferma);
+  fermaRef.current = ferma;
+  const [stato, setStato] = useState({ bloccato: false, libero: false });
+  const [pronta, setPronta] = useState(false);
+  const [entrato, setEntrato] = useState(false);
+  const [puntato, setPuntato] = useState(null);
+  const [inMano, setInMano] = useState(null);
+  const [dove, setDove] = useState(null);
+  const [velo, setVelo] = useState(false);
+  const [guasto, setGuasto] = useState(null);
+  const [elenco, setElenco] = useState(false);
+  const sbloccatoAlle = useRef(0);
+
+  // la sala non si ricostruisce per un progresso o un voto cambiato: solo
+  // se cambia ciò che decide dove sta un libro
+  const segno = useMemo(() => impronta(books), [books]);
+  const libri = useRef(books);
+  libri.current = books;
+  const p = useMemo(() => pianta(libri.current), [segno]);
+  const azioni = useRef({});
+  azioni.current = { onRead, onOpenBook };
+
+  useEffect(() => {
+    let viva = true;
+    let scena = null;
+    let dopo = null;
+    const perId = new Map(libri.current.map((b) => [b.id, b]));
+    setPronta(false);
+    setGuasto(null);
+    // le scritte dei dorsi si disegnano col carattere dei titoli: prima deve esserci
+    Promise.resolve(document.fonts?.load?.(`600 20px ${FONT_TITLE}`))
+      .catch(() => null)
+      .then(() => {
+        if (!viva || !tela.current) return;
+        try {
+          scena = creaSala(tela.current, p, {
+            colori: { fondo: C.bg, accento: C.accent, arcano: C.arcane },
+            carattere: FONT_TITLE,
+            calmo: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+            copertina: (id) => (perId.has(id) ? miniaturaDi(perId.get(id)) : null),
+            su: {
+              stato: (s) => {
+                if (!s.bloccato) sbloccatoAlle.current = Date.now();
+                else setEntrato(true);
+                setStato(s);
+              },
+              punta: setPuntato,
+              dove: setDove,
+              guasto: () => setGuasto("persa"),
+              scheda: (libro) => azioni.current.onOpenBook?.(libro.id),
+              mano: (m) => {
+                setInMano(m);
+                if (m?.fase === "apre") setVelo(true);
+              },
+              apri: (libro) => {
+                azioni.current.onRead?.(libro.id);
+                // se il lettore non si è aperto (manca il file: si apre la
+                // scheda, o un avviso) il libro torna al suo posto
+                dopo = setTimeout(() => {
+                  setVelo(false);
+                  if (!fermaRef.current) scena?.rimetti();
+                }, 700);
+              },
+            },
+          });
+          sala.current = scena;
+          if (!fermaRef.current) scena.riprendi();
+          setPronta(true);
+        } catch {
+          setGuasto("webgl");
+        }
+      });
+    return () => {
+      viva = false;
+      clearTimeout(dopo);
+      scena?.distruggi();
+      sala.current = null;
+    };
+  }, [p]);
+
+  useEffect(() => {
+    if (!pronta) return;
+    if (ferma) sala.current?.ferma();
+    else sala.current?.riprendi();
+  }, [ferma, pronta]);
+
+  // Esc ferma (lo fa il browser, togliendo il mouse alla sala); un secondo Esc esce
+  useEffect(() => {
+    if (ferma) return;
+    const giu = (e) => {
+      if (e.key !== "Escape" || stato.bloccato) return;
+      if (Date.now() - sbloccatoAlle.current < 400) return;
+      if (elenco) setElenco(false);
+      else onClose();
+    };
+    window.addEventListener("keydown", giu);
+    return () => window.removeEventListener("keydown", giu);
+  }, [ferma, stato.bloccato, elenco, onClose]);
+
+  const fermo = pronta && !guasto && !ferma && !stato.bloccato && (!stato.libero || elenco || !entrato);
+  useEffect(() => {
+    sala.current?.comandi(!fermo);
+  }, [fermo, pronta]);
+  const entra = () => {
+    setElenco(false);
+    setEntrato(true);
+    sala.current?.entra();
+  };
+
+  const tasto = {
+    minHeight: 44,
+    padding: "10px 16px",
+    borderRadius: R.piccolo,
+    border: `1px solid ${C.border}`,
+    background: `${C.surface}e6`,
+    color: C.text,
+    fontSize: F.nota,
+  };
+  const principale = {
+    ...tasto,
+    padding: "12px 28px",
+    border: "none",
+    background: `linear-gradient(180deg, ${C.accent}, ${C.accentDeep})`,
+    color: C.onAccent,
+    fontWeight: 600,
+    fontSize: F.corpo,
+  };
+  const pastiglia = {
+    padding: "8px 14px",
+    borderRadius: R.medio,
+    background: "#07060dcc",
+    border: `1px solid ${C.border}`,
+    textAlign: "center",
+    pointerEvents: "none",
+  };
+
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 40, background: C.bg, animation: "bc-fade-in 0.3s ease-out", userSelect: "none" }}>
+      <canvas ref={tela} aria-label="La sala della biblioteca" style={{ width: "100%", height: "100%", display: "block", cursor: stato.libero ? "grab" : "default" }} />
+
+      {pronta && !guasto && !fermo && (
+        <>
+          {stato.bloccato && (
+            <div aria-hidden style={{ position: "absolute", left: "50%", top: "50%", width: 6, height: 6, margin: -3, borderRadius: R.tondo, background: `${C.text}cc`, pointerEvents: "none" }} />
+          )}
+          {dove && !inMano && (
+            <div style={{ position: "absolute", top: 16, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+              <div style={{ ...pastiglia, fontFamily: FONT_TITLE, fontSize: F.rilievo, color: C.accent }}>{dove}</div>
+            </div>
+          )}
+          {puntato && !inMano && (
+            <div style={{ position: "absolute", top: "56%", left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 16px", pointerEvents: "none" }}>
+              <div style={{ ...pastiglia, maxWidth: px(520) }}>
+                <div style={{ fontFamily: FONT_TITLE, fontWeight: 600, fontSize: F.rilievo, color: C.text }}>{puntato.titolo || "Senza titolo"}</div>
+                <div style={{ fontSize: F.nota, color: C.muted }}>{puntato.autore}</div>
+              </div>
+            </div>
+          )}
+          <div style={{ position: "absolute", bottom: 18, left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 16px" }}>
+            {inMano && inMano.fase === "apre" ? null : inMano && inMano.fase !== "torna" ? (
+              <div style={{ ...pastiglia, pointerEvents: "auto", maxWidth: px(620) }}>
+                <div style={{ fontFamily: FONT_TITLE, fontWeight: 600, fontSize: F.titoletto, color: C.text }}>{inMano.libro.titolo || "Senza titolo"}</div>
+                <div style={{ fontSize: F.nota, color: C.muted, marginBottom: 8 }}>
+                  {inMano.libro.autore}
+                  {getProgress(inMano.libro.id) > 0 ? ` · letto al ${Math.round(getProgress(inMano.libro.id) * 100)}%` : ""}
+                </div>
+                {stato.libero ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+                    <button style={principale} onClick={() => sala.current?.agisci()}>Apri e leggi</button>
+                    <button style={tasto} onClick={() => onOpenBook(inMano.libro.id)}>Scheda</button>
+                    <button style={tasto} onClick={() => sala.current?.rimetti()}>Rimetti a posto</button>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: F.nota, color: C.accent }}>Clic: apri e leggi · Q o tasto destro: rimetti a posto · I: scheda</div>
+                )}
+              </div>
+            ) : (
+              <div style={{ ...pastiglia, fontSize: F.piccolo, color: C.muted }}>
+                {stato.libero ? "Trascina per guardare · W A S D per camminare · clic su un libro per prenderlo" : "W A S D cammina · clic prendi un libro · Esc fermati"}
+              </div>
+            )}
+          </div>
+          {!stato.bloccato && (
+            <div style={{ position: "absolute", top: 12, left: 12, display: "flex", gap: 8 }}>
+              <button style={tasto} onClick={onClose}>✕ Esci</button>
+              <button style={tasto} onClick={() => setElenco(true)}>Reparti</button>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* il chiarore della pagina, quando il libro si apre */}
+      <div
+        aria-hidden
+        style={{ position: "absolute", inset: 0, background: "#d9cdb2", opacity: velo ? 1 : 0, transition: "opacity 0.7s ease-in", pointerEvents: "none" }}
+      />
+
+      {(fermo || guasto || !pronta) && (
+        <div style={{ position: "absolute", inset: 0, background: "#07060db8", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+          <div
+            style={{
+              width: "100%",
+              maxWidth: px(560),
+              maxHeight: "100%",
+              overflowY: "auto",
+              padding: "24px 22px",
+              borderRadius: R.grande,
+              border: `1px solid ${C.border}`,
+              background: C.surface,
+              textAlign: "center",
+            }}
+          >
+            <h2 style={{ fontFamily: FONT_TITLE, fontSize: F.grande, fontWeight: 600, color: C.text, margin: "0 0 6px" }}>La sala</h2>
+            {guasto ? (
+              <p style={{ color: C.muted, fontSize: F.corpo, margin: "0 0 18px" }}>
+                {guasto === "webgl"
+                  ? "Questo browser non riesce a disegnare in 3D (WebGL spento o non disponibile). La Libreria resta quella di sempre."
+                  : "Il disegno in 3D si è interrotto. Esci e rientra nella sala."}
+              </p>
+            ) : !pronta ? (
+              <p style={{ color: C.muted, fontSize: F.corpo, margin: "0 0 18px" }}>Accendo le candele…</p>
+            ) : (
+              <>
+                <p style={{ color: C.muted, fontSize: F.nota, margin: "0 0 18px" }}>
+                  {p.libri > 0
+                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, per genere e per autore.`
+                    : "Gli scaffali sono vuoti: i libri che aggiungi in Libreria li trovi qui."}
+                </p>
+                <button style={principale} onClick={entra}>{entrato ? "Riprendi" : "Entra"}</button>
+                <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px", margin: "20px auto 0", maxWidth: px(420), textAlign: "left", fontSize: F.nota }}>
+                  {COMANDI.filter(([chi]) => !stato.libero || (chi !== "Esc" && chi !== "Mouse")).map(([chi, cosa]) => (
+                    <div key={chi} style={{ display: "contents" }}>
+                      <span style={{ color: C.accent, whiteSpace: "nowrap" }}>{chi}</span>
+                      <span style={{ color: C.muted }}>{cosa}</span>
+                    </div>
+                  ))}
+                  {stato.libero && (
+                    <div style={{ display: "contents" }}>
+                      <span style={{ color: C.accent, whiteSpace: "nowrap" }}>Trascina</span>
+                      <span style={{ color: C.muted }}>guardati intorno</span>
+                    </div>
+                  )}
+                </div>
+                {p.indice.length > 0 && (
+                  <>
+                    <div style={{ fontSize: F.piccolo, color: C.muted, margin: "20px 0 8px" }}>Vai dritto a un reparto</div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+                      {p.indice.map((r) => (
+                        <button
+                          key={r.nome}
+                          style={{ ...tasto, borderRadius: R.tondo }}
+                          onClick={() => {
+                            sala.current?.vai(r.modulo);
+                            entra();
+                          }}
+                        >
+                          {r.nome} <span style={{ color: C.muted }}>{r.quanti}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+            <div style={{ marginTop: 20 }}>
+              <button style={tasto} onClick={onClose}>Esci dalla sala</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

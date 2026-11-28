@@ -1,0 +1,315 @@
+// LA SALA: ogni libro ha il suo posto, e fra gli scaffali non si passa.
+//
+// Chiesto dal lettore: «vedo la mia libreria e ci entro, con tutti gli
+// scaffali divisi per genere ed autore». La scena è disegnata da three.js
+// e in Node non gira, ma quel che può sbagliare in silenzio sta nella
+// pianta: un libro lasciato fuori, due libri nello stesso punto, un
+// autore spezzato fra due reparti, uno scaffale che si attraversa
+// camminando. Niente di tutto questo alza un errore: si vedrebbe e basta.
+import {
+  pianta,
+  repartiDi,
+  riempi,
+  muovi,
+  misureDelLibro,
+  scrittaDelDorso,
+  nomeSullaTarga,
+  postoDelLibro,
+  quotaRipiano,
+  UTILE,
+  STACCO,
+  RAGGIO,
+  SCAFFALE,
+  SENZA_GENERE,
+  SENZA_AUTORE,
+  CORPO_MIN_DORSO,
+} from "../src/lib/sala.js";
+import { salaPossibile } from "../src/lib/salaPossibile.js";
+
+let conto = 0;
+const libro = (title, author, genre = "", altro = {}) => ({ id: `l${++conto}`, title, author, genre, fileType: "epub", ...altro });
+
+// una biblioteca grande abbastanza da riempire più moduli e più corsie
+function biblioteca(quanti = 900) {
+  const generi = ["Fantasy · Epico", "Fantasy · Grimdark", "Fantascienza", "Horror", "", "Giallo · Noir"];
+  const out = [];
+  for (let i = 0; i < quanti; i++) {
+    const a = i % 97;
+    out.push({
+      id: `b${i}`,
+      title: `Titolo ${i}`,
+      author: `Nome${a} Cognome${a}`,
+      genre: generi[a % generi.length],
+      saga: i % 2 ? `Saga ${a}` : "",
+      sagaOrder: i % 2 ? Math.floor(i / 97) + 1 : null,
+      fileType: a % 13 === 12 ? "cbz" : "epub",
+    });
+  }
+  return out;
+}
+
+const larga = (testo, corpo) => testo.length * corpo * 0.5;
+
+export default async function (t) {
+  // ---- i reparti: la famiglia del genere, e i fumetti a parte ------------
+  {
+    const r = repartiDi([
+      libro("A", "Uno", "Fantasy · Epico"),
+      libro("B", "Due", "Fantasy · Grimdark"),
+      libro("C", "Tre", "fantasy"),
+      libro("D", "Quattro", "Horror"),
+      libro("E", "Cinque", ""),
+      libro("F", "Sei", "Fantasy", { fileType: "cbz" }),
+      libro("G", "Sette", "Avventura", { tipo: "manga" }),
+    ]);
+    t.eq("epico, grimdark e «fantasy» minuscolo sono un reparto solo", r.filter((x) => x.nome.toLowerCase() === "fantasy").length, 1);
+    t.eq("e ci stanno tutti e tre", r.find((x) => x.nome === "Fantasy")?.quanti, 3);
+    t.eq("i generi in ordine, poi fumetti e manga, e chi non ne ha chiude", r.map((x) => x.nome).join(" > "), `Fantasy > Horror > Fumetti > Manga > ${SENZA_GENERE}`);
+    t.eq("un fumetto fantasy sta fra i fumetti", r.find((x) => x.nome === "Fumetti")?.quanti, 1);
+  }
+
+  // ---- gli autori: ognuno col suo nome, in ordine, la saga in fila -------
+  {
+    const r = repartiDi([
+      libro("Last Argument of Kings", "Joe Abercrombie", "Fantasy", { saga: "First Law", sagaOrder: 3 }),
+      libro("The Blade Itself", "Abercrombie, Joe", "Fantasy", { saga: "First Law", sagaOrder: 1 }),
+      libro("Before They Are Hanged", "Joe Abercrombie", "Fantasy", { saga: "First Law", sagaOrder: 2 }),
+      libro("Small Gods", "Terry Pratchett", "Fantasy"),
+      libro("Anonimo", "", "Fantasy"),
+      libro("Piranesi", "Susanna Clarke", "Fantasy"),
+    ])[0];
+    const nomi = r.autori.map((a) => a.nome);
+    t.eq("un autore da un libro solo ha comunque il suo nome", nomi.includes("Terry Pratchett") && nomi.includes("Susanna Clarke"), true);
+    t.eq("chi non ha autore chiude la fila", nomi[nomi.length - 1], SENZA_AUTORE);
+    t.eq("gli altri in ordine alfabetico", nomi.slice(0, -1).join(" > "), [...nomi.slice(0, -1)].sort((a, b) => a.localeCompare(b, "it")).join(" > "));
+    const joe = r.autori.filter((a) => /abercrombie/i.test(a.nome));
+    t.eq("«Abercrombie, Joe» e «Joe Abercrombie» sono un autore", joe.length, 1);
+    t.eq("e la sua saga sta in ordine di lettura", joe[0]?.libri.map((v) => v.libro.sagaOrder).join(""), "123");
+  }
+
+  // ---- le misure: stabili, e una saga è una collana ----------------------
+  {
+    const a = misureDelLibro({ id: "x1", saga: "Malazan" });
+    const b = misureDelLibro({ id: "x2", saga: "malazan " });
+    const c = misureDelLibro({ id: "x1", saga: "Malazan" });
+    t.eq("lo stesso libro ha sempre la stessa forma", JSON.stringify(a), JSON.stringify(c));
+    t.eq("i volumi di una saga hanno la stessa altezza", a.alto, b.alto);
+    t.eq("e lo stesso dorso", a.colore, b.colore);
+    t.c("ma ognuno il suo spessore", a.spesso !== b.spesso, `${a.spesso} ${b.spesso}`);
+    const tanti = [...Array(200).keys()].map((i) => misureDelLibro({ id: `m${i}` }));
+    t.c("un libro entra fra due ripiani", tanti.every((m) => m.alto < SCAFFALE.passo - SCAFFALE.asse), "");
+    t.c("e non sporge dallo scaffale", tanti.every((m) => m.fondo < SCAFFALE.fondo - SCAFFALE.rientro), "");
+    const manga = misureDelLibro({ id: "k" }, "manga");
+    const fumetto = misureDelLibro({ id: "k" }, "fumetti");
+    t.c("un manga è più basso di un albo", manga.alto < fumetto.alto, `${manga.alto} ${fumetto.alto}`);
+  }
+
+  // ---- sui ripiani: tutti, una volta, senza sovrapporsi ------------------
+  {
+    const libri = biblioteca();
+    const reparti = repartiDi(libri);
+    const moduli = riempi(reparti);
+    const messi = moduli.flatMap((m) => m.libri.map((b) => b.id));
+    t.eq("ogni libro è su un ripiano", messi.length, libri.length);
+    t.eq("e una volta sola", new Set(messi).size, libri.length);
+    t.c("servono più moduli", moduli.length > 4, String(moduli.length));
+
+    let sovrapposti = 0;
+    let fuori = 0;
+    let ripianiStorti = 0;
+    for (const m of moduli) {
+      for (let r = 0; r < SCAFFALE.ripiani; r++) {
+        const fila = m.libri.filter((b) => b.ripiano === r).sort((a, b) => a.x - b.x);
+        fila.forEach((b, i) => {
+          if (i && b.x < fila[i - 1].x + fila[i - 1].spesso - 1e-9) sovrapposti += 1;
+          if (b.x < 0 || b.x + b.spesso > UTILE + 1e-9) fuori += 1;
+        });
+      }
+      if (m.libri.some((b) => b.ripiano < 0 || b.ripiano >= SCAFFALE.ripiani)) ripianiStorti += 1;
+    }
+    t.eq("nessun libro dentro un altro", sovrapposti, 0);
+    t.eq("nessuno esce dai fianchi", fuori, 0);
+    t.eq("nessuno su un ripiano che non c'è", ripianiStorti, 0);
+
+    // un reparto comincia da un modulo suo, e i suoi moduli sono di fila
+    const nomi = moduli.map((m) => m.reparto);
+    const cambi = nomi.filter((n, i) => i === 0 || n !== nomi[i - 1]);
+    t.eq("i moduli di un reparto stanno di fila", cambi.length, new Set(nomi).size);
+    t.c("il primo modulo di un reparto non è un seguito", moduli.every((m, i) => (i === 0 || nomi[i - 1] !== m.reparto) === !m.seguito), "");
+
+    // i libri di un autore stanno di fila, nell'ordine in cui si leggono i ripiani
+    let spezzati = 0;
+    for (const nome of new Set(nomi)) {
+      const fila = moduli.filter((m) => m.reparto === nome).flatMap((m) => m.libri.map((b) => b.autore));
+      const visti = new Set();
+      fila.forEach((a, i) => {
+        if (i && a !== fila[i - 1] && visti.has(a)) spezzati += 1;
+        visti.add(a);
+      });
+    }
+    t.eq("un autore non è spezzato da un altro", spezzati, 0);
+
+    // fra un autore e il successivo c'è lo stacco
+    let attaccati = 0;
+    for (const m of moduli) {
+      for (let r = 0; r < SCAFFALE.ripiani; r++) {
+        const fila = m.libri.filter((b) => b.ripiano === r).sort((a, b) => a.x - b.x);
+        fila.forEach((b, i) => {
+          if (i && b.autore !== fila[i - 1].autore && b.x - (fila[i - 1].x + fila[i - 1].spesso) < STACCO - 1e-9) attaccati += 1;
+        });
+      }
+    }
+    t.eq("due autori non si toccano", attaccati, 0);
+
+    // le targhe: una per autore per ripiano, larga quanto i suoi libri
+    let senzaTarga = 0;
+    let targaStorta = 0;
+    for (const m of moduli) {
+      for (const b of m.libri) {
+        const sua = m.targhe.filter((g) => g.ripiano === b.ripiano && g.nome === b.autore && b.x >= g.x - 1e-9 && b.x + b.spesso <= g.x + g.largo + 1e-9);
+        if (sua.length !== 1) senzaTarga += 1;
+      }
+      for (const g of m.targhe) if (!(g.largo > 0) || g.x + g.largo > UTILE + 1e-9) targaStorta += 1;
+    }
+    t.eq("ogni libro sta sopra la targa del suo autore", senzaTarga, 0);
+    t.eq("e nessuna targa esce dallo scaffale", targaStorta, 0);
+  }
+
+  // ---- la stanza ---------------------------------------------------------
+  {
+    const libri = biblioteca();
+    const p = pianta(libri);
+    t.eq("la pianta porta tutti i libri", p.libri, libri.length);
+    t.eq("la stessa biblioteca dà la stessa sala", JSON.stringify(pianta(libri).moduli.map((m) => [m.x, m.z, m.giro, m.libri.map((b) => [b.id, b.ripiano, b.x])])), JSON.stringify(p.moduli.map((m) => [m.x, m.z, m.giro, m.libri.map((b) => [b.id, b.ripiano, b.x])])));
+
+    const posti = new Set(p.moduli.map((m) => `${m.x}|${m.z}|${m.giro}`));
+    t.eq("due moduli non stanno nello stesso posto", posti.size, p.moduli.length);
+
+    // ogni libro sta dentro una fila di scaffali, e dentro la stanza
+    let persi = 0;
+    for (const m of p.moduli) {
+      for (const b of m.libri) {
+        const q = postoDelLibro(m, b);
+        const dentro = p.ostacoli.some((o) => q.x > o.x0 && q.x < o.x1 && q.z > o.z0 && q.z < o.z1);
+        if (!dentro || q.y < quotaRipiano(b.ripiano) || q.y > SCAFFALE.alto) persi += 1;
+      }
+    }
+    t.eq("ogni libro sta dentro il suo scaffale", persi, 0);
+
+    // gli ostacoli sono gli scaffali e niente di più: un ostacolo più
+    // grosso del suo legno sarebbe un muro che non si vede
+    const pianta2 = (o) => (o.x1 - o.x0) * (o.z1 - o.z0);
+    t.vicino(
+      "dove non c'è uno scaffale si passa",
+      p.ostacoli.reduce((n, o) => n + pianta2(o), 0),
+      p.moduli.length * SCAFFALE.largo * SCAFFALE.fondo,
+      1e-6
+    );
+
+    // davanti a ogni scaffale ci si può stare, e lo si guarda
+    let murati = 0;
+    let diSpalle = 0;
+    for (const m of p.moduli) {
+      const fermo = muovi(m.sosta, 0, 0, p);
+      const passo = muovi(m.sosta, 0.01, 0.01, p);
+      if (fermo.x !== m.sosta.x || passo.x === m.sosta.x || passo.z === m.sosta.z) murati += 1;
+      const q = postoDelLibro(m, { x: UTILE / 2, spesso: 0, alto: 0, fondo: 0, ripiano: 0 });
+      // a imbardata 0 si guarda verso −z, a mezzo giro verso +z
+      const versoZ = -Math.cos(m.sosta.verso);
+      if (Math.sign(q.z - m.sosta.z) !== Math.sign(versoZ) || Math.abs(q.x - m.sosta.x) > 0.01) diSpalle += 1;
+    }
+    t.eq("davanti a ogni scaffale c'è posto per stare", murati, 0);
+    t.eq("e ci si ferma guardandolo", diSpalle, 0);
+
+    // il giro si legge da sinistra a destra: il modulo dopo sta alla destra di chi guarda
+    let aRovescio = 0;
+    for (let i = 1; i < p.moduli.length; i++) {
+      const a = p.moduli[i - 1];
+      const b = p.moduli[i];
+      if (a.corsia !== b.corsia || a.giro !== b.giro) continue;
+      const destra = a.giro ? -1 : 1;
+      if (Math.sign(b.x - a.x) !== destra) aRovescio += 1;
+    }
+    t.eq("i moduli di una faccia si leggono da sinistra a destra", aRovescio, 0);
+
+    t.eq("l'indice ha un reparto per riga", p.indice.map((r) => r.nome).join("|"), repartiDi(libri).map((r) => r.nome).join("|"));
+    t.eq("e i conti tornano", p.indice.reduce((n, r) => n + r.quanti, 0), libri.length);
+    t.c("ogni voce porta al primo modulo del suo reparto", p.indice.every((r) => p.moduli[r.modulo].reparto === r.nome && !p.moduli[r.modulo].seguito), "");
+    const sulleInsegne = new Set(p.insegne.flatMap((i) => i.nomi));
+    t.eq("ogni reparto è su un'insegna", sulleInsegne.size, p.indice.length);
+    t.eq("e su una tabella all'ingresso", new Set(p.tabelle.flatMap((x) => x.nomi)).size, p.indice.length);
+  }
+  {
+    const p = pianta([]);
+    t.eq("senza libri la sala c'è lo stesso", p.moduli.length >= 4 && p.libri === 0, true);
+    t.eq("e non ha insegne da appendere", p.insegne.length + p.tabelle.length + p.indice.length, 0);
+    const uno = pianta([libro("Solo", "Unico", "Fantasy")]);
+    t.eq("un libro solo ha il suo scaffale", uno.indice.length === 1 && uno.moduli[0].libri.length === 1, true);
+  }
+
+  // ---- camminare ---------------------------------------------------------
+  {
+    const p = pianta(biblioteca());
+    const o = p.ostacoli[0];
+    // dalla partenza si arriva in fondo alla navata
+    let pos = { ...p.partenza };
+    for (let i = 0; i < 2000; i++) pos = muovi(pos, 0, -0.04, p);
+    t.vicino("la navata è libera fino in fondo", pos.z, p.confini.z0 + RAGGIO, 0.05);
+    t.eq("e non si esce dal muro", pos.z >= p.confini.z0 + RAGGIO - 1e-9, true);
+
+    // contro uno scaffale ci si ferma
+    let contro = { x: (o.x0 + o.x1) / 2, z: o.z1 + RAGGIO + 0.5 };
+    for (let i = 0; i < 200; i++) contro = muovi(contro, 0, -0.04, p);
+    t.c("uno scaffale non si attraversa", contro.z >= o.z1 + RAGGIO - 1e-9, String(contro.z));
+
+    // e di sbieco si scivola lungo
+    const prima = { ...contro };
+    let sbieco = contro;
+    for (let i = 0; i < 20; i++) sbieco = muovi(sbieco, 0.03, -0.03, p);
+    t.c("di sbieco si scivola lungo lo scaffale", sbieco.x > prima.x + 0.4 && sbieco.z >= o.z1 + RAGGIO - 1e-9, `${sbieco.x} ${sbieco.z}`);
+
+    let angolo = { ...p.partenza };
+    for (let i = 0; i < 2000; i++) angolo = muovi(angolo, 0.04, 0.04, p);
+    t.vicino("in un angolo ci si ferma al muro di lato", angolo.x, p.confini.x1 - RAGGIO, 0.05);
+    t.vicino("e a quello di fronte", angolo.z, p.confini.z1 - RAGGIO, 0.05);
+  }
+
+  // ---- il titolo sul dorso -----------------------------------------------
+  {
+    const corto = scrittaDelDorso("Dune", 30, 200, larga);
+    t.eq("un titolo corto sta in una riga", corto.righe.join("|"), "Dune");
+    t.eq("al corpo più grande che il dorso regge", corto.corpo, Math.floor(30 * 0.66));
+
+    const lungo = scrittaDelDorso("The Shadow of the Torturer", 30, 200, larga);
+    t.eq("uno lungo resta intero", lungo.righe.join(" "), "The Shadow of the Torturer");
+    t.c("ma più piccolo", lungo.corpo < corto.corpo && lungo.corpo >= CORPO_MIN_DORSO, String(lungo.corpo));
+    t.c("e ogni riga sta nel dorso", lungo.righe.every((r) => larga(r, lungo.corpo) <= 200), "");
+
+    const largo = scrittaDelDorso("Jonathan Strange and Mr Norrell", 48, 150, larga);
+    t.eq("su un dorso largo si spezza in due", largo.righe.length, 2);
+    t.c("e in due sta più grande che in una", largo.corpo > scrittaDelDorso("Jonathan Strange and Mr Norrell", 22, 150, larga).corpo, String(largo.corpo));
+
+    const troppo = scrittaDelDorso("Un titolo lunghissimo che non finisce mai e poi mai davvero", 20, 120, larga);
+    t.eq("troppo lungo si tronca al corpo minimo", troppo.corpo, CORPO_MIN_DORSO);
+    t.c("coi puntini", troppo.righe[0].endsWith("…") && larga(troppo.righe[0], CORPO_MIN_DORSO) <= 120, troppo.righe[0]);
+
+    t.eq("su un dorso troppo sottile non si scrive", scrittaDelDorso("Dune", CORPO_MIN_DORSO - 1, 200, larga).righe.length, 0);
+    t.eq("un libro senza titolo non scrive «undefined»", scrittaDelDorso(undefined, 30, 200, larga).righe.length, 0);
+  }
+
+  // ---- la targa dell'autore ----------------------------------------------
+  {
+    t.eq("il nome intero se entra", nomeSullaTarga("Ursula K. Le Guin", 200, larga, 18), "Ursula K. Le Guin");
+    t.eq("se no il cognome", nomeSullaTarga("Brandon Sanderson", 100, larga, 18), "Sanderson");
+    t.eq("anche scritto «Cognome, Nome»", nomeSullaTarga("Abercrombie, Joe", 110, larga, 18), "Abercrombie");
+    t.eq("se no niente", nomeSullaTarga("Brandon Sanderson", 40, larga, 18), "");
+  }
+
+  // ---- il tasto c'è solo dove nella sala si può entrare ------------------
+  {
+    t.eq("al computer sì", salaPossibile({ puntatoreFine: true, webgl: true }), true);
+    t.eq("a dito non ancora", salaPossibile({ puntatoreFine: false, webgl: true }), false);
+    t.eq("senza 3D no", salaPossibile({ puntatoreFine: true, webgl: false }), false);
+    t.eq("e senza saperlo no", salaPossibile(), false);
+  }
+}
