@@ -155,6 +155,12 @@ Deciso dal lettore («vai di TWA»). L'app resta la PWA: il guscio è un APK che
 - Test: `manifest.test.mjs` (il contratto col sistema: scope, icone che esistono, scorciatoie verso sezioni vere, «Apri con» che accetta quel che `importFiles` accetta, forma di `assetlinks`, denylist), `lancio.test.mjs`, `markdown.test.mjs` (il documento vero passa senza segni crudi e la pagina in `public/` è in pari).
 - Fuori, e dichiarato in `docs/TWA.md`: `share_target` con POST (vorrebbe un service worker scritto a mano), la musica a schermo spento (Capacitor, e non per YouTube).
 
+### Fase I — La sala: la biblioteca in cui si cammina (I1 ✅)
+
+Chiesto dal lettore: «una visualizzazione 3D dove vedo la mia libreria e ci entro, con tutti gli scaffali divisi per genere ed autore, dove posso prendere il mio libro, aprirlo e iniziare a leggerlo; almeno lato pc». E poi: «vorrei camminare liberamente».
+- **I1 ✅ — sul computer, a piedi.** `lib/sala.js` (la pianta: reparti per famiglia di genere con fumetti e manga a parte, autori in ordine con le saghe in fila, libri sui ripiani, file di scaffali a pettine ai lati di una navata, collisioni), `lib/sala3d.js` (la scena three.js, tutta costruita dal codice: niente modelli né immagini da scaricare), `components/Sala.jsx` (i comandi a schermo). Si cammina con W A S D e il mouse, si punta un dorso, si prende il libro (la sua copertina vera), lo si apre e parte il lettore di sempre; chiuso il libro si è di nuovo davanti allo scaffale. Insegne sulle corsie, tabelle all'ingresso, «vai dritto a un reparto». Il tasto «🚪 Entra nella sala» sta in Libreria e c'è solo dove si può entrare (`salaPossibile`: puntatore fine e WebGL).
+- **I2 (da fare) — a dito.** I comandi per il tablet (guardare trascinando, camminare con una levetta o toccando dove andare), scritte meno fitte e meno scaffali scritti insieme per la sua memoria, poi le rifiniture: cercare un libro dalla sala e farsi portare al suo scaffale, i libri in lettura in evidenza, un tavolo col libro in mano all'ingresso.
+
 ### Dopo (fuori scope, non iniziare): statistiche di lettura, obiettivi, i18n EN, suite E2E Playwright (riusare l'harness di wh-companion), Capacitor per l'audio in primo piano.
 
 ## 5. Ordine e granularità
@@ -190,7 +196,7 @@ Su wh-companion l'embed Spotify dava problemi: il controllo `postMessage` dell'i
 
 A ogni fase completata, spunta qui lo stato (✅) così le sessioni successive sanno dove siamo.
 
-Stato fasi: A ✅ · B ✅ · C-EPUB ✅ · C3 ✅ · C-PDF ✅ · D ✅ · E ✅ · F-sync ✅ · G1-glossario ✅ · G2-segni ✅ · G3-oracolo ✅ · H-guscio ✅ — milestone completa 🎉
+Stato fasi: A ✅ · B ✅ · C-EPUB ✅ · C3 ✅ · C-PDF ✅ · D ✅ · E ✅ · F-sync ✅ · G1-glossario ✅ · G2-segni ✅ · G3-oracolo ✅ · H-guscio ✅ — milestone completa 🎉 · I1-sala ✅ (I2, a dito: da fare)
 
 Dopo la milestone, sulla frontiera di lettura (`lib/frontiera.js`): «Chi è costui?» in tutti e due i reader e «Dove eravamo rimasti» (`lib/trama.js`), scheda condivisa in `components/SchedaOracolo.jsx` con dentro il campo per la chiave. Il dettaglio sta in `docs/STORIA.md`.
 

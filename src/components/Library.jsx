@@ -985,6 +985,7 @@ export default function Library({
   onFermaLavoro,
   onOpenBook,
   onReadAt,
+  onSala = null,
   notify,
   localIds,
   onImported,
@@ -2637,6 +2638,24 @@ export default function Library({
         )}
         </div>
         <span style={{ flex: 1 }} />
+        {/* la sala in cui si cammina: solo dove ci si può entrare (`salaPossibile`) */}
+        {onSala && (
+          <button
+            onClick={onSala}
+            style={{
+              minHeight: 44,
+              padding: "0 14px",
+              borderRadius: R.tondo,
+              border: `1px solid ${C.accent}66`,
+              background: `${C.accent}14`,
+              color: C.accent,
+              fontSize: F.nota,
+              whiteSpace: "nowrap",
+            }}
+          >
+            🚪 Entra nella sala
+          </button>
+        )}
         {/* SCAFFALE O RACCOLTE (chiesto dal lettore, col Kindle in mano):
             due tasti attaccati, quindi da 44px, e la scelta si ricorda */}
         <div role="group" aria-label="Come mostrare i libri" style={{ display: "flex", borderRadius: R.tondo, border: `1px solid ${C.border}`, overflow: "hidden" }}>
