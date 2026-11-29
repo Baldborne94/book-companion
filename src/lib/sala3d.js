@@ -59,8 +59,11 @@ import {
   postoDelLibro,
   quotaRipiano,
   scrittaDelDorso,
-  nomeSullaTarga,
   righeDelCartiglio,
+  targhetteDi,
+  scrittaDellaTarghetta,
+  targheDelleSaghe,
+  scrittaDellaTarga,
 } from "./sala.js";
 
 // pixel per metro delle scritte: a un passo dallo scaffale uno schermo da
@@ -751,6 +754,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   const cremaPagine = new Color(PAGINA).multiplyScalar(0.8);
   // il cartiglio in cima a ogni scaffale e le targhette dei ripiani: ottone brunito
   const targaColore = new Color("#6b4f22");
+  const MARGINE_TARGA = 0.012;
   const uvAtlante = (locale) => [locale[0] / S.largo, locale[1] / S.alto];
   const uvNero = () => NERO_ATLANTE;
   const scatolaLibro = (b) => {
@@ -771,10 +775,13 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       facciaModulo(m, modulo, "sinistra", a, cuoio, uvNero);
       facciaModulo(m, modulo, "destra", a, cuoio, uvNero);
     }
-    for (const t of modulo.targhe) {
-      if (t.largo < 0.07) continue;
-      const y = quotaRipiano(t.ripiano);
-      facciaModulo(m, modulo, "davanti", { x0: S.fianco + t.x, x1: S.fianco + t.x + Math.min(t.largo, 0.36), y0: y - S.asse + 0.003, y1: y - 0.003, z1: S.fondo + 0.002 }, targaColore, uvAtlante);
+    // la targhetta d'ottone di ogni serie, sotto i suoi volumi
+    for (const t of targhetteDi(modulo)) {
+      facciaModulo(m, modulo, "davanti", { x0: t.x0 + 0.002, x1: t.x1 - 0.002, y0: t.y0, y1: t.y1, z1: S.fondo + 0.003 }, targaColore, uvAtlante);
+    }
+    // la targa d'ottone di ogni saga, in cima al ripiano dove comincia
+    for (const t of targheDelleSaghe(modulo)) {
+      facciaModulo(m, modulo, "davanti", { x0: S.fianco + MARGINE_TARGA, x1: S.largo - S.fianco - MARGINE_TARGA, y0: t.y0, y1: t.y1, z1: S.fondo + 0.006 }, targaColore, uvAtlante);
     }
     facciaModulo(m, modulo, "davanti", { x0: 0.1, x1: S.largo - 0.1, y0: cima + 0.035, y1: S.alto - 0.035, z1: S.fondo + 0.014 }, targaColore, uvAtlante);
     const mesh = new Mesh(tieni(m.geometria()), matLontano);
@@ -827,17 +834,71 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       righe.forEach((r, i) => g.fillText(r, 0, (i - (righe.length - 1) / 2) * corpo * 1.05));
       g.restore();
     }
-    const corpoTarga = 18;
-    g.textAlign = "left";
-    for (const t of modulo.targhe) {
-      if (t.largo < 0.07) continue;
-      const largo = Math.min(t.largo, 0.36) * FITTO;
-      const nome = nomeSullaTarga(t.nome, largo - 10, misura, corpoTarga);
-      if (!nome) continue;
-      g.font = `${peso} ${corpoTarga}px ${carattere}`;
-      g.fillStyle = "#d8d8d8";
-      g.fillText(nome, (S.fianco + t.x) * FITTO + 5, H - (quotaRipiano(t.ripiano) - S.asse / 2) * FITTO + 1);
+    // le targhette delle serie: un filetto inciso e il nome in maiuscolo
+    for (const t of targhetteDi(modulo)) {
+      const x0 = t.x0 * FITTO + 2;
+      const w = (t.x1 - t.x0) * FITTO - 4;
+      const su = H - t.y1 * FITTO;
+      const h = (t.y1 - t.y0) * FITTO;
+      g.strokeStyle = "#9a9a9a";
+      g.lineWidth = 1.5;
+      g.strokeRect(x0 + 3, su + 3, w - 6, h - 6);
+      const scritta = scrittaDellaTarghetta(
+        t.nome,
+        w - 16,
+        h,
+        (testo, corpo) => {
+          g.font = `${peso} ${corpo}px ${carattere}`;
+          return g.measureText(testo).width + testo.length * corpo * 0.06;
+        },
+        { autore: t.autore }
+      );
+      if (!scritta.corpo) continue;
+      g.font = `${peso} ${scritta.corpo}px ${carattere}`;
+      g.letterSpacing = `${Math.round(scritta.corpo * 0.06)}px`;
+      g.textAlign = "center";
+      g.fillStyle = "#e8e8e8";
+      scritta.righe.forEach((r, i) => g.fillText(r, x0 + w / 2, su + h / 2 + 1 + (i - (scritta.righe.length - 1) / 2) * scritta.corpo * 1.05));
+      g.letterSpacing = "0px";
     }
+    // le targhe delle saghe: un filetto doppio inciso, due losanghe ai lati
+    // e il nome in maiuscolo, che col fondo d'ottone si leggono dorati
+    for (const t of targheDelleSaghe(modulo)) {
+      const x0 = (S.fianco + MARGINE_TARGA) * FITTO;
+      const w = (S.largo - 2 * (S.fianco + MARGINE_TARGA)) * FITTO;
+      const su = H - t.y1 * FITTO;
+      const h = (t.y1 - t.y0) * FITTO;
+      g.strokeStyle = "#d8d8d8";
+      g.lineWidth = 2;
+      g.strokeRect(x0 + 5, su + 4, w - 10, h - 8);
+      g.lineWidth = 1;
+      g.strokeStyle = "#8a8a8a";
+      g.strokeRect(x0 + 10, su + 8, w - 20, h - 16);
+      const scritta = scrittaDellaTarga(t.testo, w - 90, h, (testo, corpo) => {
+        g.font = `${peso} ${corpo}px ${carattere}`;
+        return g.measureText(testo).width + testo.length * corpo * 0.08;
+      });
+      if (!scritta.corpo) continue;
+      g.font = `${peso} ${scritta.corpo}px ${carattere}`;
+      g.letterSpacing = `${Math.round(scritta.corpo * 0.08)}px`;
+      g.textAlign = "center";
+      g.fillStyle = "#fff";
+      const mezzo = su + h / 2 + 1;
+      g.fillText(scritta.testo, x0 + w / 2, mezzo);
+      g.letterSpacing = "0px";
+      const largo = g.measureText(scritta.testo).width + scritta.testo.length * scritta.corpo * 0.08;
+      for (const lato of [-1, 1]) {
+        const cx = x0 + w / 2 + lato * (largo / 2 + 18);
+        g.beginPath();
+        g.moveTo(cx - 7, mezzo);
+        g.lineTo(cx, mezzo - 7);
+        g.lineTo(cx + 7, mezzo);
+        g.lineTo(cx, mezzo + 7);
+        g.closePath();
+        g.fill();
+      }
+    }
+
     // il cartiglio dice i reparti dello scaffale, dall'alto: su una riga, o
     // su due quando sono piu' d'uno e su una non entrano
     const righe = righeDelCartiglio(modulo.reparti.map((r) => r.nome), W * 0.74, misura);

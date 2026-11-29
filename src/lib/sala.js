@@ -265,7 +265,7 @@ export function repartiDi(libri = [], modo = "genere") {
     grande: !!r.grande,
     conSotto: !!r.conSotto,
     quanti: r.gruppi.reduce((n, g) => n + g.libri.length, 0),
-    gruppi: r.gruppi.map((g) => ({ nome: g.nome, serie: g.serie ?? g.nome, libri: g.libri.map((b) => ({ libro: b, ...misureDelLibro(b, tipoDi(b, tipi)) })) })),
+    gruppi: r.gruppi.map((g) => ({ nome: g.nome, serie: g.serie ?? g.nome, autore: g.tipo === "autore", libri: g.libri.map((b) => ({ libro: b, ...misureDelLibro(b, tipoDi(b, tipi)) })) })),
   });
   if (modo === "autore" || modo === "saga") {
     const perTipo = { libri: [], fumetti: [], manga: [] };
@@ -379,7 +379,7 @@ export function riempi(reparti = []) {
           targa = null;
         }
         if (!targa) {
-          targa = { ripiano, x, largo: 0, nome: gruppo.nome, serie: gruppo.serie ?? gruppo.nome, n };
+          targa = { ripiano, x, largo: 0, nome: gruppo.nome, serie: gruppo.serie ?? gruppo.nome, autore: !!gruppo.autore, n };
           modulo.targhe.push(targa);
         }
         modulo.libri.push({
@@ -706,16 +706,6 @@ function inDue(testo) {
   return meglio.righe;
 }
 
-// LA TARGA DELL'AUTORE sta sotto i suoi libri e non esce dal loro tratto:
-// il nome intero se entra, se no il cognome, se no niente (lo dice
-// l'etichetta quando punti un libro).
-export function nomeSullaTarga(nome, largo, misura, corpo) {
-  const intero = String(nome || "").trim();
-  if (!intero) return "";
-  if (misura(intero, corpo) <= largo) return intero;
-  const cognome = intero.includes(",") ? intero.split(",")[0].trim() : intero.split(" ").pop();
-  return cognome && cognome !== intero && misura(cognome, corpo) <= largo ? cognome : "";
-}
 
 // IL CARTIGLIO in cima allo scaffale dice i suoi reparti, dall'alto: su una
 // riga finche' il corpo resta grande, poi su due righe divise fra un nome e
@@ -747,4 +737,88 @@ export function righeDelCartiglio(nomi = [], largo, misura) {
       return corto.length < r.length ? `${corto}…` : r;
     }),
   };
+}
+
+// LA TARGA DELLA SAGA (chiesta dal lettore, davanti a uno scaffale con
+// quattro saghe: «specificami quali scaffali contengono le saghe, con una
+// targa scritta figa»): una lastra d'ottone larga quanto lo scaffale, in
+// cima al ripiano dove il reparto comincia, sotto l'asse di sopra; il libro
+// piu' alto (un albo, `FORME`) ci passa sotto. Su uno scaffale che continua
+// il reparto di quello prima la targa lo dice.
+export const TARGA_SAGA = 0.046;
+const SOTTO_L_ASSE = 0.002;
+export const SEGUE = "segue";
+export function targheDelleSaghe(modulo) {
+  return (modulo?.reparti || []).map((r) => {
+    const y1 = quotaRipiano(r.ripiano) + SCAFFALE.passo - SCAFFALE.asse - SOTTO_L_ASSE;
+    return { testo: r.seguito ? `${r.nome} · ${SEGUE}` : r.nome, ripiano: r.ripiano, y0: y1 - TARGA_SAGA, y1 };
+  });
+}
+
+// la scritta della targa: maiuscola, il corpo piu' grande che entra (al piu'
+// due terzi dell'altezza), poi piu' piccola, poi coi puntini
+export const CORPO_MIN_TARGA = 14;
+export function scrittaDellaTarga(testo, largo, alto, misura) {
+  const maiuscolo = String(testo || "").toUpperCase();
+  if (!maiuscolo) return { corpo: 0, testo: "" };
+  const tetto = Math.floor(alto * 0.62);
+  for (let corpo = tetto; corpo >= CORPO_MIN_TARGA; corpo -= 1) if (misura(maiuscolo, corpo) <= largo) return { corpo, testo: maiuscolo };
+  let corto = maiuscolo;
+  while (corto.length > 1 && misura(`${corto}…`, CORPO_MIN_TARGA) > largo) corto = corto.slice(0, -1).trimEnd();
+  return { corpo: CORPO_MIN_TARGA, testo: `${corto}…` };
+}
+
+// LA TARGHETTA DELLA SERIE (il lettore: «saga e serie, non dimenticare»):
+// sotto i volumi di ogni gruppo del ripiano (la serie in una grande saga, la
+// saga in «Saghe A–C», l'autore altrove), una lastrina d'ottone larga quanto
+// loro, sul bordo dell'asse e un dito sopra, davanti al piede dei dorsi
+// (`SU_DAI_DORSI`): sull'asse sola, tre centimetri, la scritta non si
+// leggeva. Mai sotto l'asse, dove sta la targa della saga del ripiano di
+// sotto. Un gruppo piu' stretto di `TARGHETTA_MIN` resta senza.
+export const SU_DAI_DORSI = 0.008;
+export const TARGHETTA_MIN = 0.07;
+export function targhetteDi(modulo) {
+  return (modulo?.targhe || [])
+    .filter((t) => t.largo >= TARGHETTA_MIN)
+    .map((t) => {
+      const y = quotaRipiano(t.ripiano);
+      return { nome: t.nome, autore: !!t.autore, ripiano: t.ripiano, x0: SCAFFALE.fianco + t.x, x1: SCAFFALE.fianco + t.x + t.largo, y0: y - SCAFFALE.asse + 0.001, y1: y + SU_DAI_DORSI };
+    });
+}
+
+// la scritta della targhetta, in maiuscolo: il nome intero su una riga
+// finche' resta leggibile, poi su due righe divise fra una parola e l'altra,
+// poi piu' piccolo; un autore che non entra si riduce al cognome. Una serie
+// mai: «The Farseer Trilogy» diventava «TRILOGY» (visto dal lettore, con
+// «Traders» e «Man»), e quel che non entra si accorcia coi puntini.
+export const CORPO_MIN_TARGHETTA = 11;
+const UNA_RIGA_LEGGIBILE = 15;
+export function scrittaDellaTarghetta(nome, largo, alto, misura, { autore = false } = {}) {
+  const intero = String(nome || "").trim().toUpperCase();
+  const niente = { corpo: 0, righe: [] };
+  if (!intero) return niente;
+  const unaRiga = (testo, da, a) => {
+    for (let corpo = da; corpo >= a; corpo -= 1) if (misura(testo, corpo) <= largo) return { corpo, righe: [testo] };
+    return null;
+  };
+  const dueRighe = (testo) => {
+    const parole = testo.split(" ");
+    if (parole.length < 2) return null;
+    let meglio = null;
+    for (let i = 1; i < parole.length; i++) {
+      const due = [parole.slice(0, i).join(" "), parole.slice(i).join(" ")];
+      const piu = Math.max(...due.map((r) => misura(r, 10)));
+      if (!meglio || piu < meglio.piu) meglio = { piu, due };
+    }
+    for (let corpo = Math.floor(alto * 0.38); corpo >= CORPO_MIN_TARGHETTA; corpo -= 1) if (meglio.due.every((r) => misura(r, corpo) <= largo)) return { corpo, righe: meglio.due };
+    return null;
+  };
+  const tetto = Math.floor(alto * 0.62);
+  const cognome = autore ? (intero.includes(",") ? intero.split(",")[0].trim() : intero.split(" ").pop()) : "";
+  const pieno = unaRiga(intero, tetto, UNA_RIGA_LEGGIBILE) || dueRighe(intero) || unaRiga(intero, UNA_RIGA_LEGGIBILE - 1, CORPO_MIN_TARGHETTA);
+  if (pieno) return pieno;
+  if (cognome && cognome !== intero) return unaRiga(cognome, tetto, CORPO_MIN_TARGHETTA) || niente;
+  let corto = intero;
+  while (corto.length > 3 && misura(`${corto}…`, CORPO_MIN_TARGHETTA) > largo) corto = corto.slice(0, -1).trimEnd();
+  return corto.length > 3 ? { corpo: CORPO_MIN_TARGHETTA, righe: [`${corto}…`] } : niente;
 }
