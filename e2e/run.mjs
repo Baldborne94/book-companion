@@ -5116,6 +5116,19 @@ const SCENE = [
           await prendi();
           await p.keyboard.press("q");
           await finche(async () => !(await sala.getByText(/rimetti a posto/i).count()), 10000, `${come}: il libro non torna sullo scaffale`);
+          // LE FRECCE DI LATO GIRANO (il lettore: «trovo molta difficoltà a
+          // muovermi»): girato, il libro non è più davanti
+          await finche(() => sala.getByText("La nebbia", { exact: true }).count(), 8000, `${come}: rimesso a posto, il libro non si punta più`);
+          await p.keyboard.down("ArrowRight");
+          await aspetta(900);
+          await p.keyboard.up("ArrowRight");
+          await finche(async () => !(await sala.getByText("La nebbia", { exact: true }).count()), 5000, `${come}: con la freccia a destra non ci si gira`);
+          // M: la mappa, da dove si è, e un tocco riporta davanti allo scaffale
+          await p.keyboard.press("m");
+          await finche(() => sala.getByText(/Dove vuoi andare/).count(), 8000, `${come}: M non apre la mappa`);
+          if (await p.evaluate(() => !!document.pointerLockElement)) throw new Error(`${come}: con la mappa aperta il mouse resta bloccato`);
+          await sala.getByRole("button", { name: reparto }).click();
+          await finche(async () => !(await sala.getByText(/Dove vuoi andare/).count()), 8000, `${come}: scelto il reparto, la mappa non se ne va`);
           guasti.push(...d.guasti);
           await d.ctx.close();
         }

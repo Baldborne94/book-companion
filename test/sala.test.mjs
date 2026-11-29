@@ -14,6 +14,9 @@ import {
   letteraDi,
   SOGLIA_LETTERE,
   LIBRI_SINGOLI,
+  ZONE,
+  VOLUMI_A_SE,
+  FUORI_PERCORSO,
   SAGA_GRANDE,
   pianta,
   repartiDi,
@@ -33,6 +36,7 @@ import {
   CORPO_MIN_DORSO,
 } from "../src/lib/sala.js";
 import { salaPossibile } from "../src/lib/salaPossibile.js";
+import { disponi } from "../src/lib/ripiani.js";
 
 let conto = 0;
 const libro = (title, author, genre = "", altro = {}) => ({ id: `l${++conto}`, title, author, genre, fileType: "epub", ...altro });
@@ -114,10 +118,11 @@ export default async function (t) {
     t.eq("tre disposizioni", MODI.map((m) => m.id).join(), "genere,autore,saga");
     t.eq("per autore: le lettere, chi non ha autore, poi fumetti e manga", nomiDi("autore"), `Autori F–S > ${SENZA_AUTORE} > Fumetti > Manga`);
     t.eq("per autore: una targa per autore, saghe in fila", targheDi("autore", "Autori F–S"), "Frank Herbert > Glen Cook > Joe Abercrombie > Susanna Clarke");
-    t.eq("per saga: le saghe, i libri singoli, poi fumetti e manga", nomiDi("saga"), `Saghe B–F > ${LIBRI_SINGOLI} > Fumetti > Manga`);
+    t.eq("per saga: per tipo, e in ogni tipo le saghe poi i singoli", nomiDi("saga"), `Saghe B–F > ${LIBRI_SINGOLI} > Fumetti B > Fumetti singoli > Manga A`);
+    t.eq("ogni reparto sa il suo tipo", repartiDi(libri, "saga").map((r) => r.tipo).join(), "libri,libri,fumetti,fumetti,manga");
     t.eq("per saga: una targa per saga, senza l'articolo («The Black Company» alla B)", targheDi("saga", "Saghe B–F"), "The Black Company > Dune > The First Law");
     t.eq("i libri singoli per autore, chi non ne ha in fondo", targheDi("saga", LIBRI_SINGOLI), `Joe Abercrombie > Susanna Clarke > ${SENZA_AUTORE}`);
-    t.eq("fra i fumetti per saga: prima le saghe, poi i singoli", targheDi("saga", "Fumetti"), "Berserk > Alan Moore");
+    t.eq("fra i fumetti per saga: le serie, poi i singoli per autore", `${targheDi("saga", "Fumetti B")} / ${targheDi("saga", "Fumetti singoli")}`, "Berserk / Alan Moore");
     t.eq("i volumi della saga in ordine di lettura", repartiDi(libri, "saga")[0].gruppi.find((g) => g.nome === "The First Law")?.libri.map((v) => v.libro.sagaOrder).join(), "1,2");
     for (const m of MODI) t.eq(`${m.nome}: nessun libro perso`, repartiDi(libri, m.id).reduce((n, r) => n + r.quanti, 0), libri.length);
     t.eq("un modo sconosciuto è per genere", nomiDi("boh"), nomiDi("genere"));
@@ -144,17 +149,60 @@ export default async function (t) {
     ];
     const r = repartiDi([...quaranta, ...piece, ...piccole], "saga");
     t.eq(
-      "le grandi dopo le saghe dalla A alla Z, i manga grandi prima degli altri manga",
+      "in ogni tipo prima le grandi saghe, poi le altre, poi i singoli",
       r.map((x) => x.nome).join(" > "),
-      `Saghe D–F > Warhammer 40K > ${LIBRI_SINGOLI} > One Piece > Manga`
+      `Warhammer 40K > Saghe D–F > ${LIBRI_SINGOLI} > One Piece > Manga A`
     );
-    t.eq("dentro, una targa per serie nell'ordine di lettura, e chi non ne ha porta il nome della saga", r[1].gruppi.map((g) => g.nome).join(" > "), "The Horus Heresy > Gaunt's Ghosts > Warhammer 40K");
-    t.eq("e i volumi in fila", r[1].gruppi[0].libri.map((v) => v.libro.sagaOrder).join(), "1,2,3,4,5,6,7,8");
-    t.eq("una saga sotto la soglia resta fra le altre", r.find((x) => x.nome === "Manga")?.gruppi.map((g) => g.nome).join(), "Akira");
+    t.eq("dentro, i sotto-ripiani della Libreria, coi suoi nomi", r[0].gruppi.map((g) => g.nome).join(" > "), `The Horus Heresy > Gaunt's Ghosts > ${VOLUMI_A_SE}`);
+    const libreria = disponi(quaranta, null, "saga")[0].cicli.map((c) => c.nome ?? VOLUMI_A_SE).join(" > ");
+    t.eq("gli stessi della Libreria", r[0].gruppi.map((g) => g.nome).join(" > "), libreria);
+    t.eq("e i volumi in fila", r[0].gruppi[0].libri.map((v) => v.libro.sagaOrder).join(), "1,2,3,4,5,6,7,8");
+    t.eq("una saga sotto la soglia resta fra le altre", r.find((x) => x.nome === "Manga A")?.gruppi.map((g) => g.nome).join(), "Akira");
     const sotto = repartiDi([...quaranta.slice(0, SAGA_GRANDE - 1), ...piccole], "saga");
     t.c("sotto la soglia nessuno scaffale suo", !sotto.some((x) => x.nome === "Warhammer 40K"), sotto.map((x) => x.nome).join(" > "));
     t.c("e per genere niente scaffali dedicati", !repartiDi([...quaranta, ...piccole], "genere").some((x) => x.nome === "Warhammer 40K"), "");
     t.eq("nessun libro perso", r.reduce((n, x) => n + x.quanti, 0), quaranta.length + piece.length + piccole.length);
+  }
+
+  // ---- i capitoli della guida, come in Libreria ------------------------------------
+  {
+    const titoli = ["Horus Rising", "False Gods", "Galaxy in Flames", "The Flight of the Eisenstein", "Fulgrim", "Descent of Angels", "Legion", "Mechanicum", "Tales of Heresy", "Fallen Angels", "A Thousand Sons", "The First Heretic", "Prospero Burns", "Age of Darkness", "Know No Fear"];
+    const eresia = titoli.map((x, i) => libro(x, "", "Fantascienza", { saga: "Warhammer 40K", sagaOrder: i + 1, series: "The Horus Heresy" }));
+    const r = repartiDi(eresia, "saga");
+    const targhe = r[0]?.gruppi.map((g) => g.nome) || [];
+    t.c("la serie che si chiama come la saga lascia salire i capitoli", targhe.some((x) => /^Part 1/.test(x)) && targhe.some((x) => /^Part 7/.test(x)), targhe.join(" > "));
+    t.c("e chi un capitolo non ce l'ha sta «fuori dal percorso», in fondo", targhe[targhe.length - 1] === FUORI_PERCORSO, targhe.join(" > "));
+    const parti = r[0]?.gruppi.map((g) => g.nome).filter((x) => /^Part/.test(x)).map((x) => Number(x.match(/\d+/)[0]));
+    t.eq("i capitoli nell'ordine della guida", parti.join(), [...parti].sort((a, b) => a - b).join());
+    t.c("l'indice tiene le serie, non i capitoli", (pianta(eresia, "saga").indice[0]?.serie || []).every((x) => !/^Part/.test(x.nome)), "");
+  }
+
+  // ---- ogni tipo nelle sue corsie, e la mappa ------------------------------------
+  {
+    const molti = [];
+    for (let i = 1; i <= 30; i++) molti.push(libro(`Romanzo ${i}`, `Autore ${i}`, "Fantasy", { saga: `Saga ${String.fromCharCode(65 + (i % 20))}`, sagaOrder: i }));
+    // tanti volumi: le serie proseguono su più ripiani, con la targa ripetuta
+    for (let i = 1; i <= 120; i++) molti.push(libro(`Kingdom v${i}`, "Yasuhisa Hara", "", { saga: "Kingdom", sagaOrder: i, series: i <= 60 ? "Prima parte" : "Seconda parte", tipo: "manga", fileType: "cbz" }));
+    for (let i = 1; i <= 16; i++) molti.push(libro(`One Piece v${i}`, "Eiichiro Oda", "", { saga: "One Piece", sagaOrder: i, tipo: "manga", fileType: "cbz" }));
+    molti.push(libro("Watchmen", "Alan Moore", "", { fileType: "cbz" }));
+    const p = pianta(molti, "saga");
+    const giro = 2 * p.perFaccia;
+    const inizi = p.zone.map((z) => p.moduli.find((m) => m.tipo === ZONE.find((x) => x.nome === z).id)?.indice);
+    t.eq("tre tipi, nell'ordine", p.zone.join(), "Libri,Fumetti,Manga");
+    t.c("ogni tipo comincia all'inizio di una corsia", inizi.every((i) => i % giro === 0), inizi.join());
+    t.c("e una corsia non mescola i tipi", p.insegne.every((ins) => new Set(p.moduli.filter((m) => m.corsia === ins.corsia && m.tipo).map((m) => m.tipo)).size === 1), "");
+    t.c("l'insegna dice il tipo", p.insegne.map((i) => i.zona).includes("Manga"), p.insegne.map((i) => i.zona).join());
+    const kingdom = p.indice.find((r) => r.nome === "Kingdom");
+    t.eq("una grande saga porta alle sue serie", kingdom?.serie.map((x) => x.nome).join(), "Prima parte,Seconda parte");
+    t.eq("una grande saga senza serie è una voce sola", p.indice.find((r) => r.nome === "One Piece")?.serie.length, 0);
+    t.c("e le altre voci non hanno serie", p.indice.filter((r) => r.nome !== "Kingdom").every((r) => !r.serie.length), "");
+    t.c("ognuna al modulo della sua prima targa", kingdom?.serie.every((x) => p.moduli[x.modulo].targhe.some((g) => g.serie === x.nome)), "");
+    t.eq("la pastiglia dice anche il tipo", p.moduli[kingdom.modulo].dove, "Manga · Kingdom");
+    t.eq("ma non due volte", p.moduli.find((m) => m.reparto === "Fumetti singoli")?.dove, "Fumetti singoli");
+    const soloLibri = pianta(molti.filter((b) => b.fileType === "epub"), "saga");
+    t.c("né sulla pastiglia", soloLibri.moduli.filter((m) => m.reparto).every((m) => m.dove === m.reparto), "");
+    t.c("con un tipo solo niente tipo sulle insegne", soloLibri.insegne.length > 0 && soloLibri.insegne.every((i) => i.zona === null), "");
+    t.eq("i conti tornano", p.indice.reduce((n, r) => n + r.quanti, 0), molti.length);
   }
 
   // ---- lettera per lettera ------------------------------------------------------------

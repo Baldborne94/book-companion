@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
-import { pianta, MODI, modoDellaSala, ricordaModo } from "../lib/sala.js";
+import { pianta, MODI, ZONE, modoDellaSala, ricordaModo } from "../lib/sala.js";
 import { creaSala } from "../lib/sala3d.js";
 import { getProgress } from "../lib/library.js";
 import { miniaturaDi } from "./BookCover.jsx";
@@ -11,7 +11,10 @@ import { miniaturaDi } from "./BookCover.jsx";
 // aperto da qui si legge sopra la sala, che intanto si ferma (`ferma`), e
 // chiuso il libro ci si ritrova davanti allo scaffale da cui lo si è preso.
 const COMANDI = [
-  ["W A S D o frecce", "cammina"],
+  ["W S o ↑ ↓", "avanti e indietro"],
+  ["← →", "girati"],
+  ["A D", "un passo di lato"],
+  ["M", "la mappa: vai dritto a un reparto o a una serie"],
   ["Mouse", "guardati intorno"],
   ["Clic", "prendi il libro che punti, poi aprilo"],
   ["Q o tasto destro", "rimettilo a posto"],
@@ -24,7 +27,7 @@ const COMANDI = [
 const COME = {
   genere: "per genere, e dentro per autore",
   autore: "per autore, dalla A alla Z",
-  saga: "per saga coi volumi in ordine di lettura, e i libri singoli a parte",
+  saga: "libri, fumetti e manga ognuno nelle sue corsie: prima le grandi saghe con le loro serie, poi le altre saghe, poi i volumi singoli",
 };
 
 export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook }) {
@@ -89,6 +92,11 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               },
               punta: setPuntato,
               chino: setChino,
+              // M: la mappa, da dove sei, senza passare dal pannello
+              mappa: () => {
+                setElenco(true);
+                document.exitPointerLock?.();
+              },
               dove: setDove,
               guasto: () => setGuasto("persa"),
               scheda: (libro) => azioni.current.onOpenBook?.(libro.id),
@@ -153,6 +161,10 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     setEntrato(true);
     sala.current?.entra();
   };
+  const vaiA = (modulo) => {
+    sala.current?.vai(modulo);
+    entra();
+  };
 
   const tasto = {
     minHeight: 44,
@@ -180,6 +192,44 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     textAlign: "center",
     pointerEvents: "none",
   };
+
+  // LA MAPPA, per tipo: le grandi saghe con le loro serie, poi gli altri
+  // reparti. Ogni voce porta davanti al suo scaffale.
+  const voce = { ...tasto, borderRadius: R.tondo };
+  const mappa = (
+    <div style={{ textAlign: "left" }}>
+      {ZONE.map((z) => {
+        const suoi = p.indice.filter((r) => r.tipo === z.id);
+        if (!suoi.length) return null;
+        const grandi = suoi.filter((r) => r.serie.length);
+        const altri = suoi.filter((r) => !r.serie.length);
+        return (
+          <section key={z.id} style={{ marginBottom: 14 }}>
+            {p.zone.length > 1 && <h3 style={{ fontFamily: FONT_TITLE, fontSize: F.titoletto, fontWeight: 600, color: C.accent, margin: "0 0 8px" }}>{z.nome}</h3>}
+            {grandi.map((r) => (
+              <div key={r.modulo} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 8 }}>
+                <button style={{ ...voce, fontWeight: 600 }} onClick={() => vaiA(r.modulo)}>
+                  {r.nome} <span style={{ color: C.muted, fontWeight: 400 }}>{r.quanti}</span>
+                </button>
+                {r.serie.map((s) => (
+                  <button key={s.nome} style={{ ...voce, padding: "8px 12px", fontSize: F.piccolo, color: C.muted }} onClick={() => vaiA(s.modulo)}>
+                    {s.nome}
+                  </button>
+                ))}
+              </div>
+            ))}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {altri.map((r) => (
+                <button key={r.modulo} style={voce} onClick={() => vaiA(r.modulo)}>
+                  {r.nome} <span style={{ color: C.muted }}>{r.quanti}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 40, background: C.bg, animation: "bc-fade-in 0.3s ease-out", userSelect: "none" }}>
@@ -224,15 +274,15 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             ) : (
               <div style={{ ...pastiglia, fontSize: F.piccolo, color: C.muted }}>
                 {stato.libero
-                  ? `Trascina per guardare · W A S D per camminare · C ${chino ? "rialzati" : "abbassati"} · rotella avvicina · clic su un libro per prenderlo`
-                  : `W A S D cammina · C ${chino ? "rialzati" : "abbassati"} · rotella avvicina · clic prendi un libro · Esc fermati`}
+                  ? `Trascina per guardare · ↑ ↓ cammina · ← → girati · M mappa · C ${chino ? "rialzati" : "abbassati"} · clic su un libro per prenderlo`
+                  : `↑ ↓ cammina · ← → girati · M mappa · C ${chino ? "rialzati" : "abbassati"} · rotella avvicina · clic prendi un libro · Esc fermati`}
               </div>
             )}
           </div>
           {!stato.bloccato && (
             <div style={{ position: "absolute", top: 12, left: 12, display: "flex", gap: 8 }}>
               <button style={tasto} onClick={onClose}>✕ Esci</button>
-              <button style={tasto} onClick={() => setElenco(true)}>Reparti</button>
+              <button style={tasto} onClick={() => setElenco(true)}>Mappa</button>
             </div>
           )}
         </>
@@ -268,6 +318,14 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               </p>
             ) : !pronta ? (
               <p style={{ color: C.muted, fontSize: F.corpo, margin: "0 0 18px" }}>Accendo le candele…</p>
+            ) : elenco && entrato ? (
+              <>
+                <p style={{ color: C.muted, fontSize: F.nota, margin: "0 0 14px" }}>Dove vuoi andare? Un tocco e sei davanti allo scaffale.</p>
+                {mappa}
+                <div style={{ marginTop: 18 }}>
+                  <button style={principale} onClick={entra}>Resta dove sei</button>
+                </div>
+              </>
             ) : (
               <>
                 <p style={{ color: C.muted, fontSize: F.nota, margin: "0 0 18px" }}>
@@ -319,21 +377,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                 </div>
                 {p.indice.length > 0 && (
                   <>
-                    <div style={{ fontSize: F.piccolo, color: C.muted, margin: "20px 0 8px" }}>Vai dritto a un reparto</div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
-                      {p.indice.map((r) => (
-                        <button
-                          key={r.nome}
-                          style={{ ...tasto, borderRadius: R.tondo }}
-                          onClick={() => {
-                            sala.current?.vai(r.modulo);
-                            entra();
-                          }}
-                        >
-                          {r.nome} <span style={{ color: C.muted }}>{r.quanti}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <div style={{ fontSize: F.piccolo, color: C.muted, margin: "20px 0 8px" }}>Vai dritto a un reparto (o premi M camminando)</div>
+                    {mappa}
                   </>
                 )}
               </>

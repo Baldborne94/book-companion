@@ -66,6 +66,8 @@ const BRACCIO = 2.6;
 const PASSO = 2.3;
 const CORSA = 4.4;
 const SENSO = 0.0022;
+// quanto si gira con le frecce, in radianti al secondo: un giro in tre secondi
+const GIRO = 2.1;
 const SALTO = 350;
 const PAGINA = "#d9cdb2";
 
@@ -680,7 +682,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
 
   // ---- le insegne delle corsie --------------------------------------------
   for (const ins of p.insegne) {
-    const alta = 0.2 + 0.15 * Math.min(ins.nomi.length, 4);
+    // con più tipi, in testa il tipo della corsia: «LIBRI», «MANGA»
+    const testa = ins.zona ? 0.13 : 0;
+    const alta = 0.2 + 0.15 * Math.min(ins.nomi.length, 4) + testa;
     for (const dietro of [false, true]) {
       const c = tela(512, Math.round((512 * alta) / 1.0));
       const g = c.getContext("2d");
@@ -694,7 +698,13 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       g.textBaseline = "middle";
       const sinistra = (ins.lato < 0) !== dietro;
       const nomi = ins.nomi.length > 4 ? [...ins.nomi.slice(0, 3), "…"] : ins.nomi;
-      const riga = (c.height - 40) / nomi.length;
+      const sopra = Math.round(512 * testa);
+      if (ins.zona) {
+        g.font = `${peso} 40px ${carattere}`;
+        g.fillText(`·  ${ins.zona.toUpperCase()}  ·`, c.width / 2, 20 + sopra / 2);
+        g.fillRect(60, 14 + sopra, c.width - 120, 2);
+      }
+      const riga = (c.height - 40 - sopra) / nomi.length;
       nomi.forEach((nome, i) => {
         const testo = sinistra ? `◂ ${nome}` : `${nome} ▸`;
         let corpo = 58;
@@ -703,7 +713,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
           corpo -= 2;
           g.font = `${peso} ${corpo}px ${carattere}`;
         }
-        g.fillText(testo, c.width / 2, 20 + riga * (i + 0.5));
+        g.fillText(testo, c.width / 2, 20 + sopra + riga * (i + 0.5));
       });
       const t = tieni(trama(c, false));
       t.anisotropy = anis;
@@ -1261,7 +1271,11 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   // ---- i comandi ----------------------------------------------------------
   const MOSSE = {
     KeyW: "avanti", ArrowUp: "avanti", KeyS: "dietro", ArrowDown: "dietro",
-    KeyA: "sinistra", ArrowLeft: "sinistra", KeyD: "destra", ArrowRight: "destra",
+    KeyA: "sinistra", KeyD: "destra",
+    // LE FRECCE DI LATO GIRANO (il lettore: «trovo molta difficoltà a
+    // muovermi»): chi non gioca si gira con le frecce, non col mouse; A e D
+    // restano il passo di lato
+    ArrowLeft: "giraSinistra", ArrowRight: "giraDestra",
     ShiftLeft: "corsa", ShiftRight: "corsa",
   };
   let comandi = true;
@@ -1296,6 +1310,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       su.chino?.(chino);
     }
     else if (e.code === "KeyI" && mano?.fase === "tenuto") su.scheda?.({ ...mano.libro });
+    else if (e.code === "KeyM") {
+      e.preventDefault();
+      su.mappa?.();
+    }
   };
   const suTasto = (e) => {
     const mossa = MOSSE[e.code];
@@ -1402,7 +1420,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       const d = Math.hypot(dx, dz);
       if (d < quanto && dx * fx + dz * fz > 0.25 * d) {
         quanto = d;
-        vicino = x.modulo.reparto;
+        vicino = x.modulo.dove || x.modulo.reparto;
       }
     }
     if (vicino !== dove) {
@@ -1434,6 +1452,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     prima = ora;
     orologio += dt;
 
+    const gira = (tasti.has("giraSinistra") ? 1 : 0) - (tasti.has("giraDestra") ? 1 : 0);
+    if (gira) imbardata += gira * GIRO * (vista / VISTA) * dt;
     const va = (tasti.has("avanti") ? 1 : 0) - (tasti.has("dietro") ? 1 : 0);
     const lato = (tasti.has("destra") ? 1 : 0) - (tasti.has("sinistra") ? 1 : 0);
     const svelto = (tasti.has("corsa") ? CORSA : PASSO) * (chino ? 0.45 : 1);
