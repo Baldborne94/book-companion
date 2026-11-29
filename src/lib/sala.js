@@ -11,10 +11,10 @@
 // sinistra a destra, `y` sale, `z` viene verso chi guarda. Nel mondo un
 // modulo è girato di 0 o di mezzo giro (`giro`), mai altro: le file sono
 // tutte parallele.
-import { disponi } from "./ripiani.js";
+import { disponi, SOLI } from "./ripiani.js";
 import { famigliaDi } from "../data/generi.js";
 import { tipiDi, tipoDi } from "./library.js";
-import { chiaveAutore, chiaveSaga, nucleoSerie } from "./sagaBooks.js";
+import { chiaveAutore, chiaveSaga, riconosci, capitoloDi } from "./sagaBooks.js";
 
 export const SCAFFALE = {
   largo: 1,
@@ -52,6 +52,18 @@ export const LIBRI_SINGOLI = "Libri singoli";
 // il manga è un tipo, non un genere (`library.js`): fumetti e manga hanno
 // il loro reparto, come in una biblioteca vera, qualunque genere dicano
 const REPARTO_DEL_TIPO = { fumetti: "Fumetti", manga: "Manga" };
+// I TRE TIPI, OGNUNO NELLE SUE CORSIE (chiesto dal lettore: «dividere per
+// libri, manga, fumetti, e lì le saghe più grandi con le loro serie, poi le
+// altre serie e i singoli»). `saghe` è il nome dei reparti delle saghe
+// piccole, lettera per lettera; `soli` quello dei volumi senza saga.
+export const ZONE = [
+  { id: "libri", nome: "Libri", saghe: "Saghe", soli: LIBRI_SINGOLI },
+  { id: "fumetti", nome: "Fumetti", saghe: "Fumetti", soli: "Fumetti singoli" },
+  { id: "manga", nome: "Manga", saghe: "Manga", soli: "Manga singoli" },
+];
+// i nomi dei sotto-ripiani senza nome, gli stessi della Libreria
+export const VOLUMI_A_SE = "Volumi a sé";
+export const FUORI_PERCORSO = "Fuori dal percorso";
 
 const perNome = (a, b) => a.localeCompare(b, "it", { sensitivity: "base", numeric: true });
 const tra = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -208,58 +220,66 @@ export function inLettere(gruppi = [], prefisso = "", chiave = (g) => g.nome) {
 // LE GRANDI SAGHE HANNO UNO SCAFFALE LORO (chiesto dal lettore: «uno
 // scaffale dedicato per le saghe più grandi, tipo Cosmoverso, Warhammer,
 // Malazan, o i manga come One Piece, Kingdom»): nella disposizione per saga,
-// da `SAGA_GRANDE` volumi in su, un reparto col nome della saga, e dentro una
-// targa per serie, nell'ordine in cui la saga le legge. Stanno dopo le saghe
-// dalla A alla Z: in mezzo spezzerebbero una lettera in due reparti.
+// da `SAGA_GRANDE` volumi in su, un reparto col nome della saga, PRIMA delle
+// altre saghe del suo tipo. Dentro, i sotto-ripiani della Libreria.
 export const SAGA_GRANDE = 15;
-const grande = (g) => g.libri.length >= SAGA_GRANDE;
-function serieDi(saga) {
-  const per = new Map();
-  for (const b of saga.libri) {
-    const serie = String(b.series || "").trim();
-    const nome = serie && nucleoSerie(serie) !== nucleoSerie(saga.nome) ? serie : saga.nome;
-    const k = nome.toLowerCase();
-    if (!per.has(k)) per.set(k, { nome, libri: [], tipo: "saga" });
-    per.get(k).libri.push(b);
+
+// COME LA LIBRERIA (il lettore, davanti a Hellboy: «non ti basi su come sono
+// costruite nella libreria»): le saghe sono i ripiani di `disponi` «per
+// saga», con gli stessi cicli e gli stessi capitoli della guida (`parteDi`
+// dal riconoscimento, come in Libreria), nello stesso ordine e con gli
+// stessi nomi. Una targa per sotto-ripiano; `serie` è il ciclo, per l'indice.
+const parteDi = (b) => capitoloDi(riconosci({ title: b.title, author: b.author, saga: b.saga }));
+function targheDelRipiano(r) {
+  if (!r.cicli) return [{ nome: r.nome, serie: r.nome, libri: r.libri }];
+  const out = [];
+  for (const c of r.cicli) {
+    const ciclo = c.nome ?? VOLUMI_A_SE;
+    if (c.parti) for (const p of c.parti) out.push({ nome: p.nome ?? FUORI_PERCORSO, serie: ciclo, libri: p.libri });
+    else out.push({ nome: ciclo, serie: ciclo, libri: c.libri });
   }
-  return [...per.values()];
+  return out;
 }
-const dedicati = (saghe) => saghe.filter(grande).map((g) => ({ nome: g.nome, gruppi: serieDi(g) }));
+function perSaga(libri, zona) {
+  // l'ordine d'arrivo decide i pari, come l'ordinamento in Libreria: qui è il titolo
+  const inFila = [...libri].sort((a, b) => perNome(String(a.title || ""), String(b.title || "")));
+  const ripiani = disponi(inFila, null, "saga", null, parteDi);
+  const saghe = ripiani.filter((r) => r.id !== SOLI).sort((a, b) => perNome(chiaveSaga(a.nome), chiaveSaga(b.nome)) || perNome(a.nome, b.nome));
+  const grandi = saghe.filter((r) => r.libri.length >= SAGA_GRANDE);
+  const piccole = saghe.filter((r) => r.libri.length < SAGA_GRANDE).map((r) => ({ nome: r.nome, libri: r.libri }));
+  const soli = ripiani.find((r) => r.id === SOLI)?.libri || [];
+  return [
+    ...grandi.map((r) => ({ nome: r.nome, grande: true, gruppi: targheDelRipiano(r) })),
+    ...inLettere(piccole, zona.saghe, (g) => chiaveSaga(g.nome)),
+    ...(soli.length ? [{ nome: zona.soli, gruppi: autoriDi(soli) }] : []),
+  ];
+}
 
 export function repartiDi(libri = [], modo = "genere") {
   const tipi = tipiDi(libri);
   const conMisure = (r) => ({
     nome: r.nome,
+    tipo: r.tipo,
+    grande: !!r.grande,
     quanti: r.gruppi.reduce((n, g) => n + g.libri.length, 0),
-    gruppi: r.gruppi.map((g) => ({ nome: g.nome, libri: g.libri.map((b) => ({ libro: b, ...misureDelLibro(b, tipoDi(b, tipi)) })) })),
+    gruppi: r.gruppi.map((g) => ({ nome: g.nome, serie: g.serie ?? g.nome, libri: g.libri.map((b) => ({ libro: b, ...misureDelLibro(b, tipoDi(b, tipi)) })) })),
   });
   if (modo === "autore" || modo === "saga") {
     const perTipo = { libri: [], fumetti: [], manga: [] };
     for (const b of libri) perTipo[tipoDi(b, tipi)].push(b);
     const reparti = [];
-    if (modo === "autore") {
-      const gruppi = autoriDi(perTipo.libri);
-      reparti.push(...inLettere(gruppi.filter((g) => g.tipo === "autore"), "Autori"));
-      const senza = gruppi.filter((g) => g.tipo !== "autore");
-      if (senza.length) reparti.push({ nome: SENZA_AUTORE, gruppi: senza });
-    } else {
-      const saghe = sagheDi(perTipo.libri.filter((b) => String(b.saga || "").trim()));
-      reparti.push(...inLettere(saghe.filter((g) => !grande(g)), "Saghe", (g) => chiaveSaga(g.nome)));
-      reparti.push(...dedicati(saghe));
-      const soli = perTipo.libri.filter((b) => !String(b.saga || "").trim());
-      if (soli.length) reparti.push({ nome: LIBRI_SINGOLI, gruppi: autoriDi(soli) });
-    }
-    // fumetti e manga hanno il loro reparto, come nella disposizione per genere
-    for (const tipo of ["fumetti", "manga"]) {
-      const suoi = perTipo[tipo];
+    for (const zona of ZONE) {
+      const suoi = perTipo[zona.id];
       if (!suoi.length) continue;
-      if (modo === "autore") {
-        reparti.push({ nome: REPARTO_DEL_TIPO[tipo], gruppi: autoriDi(suoi) });
-        continue;
-      }
-      const saghe = sagheDi(suoi.filter((b) => String(b.saga || "").trim()));
-      reparti.push(...dedicati(saghe));
-      reparti.push({ nome: REPARTO_DEL_TIPO[tipo], gruppi: [...saghe.filter((g) => !grande(g)), ...autoriDi(suoi.filter((b) => !String(b.saga || "").trim()))] });
+      const dellaZona = [];
+      if (modo === "saga") dellaZona.push(...perSaga(suoi, zona));
+      else if (zona.id === "libri") {
+        const gruppi = autoriDi(suoi);
+        dellaZona.push(...inLettere(gruppi.filter((g) => g.tipo === "autore"), "Autori"));
+        const senza = gruppi.filter((g) => g.tipo !== "autore");
+        if (senza.length) dellaZona.push({ nome: SENZA_AUTORE, gruppi: senza });
+      } else dellaZona.push({ nome: zona.nome, gruppi: autoriDi(suoi) });
+      reparti.push(...dellaZona.map((r) => ({ ...r, tipo: zona.id })));
     }
     return reparti.filter((r) => r.gruppi.length).map(conMisure);
   }
@@ -278,7 +298,7 @@ export function repartiDi(libri = [], modo = "genere") {
   const peso = (r) => (r.nome === REPARTO_DEL_TIPO.manga ? 3 : r.nome === REPARTO_DEL_TIPO.fumetti ? 2 : r.nome === SENZA_GENERE ? 1 : 0);
   return [...per.values()]
     .sort((a, b) => peso(a) - peso(b) || perNome(a.nome, b.nome))
-    .map((r) => conMisure({ nome: r.nome, gruppi: autoriDi(r.libri) }));
+    .map((r) => conMisure({ nome: r.nome, tipo: r.tipo, gruppi: autoriDi(r.libri) }));
 }
 
 // SUI RIPIANI. Ogni reparto comincia da un modulo suo; un gruppo (un
@@ -288,12 +308,12 @@ export function repartiDi(libri = [], modo = "genere") {
 // lo punti: in una saga la targa dice la saga.
 export function riempi(reparti = []) {
   const moduli = [];
-  for (const reparto of reparti) {
+  reparti.forEach((reparto, n) => {
     let modulo = null;
     let ripiano = 0;
     let x = 0;
     const nuovoModulo = () => {
-      modulo = { reparto: reparto.nome, seguito: !!modulo, libri: [], targhe: [] };
+      modulo = { reparto: reparto.nome, nReparto: n, tipo: reparto.tipo, seguito: !!modulo, libri: [], targhe: [] };
       moduli.push(modulo);
       ripiano = 0;
       x = 0;
@@ -313,7 +333,7 @@ export function riempi(reparti = []) {
           targa = null;
         }
         if (!targa) {
-          targa = { ripiano, x, largo: 0, nome: gruppo.nome };
+          targa = { ripiano, x, largo: 0, nome: gruppo.nome, serie: gruppo.serie ?? gruppo.nome };
           modulo.targhe.push(targa);
         }
         modulo.libri.push({
@@ -332,7 +352,7 @@ export function riempi(reparti = []) {
         targa.largo = x - targa.x;
       }
     }
-  }
+  });
   return moduli;
 }
 
@@ -361,8 +381,18 @@ const zFila = (j) => -j * PASSO_FILA;
 // sinistra e una a destra man mano che si va in fondo.
 export function pianta(libri = [], modo = "genere") {
   const reparti = repartiDi(libri, modo);
-  const pieni = riempi(reparti);
-  const perFaccia = tra(Math.ceil(Math.sqrt(pieni.length / 4)), 2, 6);
+  const riempiti = riempi(reparti);
+  const perFaccia = tra(Math.ceil(Math.sqrt(riempiti.length / 4)), 2, 6);
+  // OGNI TIPO COMINCIA IN UNA CORSIA SUA: i fumetti non stanno di fronte ai
+  // romanzi, e l'insegna della corsia dice un tipo solo. Quel che resta
+  // della corsia di prima resta vuoto.
+  const pieni = [];
+  for (const m of riempiti) {
+    const prima = pieni[pieni.length - 1];
+    if (prima && prima.tipo !== m.tipo) while (pieni.length % (2 * perFaccia)) pieni.push(null);
+    pieni.push(m);
+  }
+  const zone = new Set(riempiti.map((m) => m.tipo)).size;
   const corsie = Math.max(2, Math.ceil(pieni.length / (2 * perFaccia)));
   const perLato = Math.ceil(corsie / 2);
   const mezza = NAVATA / 2;
@@ -397,6 +427,10 @@ export function pianta(libri = [], modo = "genere") {
 
   const moduli = posti.map((p, i) => {
     const m = { ...p, indice: i, ...(pieni[i] || { reparto: null, seguito: false, libri: [], targhe: [] }) };
+    // con più tipi, la pastiglia in alto dice anche il tipo: «Warhammer 40K»
+    // può essere un reparto di romanzi e uno di fumetti
+    const zona = ZONE.find((z) => z.id === m.tipo);
+    m.dove = m.reparto && zona && zone > 1 && !m.reparto.startsWith(zona.nome) ? `${zona.nome} · ${m.reparto}` : m.reparto;
     const davanti = nelMondo(m, SCAFFALE.largo / 2, 0, SCAFFALE.fondo + 0.95);
     // chi si ferma qui guarda lo scaffale: verso −z a giro 0, verso +z a mezzo giro
     m.sosta = { x: davanti.x, z: davanti.z, verso: m.giro ? Math.PI : 0 };
@@ -429,7 +463,9 @@ export function pianta(libri = [], modo = "genere") {
     const nomi = [...new Set(suoi.map((m) => m.reparto).filter(Boolean))];
     if (!nomi.length) continue;
     const j = Math.floor(c / 2);
-    insegne.push({ corsia: c, lato: suoi[0].lato, x: suoi[0].lato * (mezza - 0.55), y: 2.62, z: (zFila(j) + zFila(j + 1)) / 2, nomi });
+    const tipo = suoi.find((m) => m.reparto)?.tipo;
+    const zona = zone > 1 ? ZONE.find((z) => z.id === tipo)?.nome || null : null;
+    insegne.push({ corsia: c, lato: suoi[0].lato, x: suoi[0].lato * (mezza - 0.55), y: 2.62, z: (zFila(j) + zFila(j + 1)) / 2, nomi, zona });
   }
 
   // e all'ingresso, sul retro della prima fila, una tabella per parte
@@ -439,9 +475,21 @@ export function pianta(libri = [], modo = "genere") {
     if (nomi.length) tabelle.push({ lato, x: lato * (mezza + perFaccia / 2), z: zFila(0) + 0.012, nomi });
   }
 
+  // L'INDICE, per tipo: ogni reparto porta al suo primo modulo, e una grande
+  // saga anche a ognuna delle sue serie (il modulo della sua prima targa)
   const indice = [];
   for (const m of moduli) {
-    if (m.reparto && !m.seguito) indice.push({ nome: m.reparto, modulo: m.indice, quanti: reparti.find((r) => r.nome === m.reparto)?.quanti || 0 });
+    if (!m.reparto || m.seguito) continue;
+    const r = reparti[m.nReparto];
+    const voce = { nome: m.reparto, modulo: m.indice, quanti: r.quanti, tipo: m.tipo, serie: [] };
+    if (r.grande) {
+      for (const n of moduli) {
+        if (n.nReparto !== m.nReparto) continue;
+        for (const t of n.targhe) if (!voce.serie.some((s) => s.nome === t.serie)) voce.serie.push({ nome: t.serie, modulo: n.indice });
+      }
+      if (voce.serie.length < 2) voce.serie = [];
+    }
+    indice.push(voce);
   }
 
   return {
@@ -452,11 +500,12 @@ export function pianta(libri = [], modo = "genere") {
     tabelle,
     arredi,
     indice,
+    zone: ZONE.filter((z) => riempiti.some((m) => m.tipo === z.id)).map((z) => z.nome),
     perFaccia,
     perLato,
     file: [...Array(perLato + 1).keys()].map(zFila),
     partenza: { x: 0, z: INGRESSO - 1.1, verso: 0 },
-    libri: pieni.reduce((n, m) => n + m.libri.length, 0),
+    libri: riempiti.reduce((n, m) => n + m.libri.length, 0),
   };
 }
 
