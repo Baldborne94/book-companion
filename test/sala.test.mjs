@@ -28,6 +28,12 @@ import {
   scrittaDellaTarghetta,
   etichettaDelPuntato,
   COSA_TARGA,
+  STANZA,
+  LATI_WARHAMMER,
+  ROMANZI_A_SE,
+  latoWarhammer,
+  portaToccata,
+  PORTA,
   pianta,
   repartiDi,
   riempi,
@@ -298,6 +304,78 @@ export default async function (t) {
     // la targa della saga porta il nome senza «segue», per l'etichetta
     const [g] = targheDelleSaghe({ reparti: [{ nome: "Malazan Universe", ripiano: 0, seguito: true }] });
     t.c("la targa di saga porta il nome senza «segue»", g.nome === "Malazan Universe" && g.testo !== g.nome, `${g.nome} / ${g.testo}`);
+  }
+
+  // ---- la stanza di Warhammer: 40K a sinistra, Fantasy a destra ---------
+  {
+    const W = (id, title, author, extra = {}) => ({ id, title, author, fileType: "epub", ...extra });
+    const eresia = ["Horus Rising", "False Gods", "Galaxy in Flames"].map((t, i) => W(`h${i}`, t, "Dan Abnett", { saga: "Warhammer 40K", series: "The Horus Heresy", sagaOrder: i + 1 }));
+    const fantasmi = [];
+    for (let i = 1; i <= 40; i++) fantasmi.push(W(`g${i}`, `Ghosts ${i}`, "Dan Abnett", { saga: "Warhammer 40K", series: "Gaunt's Ghosts", sagaOrder: i }));
+    const solo40k = W("s1", "Helsreach", "Aaron Dembski-Bowden", { saga: "Warhammer 40K" });
+    const gotrek = [1, 2, 3].map((i) => W(`f${i}`, `Gotrek ${i}`, "William King", { saga: "Warhammer Fantasy", series: "Gotrek & Felix", sagaOrder: i }));
+    const sigmar = W("a1", "Realmgate Wars", "Josh Reynolds", { saga: "Age of Sigmar" });
+    const altro = W("x1", "The Name of the Wind", "Patrick Rothfuss", { saga: "Kingkiller" });
+    const tutti = [...eresia, ...fantasmi, solo40k, ...gotrek, sigmar, altro];
+
+    t.eq("l'Eresia è del 40K", latoWarhammer(eresia[0]), "40k");
+    t.eq("anche senza la saga scritta, dal titolo", latoWarhammer(W("y", "Horus Rising", "Dan Abnett")), "40k");
+    t.eq("Gotrek è del Fantasy, anche se «Warhammer»", latoWarhammer(gotrek[0]), "fantasy");
+    t.eq("Age of Sigmar pure", latoWarhammer(sigmar), "fantasy");
+    t.eq("un libro qualunque no", latoWarhammer(altro), null);
+
+    const grande = pianta(tutti, "saga");
+    t.eq("nella sala grande i libri di Warhammer non ci sono più", grande.moduli.flatMap((m) => m.libri.map((b) => b.id)).join(), "x1");
+    t.eq("e c'è la porta per la loro stanza", grande.porte.map((x) => x.verso).join(), STANZA.warhammer);
+    t.eq("senza libri di Warhammer niente porta", pianta([altro], "saga").porte.length, 0);
+    t.eq("e la sala grande li tiene tutti", pianta([altro], "saga").libri, 1);
+
+    const wh = pianta(tutti, "saga", STANZA.warhammer);
+    const messi = wh.moduli.flatMap((m) => m.libri.map((b) => b.id));
+    t.eq("nella stanza tutti i libri di Warhammer, una volta", messi.length + "|" + new Set(messi).size, `${tutti.length - 1}|${tutti.length - 1}`);
+    t.c("il 40K negli scaffali di sinistra", wh.moduli.filter((m) => m.tipo === "40k").every((m) => m.lato < 0) && wh.moduli.some((m) => m.tipo === "40k"), "");
+    t.c("il Fantasy in quelli di destra", wh.moduli.filter((m) => m.tipo === "fantasy").every((m) => m.lato > 0) && wh.moduli.some((m) => m.tipo === "fantasy"), "");
+    t.eq("le due metà, coi loro nomi", wh.sezioni.map((x) => `${x.nome} ${x.dove}`).join("|"), LATI_WARHAMMER.map((l) => `${l.nome} ${l.dove}`).join("|"));
+    const nomi = wh.indice.map((r) => r.nome);
+    t.c("per serie: ogni serie un reparto", nomi.includes("The Horus Heresy") && nomi.includes("Gaunt's Ghosts") && nomi.includes("Gotrek & Felix"), nomi.join("|"));
+    t.c("e i romanzi a sé in fondo al loro lato", nomi.indexOf(ROMANZI_A_SE) > nomi.indexOf("Gaunt's Ghosts") && nomi.indexOf(ROMANZI_A_SE) < nomi.indexOf("Gotrek & Felix"), nomi.join("|"));
+    const her = wh.indice.find((r) => r.nome === "The Horus Heresy");
+    const targheEresia = wh.moduli.flatMap((m) => m.targhe.filter((g) => g.n === wh.moduli[her.modulo].reparti.find((r) => r.nome === her.nome)?.n).map((g) => g.nome));
+    t.c("l'Eresia ha le sue parti sulle targhette", targheEresia.some((n) => /^Part 1/.test(n)), targheEresia.join("|"));
+    t.c("e la mappa porta alle parti", her.serie.some((x) => /^Part 1/.test(x.nome)), her.serie.map((x) => x.nome).join("|"));
+    t.c("la pastiglia dice il lato", wh.moduli.filter((m) => m.reparto).every((m) => m.dove.startsWith(m.tipo === "40k" ? "40K · " : "Fantasy · ")), "");
+    t.eq("la porta riporta alla biblioteca", wh.porte.map((x) => x.verso).join(), STANZA.biblioteca);
+    t.c("chi arriva sta davanti alla porta, voltato verso la stanza", wh.arrivo.x === wh.porte[0].x && wh.arrivo.z < wh.porte[0].z - 0.5 && wh.arrivo.verso === 0, JSON.stringify(wh.arrivo));
+    t.c("e non la tocca appena entrato", portaToccata(wh.arrivo, wh) === null, "");
+    for (const [chi, q] of [["nella stanza", wh], ["nella sala grande", grande]]) {
+      const davanti = q.arredi.filter((a) => Math.abs(a.x - q.porte[0].x) < q.porte[0].largo / 2 + a.mezzo && a.z + (a.lungo || a.mezzo) > q.porte[0].z - 2);
+      t.eq(`${chi} davanti alla porta, per due metri, niente arredi`, davanti.map((a) => a.tipo).join(), "");
+    }
+    t.c("nel braciere niente mappamondi", wh.arredi.some((a) => a.tipo === "braciere") && !wh.arredi.some((a) => a.tipo === "mappamondo"), "");
+
+    // la porta: chi spinge contro il muro davanti a lei la attraversa
+    const soglia = { x: wh.porte[0].x, z: wh.porte[0].z - RAGGIO - 0.01, y: 0 };
+    t.eq("spingendo contro la porta la si attraversa", portaToccata(soglia, wh)?.verso, STANZA.biblioteca);
+    t.eq("accanto alla porta no", portaToccata({ ...soglia, x: soglia.x + PORTA.largo }, wh), null);
+    t.eq("un passo prima no", portaToccata({ ...soglia, z: soglia.z - 0.3 }, wh), null);
+    t.eq("da un ballatoio no", portaToccata({ ...soglia, y: 3.8 }, wh), null);
+    let { x, z } = wh.arrivo;
+    for (let i = 0; i < 40; i++) ({ x, z } = muovi({ x, z, y: 0 }, 0, 0.05, wh));
+    t.eq("e ci si arriva camminando", portaToccata({ x, z, y: 0 }, wh)?.verso, STANZA.biblioteca);
+    // anche nella sala grande, dove accanto c'è il mappamondo
+    let a = { ...grande.arrivo };
+    t.c("nella sala grande chi torna non tocca la porta", portaToccata(a, grande) === null, "");
+    for (let i = 0; i < 40; i++) a = { ...a, ...muovi(a, 0, 0.05, grande) };
+    t.eq("e ci arriva camminando", portaToccata(a, grande)?.verso, STANZA.warhammer);
+
+    // un lato solo: tutti gli scaffali per lui
+    const soloQuaranta = pianta([...eresia, ...fantasmi], "saga", STANZA.warhammer);
+    t.c("col solo 40K niente metà: la sezione non dice il lato", soloQuaranta.sezioni.length === 1 && soloQuaranta.sezioni[0].dove === null, JSON.stringify(soloQuaranta.sezioni));
+    t.c("né la pastiglia", soloQuaranta.moduli.filter((m) => m.reparto).every((m) => m.dove === m.reparto), "");
+    const tanti = [];
+    for (let i = 1; i <= 900; i++) tanti.push(W(`t${i}`, `Space Marine ${i}`, "Autore", { saga: "Warhammer 40K", series: `Serie ${i % 30}`, sagaOrder: i }));
+    const pieno = pianta(tanti, "saga", STANZA.warhammer);
+    t.c("e se sono tanti usano anche gli scaffali di destra", pieno.moduli.some((m) => m.reparto && m.lato > 0) && pieno.libri === tanti.length, `${pieno.libri}`);
   }
 
   // ---- lettera per lettera ------------------------------------------------------------

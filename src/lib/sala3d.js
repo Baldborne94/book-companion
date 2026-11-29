@@ -67,6 +67,8 @@ import {
   etichettaDelPuntato,
   COSA_TARGA,
   SU_DAI_DORSI,
+  STANZA,
+  portaToccata,
 } from "./sala.js";
 
 // pixel per metro delle scritte: a un passo dallo scaffale uno schermo da
@@ -453,6 +455,274 @@ function tramaStendardo(accento, arcano) {
   return trama(c, false);
 }
 
+// ---- la stanza di Warhammer: araldica disegnata dal codice --------------
+// (scelta del lettore: aquila bicipite, teschi, stendardi delle serie; niente
+// immagini ufficiali nel codice: le figure si disegnano qui)
+const ORO = "#d9b25e";
+const ORO_SCURO = "#7a5622";
+const ROSSO = "#6e1410";
+
+// L'AQUILA A DUE TESTE dell'araldica: corpo, due colli che si aprono, le
+// teste che guardano fuori, le ali a penne spiegate, un teschio sul petto
+function disegnaAquila(g, cx, cy, s, colore = ORO, ombra = ORO_SCURO) {
+  g.save();
+  g.translate(cx, cy);
+  g.scale(s, s);
+  const oro = g.createLinearGradient(0, -100, 0, 100);
+  oro.addColorStop(0, colore);
+  oro.addColorStop(1, ombra);
+  g.fillStyle = oro;
+  g.strokeStyle = "#1a0d04";
+  g.lineWidth = 3;
+  for (const lato of [-1, 1]) {
+    // l'ala: sette penne a ventaglio, dalla spalla verso fuori e in alto
+    for (let k = 0; k < 7; k++) {
+      const a = (-0.95 + k * 0.2) * Math.PI * 0.5;
+      const lungo = 150 - Math.abs(k - 2) * 12;
+      const ax = lato * (22 + k * 4);
+      g.beginPath();
+      g.moveTo(ax, -10 + k * 6);
+      g.lineTo(ax + lato * Math.cos(a) * lungo, -10 + k * 6 + Math.sin(a) * lungo * 0.8);
+      g.lineTo(ax + lato * Math.cos(a + 0.12) * (lungo - 18), -10 + k * 6 + Math.sin(a + 0.12) * (lungo - 18) * 0.8 + 14);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+    // il collo e la testa, col becco verso fuori
+    g.beginPath();
+    g.moveTo(lato * 8, -30);
+    g.quadraticCurveTo(lato * 20, -70, lato * 46, -78);
+    g.lineTo(lato * 52, -62);
+    g.quadraticCurveTo(lato * 28, -56, lato * 18, -26);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.arc(lato * 52, -76, 13, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.moveTo(lato * 62, -80);
+    g.lineTo(lato * 82, -72);
+    g.lineTo(lato * 62, -68);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = "#1a0d04";
+    g.beginPath();
+    g.arc(lato * 54, -79, 2.6, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = oro;
+  }
+  // il corpo e la coda
+  g.beginPath();
+  g.ellipse(0, 0, 26, 46, 0, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.moveTo(-18, 38);
+  g.lineTo(0, 96);
+  g.lineTo(18, 38);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.restore();
+  disegnaTeschio(g, cx, cy + 2 * s, 15 * s, "#efe3c2");
+}
+
+// IL TESCHIO: la volta, le orbite, il naso, la mascella coi denti
+function disegnaTeschio(g, cx, cy, r, osso = "#e8dcc0") {
+  g.save();
+  g.fillStyle = osso;
+  g.strokeStyle = "#1a0d04";
+  g.lineWidth = Math.max(1, r * 0.08);
+  g.beginPath();
+  g.arc(cx, cy - r * 0.15, r, Math.PI * 0.85, Math.PI * 0.15);
+  g.lineTo(cx + r * 0.6, cy + r * 0.75);
+  g.lineTo(cx - r * 0.6, cy + r * 0.75);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.fillStyle = "#1a0d04";
+  for (const lato of [-1, 1]) {
+    g.beginPath();
+    g.ellipse(cx + lato * r * 0.38, cy - r * 0.05, r * 0.26, r * 0.3, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.beginPath();
+  g.moveTo(cx, cy + r * 0.25);
+  g.lineTo(cx - r * 0.12, cy + r * 0.45);
+  g.lineTo(cx + r * 0.12, cy + r * 0.45);
+  g.closePath();
+  g.fill();
+  for (let k = -2; k <= 2; k++) g.fillRect(cx + k * r * 0.2 - r * 0.02, cy + r * 0.55, r * 0.04, r * 0.2);
+  g.restore();
+}
+
+// il sigillo di purezza: la ceralacca rossa e due strisce di pergamena
+function disegnaSigillo(g, cx, cy, r) {
+  g.save();
+  g.fillStyle = "#d9c9a0";
+  for (const dx of [-0.35, 0.3]) {
+    g.save();
+    g.translate(cx + dx * r, cy + r * 0.6);
+    g.rotate(dx * 0.4);
+    g.fillRect(-r * 0.22, 0, r * 0.44, r * 2.4);
+    g.fillStyle = "rgba(60,40,20,0.5)";
+    for (let y = r * 0.3; y < r * 2.2; y += r * 0.3) g.fillRect(-r * 0.15, y, r * 0.3, r * 0.05);
+    g.restore();
+  }
+  const cera = g.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
+  cera.addColorStop(0, "#c0392b");
+  cera.addColorStop(1, "#5a0d08");
+  g.fillStyle = cera;
+  g.beginPath();
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    const q = r * (k % 2 ? 0.88 : 1);
+    g.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q);
+  }
+  g.closePath();
+  g.fill();
+  g.restore();
+  disegnaTeschio(g, cx, cy, r * 0.45, "#e8a090");
+}
+
+// L'AQUILA DA SOLA, per il muro in fondo e sopra le porte
+function tramaAquila() {
+  const c = tela(512, 400);
+  const g = c.getContext("2d");
+  disegnaAquila(g, 256, 210, 1.55);
+  return trama(c, false);
+}
+
+// LO STENDARDO DI UNA SERIE: panno rosso, bordo d'oro, l'aquila in alto, il
+// nome della serie in maiuscolo, il teschio in basso e un sigillo di purezza
+function tramaStendardoSerie(nome, carattere) {
+  const c = tela(256, 640);
+  const g = c.getContext("2d");
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(256, 0);
+  g.lineTo(256, 560);
+  g.lineTo(128, 640);
+  g.lineTo(0, 560);
+  g.closePath();
+  g.save();
+  g.clip();
+  const s = g.createLinearGradient(0, 0, 0, 640);
+  s.addColorStop(0, "#7a1712");
+  s.addColorStop(1, "#360806");
+  g.fillStyle = s;
+  g.fillRect(0, 0, 256, 640);
+  g.strokeStyle = ORO;
+  g.lineWidth = 6;
+  g.beginPath();
+  g.moveTo(14, 0);
+  g.lineTo(14, 552);
+  g.lineTo(128, 622);
+  g.lineTo(242, 552);
+  g.lineTo(242, 0);
+  g.stroke();
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(26, 0);
+  g.lineTo(26, 544);
+  g.lineTo(128, 606);
+  g.lineTo(230, 544);
+  g.lineTo(230, 0);
+  g.stroke();
+  disegnaAquila(g, 128, 130, 0.78);
+  // il nome, in maiuscolo, su piu' righe se serve
+  const parole = String(nome || "").toUpperCase().split(/\s+/).filter(Boolean);
+  let corpo = 34;
+  let righe = [];
+  for (; corpo >= 16; corpo -= 2) {
+    g.font = `600 ${corpo}px ${carattere}`;
+    righe = [];
+    let riga = "";
+    for (const w of parole) {
+      const prova = riga ? `${riga} ${w}` : w;
+      if (g.measureText(prova).width <= 190) riga = prova;
+      else {
+        if (riga) righe.push(riga);
+        riga = w;
+      }
+    }
+    if (riga) righe.push(riga);
+    if (righe.length <= 4 && righe.every((r) => g.measureText(r).width <= 190)) break;
+  }
+  g.fillStyle = ORO;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  righe.forEach((r, i) => g.fillText(r, 128, 330 + (i - (righe.length - 1) / 2) * corpo * 1.15));
+  disegnaTeschio(g, 128, 500, 30);
+  g.restore();
+  disegnaSigillo(g, 206, 70, 18);
+  return trama(c, false);
+}
+
+// LA PORTA fra le due stanze: un arco a sesto acuto aperto su una luce,
+// rossa verso Warhammer e d'ambra verso la biblioteca, e il nome sopra
+function tramaPorta(verso, nome, carattere) {
+  const c = tela(256, 512);
+  const g = c.getContext("2d");
+  const rossa = verso === "warhammer";
+  g.beginPath();
+  g.moveTo(20, 512);
+  g.lineTo(20, 170);
+  g.quadraticCurveTo(20, 40, 128, 10);
+  g.quadraticCurveTo(236, 40, 236, 170);
+  g.lineTo(236, 512);
+  g.closePath();
+  g.save();
+  g.clip();
+  const luce = g.createRadialGradient(128, 300, 10, 128, 300, 300);
+  luce.addColorStop(0, rossa ? "#ff6a2a" : "#ffd59a");
+  luce.addColorStop(0.45, rossa ? "#7a1208" : "#8a5a24");
+  luce.addColorStop(1, rossa ? "#120302" : "#1a0f06");
+  g.fillStyle = luce;
+  g.fillRect(0, 0, 256, 512);
+  if (rossa) disegnaAquila(g, 128, 190, 0.7, "#ffcf7a", "#a0521e");
+  else {
+    // un libro aperto, controluce
+    g.fillStyle = "rgba(255,240,210,0.85)";
+    g.beginPath();
+    g.moveTo(128, 210);
+    g.quadraticCurveTo(90, 190, 56, 200);
+    g.lineTo(56, 260);
+    g.quadraticCurveTo(90, 250, 128, 270);
+    g.quadraticCurveTo(166, 250, 200, 260);
+    g.lineTo(200, 200);
+    g.quadraticCurveTo(166, 190, 128, 210);
+    g.fill();
+  }
+  g.restore();
+  g.strokeStyle = ORO;
+  g.lineWidth = 8;
+  g.beginPath();
+  g.moveTo(20, 512);
+  g.lineTo(20, 170);
+  g.quadraticCurveTo(20, 40, 128, 10);
+  g.quadraticCurveTo(236, 40, 236, 170);
+  g.lineTo(236, 512);
+  g.stroke();
+  // il nome, sulla soglia
+  g.fillStyle = "rgba(10,5,3,0.75)";
+  g.fillRect(30, 400, 196, 60);
+  g.fillStyle = ORO;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  let corpo = 30;
+  const testo = String(nome || "").toUpperCase();
+  do {
+    g.font = `600 ${corpo}px ${carattere}`;
+    corpo -= 1;
+  } while (corpo > 12 && g.measureText(testo).width > 180);
+  g.fillText(testo, 128, 431);
+  return trama(c, false);
+}
+
 function tramaPagine() {
   const c = tela(256, 180);
   const g = c.getContext("2d");
@@ -565,7 +835,10 @@ export function webglPossibile() {
   }
 }
 
-export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = false, su = {}, statistiche = [] }) {
+export function creaSala(telaScena, p, { colori, carattere, copertina, poster, calmo = false, su = {}, statistiche = [] }) {
+  // LA STANZA DI WARHAMMER ha i suoi colori: nero, rosso e oro, luce di forgia
+  const wh = p.stanza === STANZA.warhammer;
+  if (wh) colori = { ...colori, fondo: "#0c0605", accento: ORO, arcano: "#a3241a" };
   const rend = new WebGLRenderer({ canvas: telaScena, antialias: true, powerPreference: "high-performance" });
   rend.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   rend.toneMapping = ACESFilmicToneMapping;
@@ -575,7 +848,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   const scena = new Scene();
   scena.background = fondo;
   const lunga = p.confini.z1 - p.confini.z0;
-  scena.fog = new Fog(fondo, 5, Math.max(20, lunga * 1.3));
+  // nella stanza di Warhammer la nebbia e' piu' fitta, il fumo dei bracieri
+  scena.fog = wh ? new Fog(fondo, 3, Math.max(14, lunga)) : new Fog(fondo, 5, Math.max(20, lunga * 1.3));
 
   const camera = new PerspectiveCamera(VISTA, 1, 0.05, 80);
   camera.rotation.order = "YXZ";
@@ -706,7 +980,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   luna.position.set(0, 2.2, p.confini.z0 + 0.9);
   scena.add(luna);
 
-  scena.add(new HemisphereLight(new Color("#7c76a0"), new Color("#3a2818"), 0.9));
+  scena.add(wh ? new HemisphereLight(new Color("#a0503a"), new Color("#2a1008"), 0.8) : new HemisphereLight(new Color("#7c76a0"), new Color("#3a2818"), 0.9));
+  const LUCE_FIAMMA = wh ? "#ff7a3a" : "#ffb86b";
 
   // ---- il legno di tutti gli scaffali, in una geometria sola --------------
   const chiaro = new Color(1, 1, 1);
@@ -1062,6 +1337,25 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   const matCera = tieni(new MeshLambertMaterial({ color: new Color("#cdbf9a"), emissive: new Color("#40301a") }));
   const candela = (x, y, z, sospesa = false) => lumini.push({ x, y, z, sospesa, fase: lumini.length * 2.1 });
 
+  // I POSTER DELLA STANZA DI WARHAMMER (chiesti dal lettore: «immagini
+  // inerenti al tema» e «poster con le tue copertine»): cornici d'oro al
+  // posto delle vetrate, riempite da `poster` (le immagini di Fandom che il
+  // lettore ha scaricato per il dizionario, e le copertine dei suoi libri)
+  const cornici = [];
+  const matCornice = tieni(new MeshStandardMaterial({ color: new Color(ORO).multiplyScalar(0.6), roughness: 0.4, metalness: 0.7 }));
+  function cornice(x, y, z, ry, w, h, lato) {
+    const g = new Group();
+    const bordo = new Mesh(tieni(new BoxGeometry(w + 0.12, h + 0.12, 0.04)), matCornice);
+    const mat = tieni(new MeshBasicMaterial({ color: new Color("#1a0d08"), toneMapped: false }));
+    const tavola = new Mesh(tieni(new PlaneGeometry(w, h)), mat);
+    tavola.position.z = 0.025;
+    g.add(bordo, tavola);
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    scena.add(g);
+    cornici.push({ mat, w, h, tavola, lato });
+  }
+
   // IN FONDO A OGNI CORSIA, A OGNI PIANO, UNA VETRATA (chiesto dal lettore:
   // «tutto in stile gotico»): vetri colorati sulla notte, e sotto una mensola
   // con due candele
@@ -1074,9 +1368,11 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       const z = (p.file[j] + p.file[j + 1]) / 2;
       for (const lato of [-1, 1]) {
         const x = lato * (p.confini.x1 - 0.01);
+        if (wh) cornice(x, q.y + 2.2, z, lato < 0 ? Math.PI / 2 : -Math.PI / 2, 0.95, 1.4, lato);
         const vetro = new Mesh(geoVetrata, vetrate[(j + q.indice + (lato > 0 ? 1 : 0)) % vetrate.length]);
         vetro.position.set(x, q.y + 2.25, z);
         vetro.rotation.y = lato < 0 ? Math.PI / 2 : -Math.PI / 2;
+        vetro.visible = !wh;
         const mensola = new Mesh(geoMensola, matLegno);
         mensola.position.set(lato * (p.confini.x1 - 0.08), q.y + 1.2, z);
         scena.add(vetro, mensola);
@@ -1181,7 +1477,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
         candela(Math.cos(a) * 0.4, y + 0.42, z + Math.sin(a) * 0.4);
       }
       fiamma(0, y + 0.2, z, 1.5);
-      const l = new PointLight(new Color("#ffb86b"), 14, 14, 2);
+      const l = new PointLight(new Color(LUCE_FIAMMA), 14, 14, 2);
       l.position.set(0, y - 0.1, z);
       l.userData = { forza: 14, fase: i * 2.3 };
       scena.add(l);
@@ -1191,7 +1487,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
 
   // ---- le vetrate grandi e la luna --------------------------------------------
   if (SOFFITTO > 5) {
-    const rosone = new Mesh(tieni(new PlaneGeometry(3.4, 3.4)), tieni(new MeshBasicMaterial({ map: tieni(tramaRosone(colori.accento, colori.arcano)), transparent: true, fog: false, color: new Color(0.85, 0.85, 0.92) })));
+    // nella stanza di Warhammer al posto del rosone l'aquila a due teste
+    const rosone = wh
+      ? new Mesh(tieni(new PlaneGeometry(4.2, 3.3)), tieni(new MeshBasicMaterial({ map: tieni(tramaAquila()), transparent: true, fog: false, color: new Color(0.95, 0.85, 0.75) })))
+      : new Mesh(tieni(new PlaneGeometry(3.4, 3.4)), tieni(new MeshBasicMaterial({ map: tieni(tramaRosone(colori.accento, colori.arcano)), transparent: true, fog: false, color: new Color(0.85, 0.85, 0.92) })));
     rosone.position.set(0, SOFFITTO - 2.4, p.confini.z0 + 0.02);
     scena.add(rosone);
     for (const lato of [-1, 1]) {
@@ -1212,17 +1511,51 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   const stendardo = tieni(tramaStendardo(colori.accento, colori.arcano));
   const matStendardo = tieni(new MeshLambertMaterial({ map: stendardo, transparent: true, alphaTest: 0.5 }));
   const geoStendardo = tieni(new PlaneGeometry(0.8, 2));
-  const appendi = (x, y, z, ry, scala = 1) => {
-    const m = new Mesh(geoStendardo, matStendardo);
+  const appendi = (x, y, z, ry, scala = 1, mat = matStendardo) => {
+    const m = new Mesh(geoStendardo, mat);
     m.position.set(x, y, z);
     m.rotation.y = ry;
     m.scale.setScalar(scala);
     scena.add(m);
   };
-  appendi(-1.75, 2.15, p.confini.z1 - 0.015, Math.PI);
-  appendi(1.75, 2.15, p.confini.z1 - 0.015, Math.PI);
-  appendi(-1.18, 2.35, p.confini.z0 + 0.02, 0, 0.62);
-  appendi(1.18, 2.35, p.confini.z0 + 0.02, 0, 0.62);
+  // nella stanza di Warhammer gli stendardi dicono le due meta' e le serie
+  const stendardoDi = (nome) => tieni(new MeshLambertMaterial({ map: tieni(tramaStendardoSerie(nome, carattere)), transparent: true, alphaTest: 0.5 }));
+  const meta = (p.sezioni || []).map((x) => x.nome);
+  const sxNome = wh ? stendardoDi(meta[0] || "Warhammer") : matStendardo;
+  const dxNome = wh ? stendardoDi(meta[1] || meta[0] || "Warhammer") : matStendardo;
+  appendi(-1.75, 2.15, p.confini.z1 - 0.015, Math.PI, 1, dxNome);
+  appendi(1.75, 2.15, p.confini.z1 - 0.015, Math.PI, 1, sxNome);
+  appendi(-1.18, 2.35, p.confini.z0 + 0.02, 0, 0.62, sxNome);
+  appendi(1.18, 2.35, p.confini.z0 + 0.02, 0, 0.62, dxNome);
+  if (wh) {
+    // GLI STENDARDI DELLE SERIE (scelti dal lettore), appesi alle colonne
+    // lungo la navata: da ogni lato le serie che ci stanno, in ordine
+    for (const lato of [-1, 1]) {
+      const nomi = [...new Set(p.moduli.filter((m) => m.lato === lato).flatMap((m) => m.reparti.map((r) => r.nome)))];
+      p.file.forEach((z, j) => {
+        if (!nomi[j]) return;
+        appendi(lato * (mezzaNavata - 0.32), 3.65, z, lato < 0 ? Math.PI / 2 : -Math.PI / 2, 1, stendardoDi(nomi[j]));
+      });
+    }
+    // I BRACIERI A MURO sulle colonne, verso la navata: la luce di forgia
+    const geoCoppa = tieni(new CylinderGeometry(0.16, 0.07, 0.14, 10, 1, true));
+    p.file.forEach((z, j) => {
+      for (const lato of [-1, 1]) {
+        const x = lato * (mezzaNavata - 0.3);
+        const coppa = new Mesh(geoCoppa, matFerro);
+        coppa.position.set(x, 2.3, z);
+        scena.add(coppa);
+        fiamma(x, 2.42, z, 0.9);
+        if (j % 2 === 0) {
+          const l = new PointLight(new Color("#ff5a1f"), 6, 7, 2);
+          l.position.set(x, 2.6, z);
+          l.userData = { forza: 6, fase: j * 1.3 + lato };
+          scena.add(l);
+          lumi.push(l);
+        }
+      }
+    });
+  }
 
   // sopra la porta, l'icona dell'app in cornice: lo scheletro che legge.
   // È un file dell'app, già nella cache del service worker; se non arriva
@@ -1244,7 +1577,12 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       matRitratto.color.setScalar(0.8);
       matRitratto.needsUpdate = true;
     };
-    img.src = `${import.meta.env.BASE_URL}icons/icon-512.png`;
+    if (wh) {
+      matRitratto.map = tieni(tramaAquila());
+      matRitratto.color.setScalar(0.85);
+      matRitratto.transparent = true;
+      matRitratto.needsUpdate = true;
+    } else img.src = `${import.meta.env.BASE_URL}icons/icon-512.png`;
   }
 
   // ---- il tavolo da lettura e il leggio, all'ingresso ----------------------
@@ -1327,7 +1665,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       globi.push(globo);
       cilindro(0.02, 0.07, 0.06, matFerro, a.x + 0.25, 0.82, a.z + 0.05);
       for (const dz of [-0.95, 0, 0.95]) candela(a.x - (dz ? 0.3 : -0.42), 0.79, a.z + dz);
-      const luce = new PointLight(new Color("#ffb86b"), 2.6, 5, 2);
+      const luce = new PointLight(new Color(LUCE_FIAMMA), 2.6, 5, 2);
       luce.position.set(a.x, 1.3, a.z);
       luce.userData = { forza: 2.6, fase: 5.1 + a.x };
       scena.add(luce);
@@ -1342,6 +1680,20 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       g.position.set(a.x, 0, a.z);
       g.rotation.y = a.verso || 0;
       scena.add(g);
+    } else if (a.tipo === "braciere") {
+      // il braciere su tre piedi, col fuoco vivo
+      for (let k = 0; k < 3; k++) {
+        const ang = (k / 3) * Math.PI * 2;
+        const gamba = cubo(0.04, 0.8, 0.04, matFerro, a.x + Math.cos(ang) * 0.2, 0.4, a.z + Math.sin(ang) * 0.2);
+        gamba.rotation.set(Math.sin(ang) * 0.18, 0, -Math.cos(ang) * 0.18);
+      }
+      cilindro(0.34, 0.16, 0.2, matFerro, a.x, 0.86, a.z);
+      fiamma(a.x, 1.08, a.z, 1.4);
+      const luce = new PointLight(new Color("#ff5a1f"), 9, 8, 2);
+      luce.position.set(a.x, 1.4, a.z);
+      luce.userData = { forza: 9, fase: 2.2 + a.x };
+      scena.add(luce);
+      lumi.push(luce);
     } else if (a.tipo === "mappamondo") {
       // il mappamondo sul suo piedistallo, col meridiano d'ottone
       cilindro(0.26, 0.3, 0.05, matScuro, a.x, 0.025, a.z);
@@ -1409,6 +1761,54 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   lanterna.position.set(0.22, -0.18, 0.1);
   camera.add(lanterna);
 
+  // ---- le porte fra le stanze --------------------------------------------
+  // un arco di pietra nel muro dell'ingresso, aperto su una luce (rossa
+  // verso Warhammer), e il nome sulla soglia; chi ci spinge contro passa
+  for (const porta of p.porte || []) {
+    const alta = 2.4;
+    const z = porta.z - 0.03;
+    const luce = new Mesh(tieni(new PlaneGeometry(porta.largo, alta)), tieni(new MeshBasicMaterial({ map: tieni(tramaPorta(porta.verso, porta.nome, carattere)), transparent: true, fog: false })));
+    luce.position.set(porta.x, alta / 2, z);
+    luce.rotation.y = Math.PI;
+    scena.add(luce);
+    for (const lato of [-1, 1]) cubo(0.14, alta * 0.78, 0.12, matPietra, porta.x + lato * (porta.largo / 2 + 0.07), (alta * 0.78) / 2, porta.z - 0.06);
+    const chiave = cubo(0.2, 0.2, 0.14, matPietra, porta.x, alta + 0.08, porta.z - 0.06);
+    chiave.rotation.z = Math.PI / 4;
+    const bagliore = new PointLight(new Color(porta.verso === STANZA.warhammer ? "#ff4a1a" : "#ffc070"), 3, 4, 2);
+    bagliore.position.set(porta.x, 1.4, porta.z - 0.6);
+    bagliore.userData = { forza: 3, fase: 4.4 };
+    scena.add(bagliore);
+    lumi.push(bagliore);
+  }
+  let portaPassata = false;
+
+  // I POSTER: le immagini arrivano dopo, una per cornice, dentro la sua
+  // misura (intere, centrate sul fondo scuro della tavola)
+  if (cornici.length && poster) {
+    Promise.resolve()
+      .then(() => poster(cornici.map((c) => c.lato)))
+      .catch(() => [])
+      .then((urls) => {
+        (urls || []).slice(0, cornici.length).forEach((url, i) => {
+          if (!url) return;
+          const img = new Image();
+          img.onload = () => {
+            if (finita) return;
+            const c = cornici[i];
+            const t = tieni(trama(img, false));
+            t.anisotropy = anis;
+            c.mat.map = t;
+            c.mat.color.setScalar(0.92);
+            c.mat.needsUpdate = true;
+            const r = img.naturalWidth / img.naturalHeight;
+            const quadro = c.w / c.h;
+            c.tavola.scale.set(r < quadro ? r / quadro : 1, r < quadro ? 1 : quadro / r, 1);
+          };
+          img.src = url;
+        });
+      });
+  }
+
   // ---- il pulviscolo ------------------------------------------------------
   let polvere = null;
   if (!calmo) {
@@ -1422,7 +1822,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     }
     const g = tieni(new BufferGeometry());
     g.setAttribute("position", new Float32BufferAttribute(punti, 3));
-    polvere = new Points(g, tieni(new PointsMaterial({ color: accento, map: alone, size: 0.035, transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false, sizeAttenuation: true })));
+    // nella stanza di Warhammer la polvere sono braci che salgono
+    polvere = new Points(g, tieni(new PointsMaterial({ color: wh ? new Color("#ff6a1f") : accento, map: alone, size: wh ? 0.05 : 0.035, transparent: true, opacity: wh ? 0.75 : 0.5, blending: AdditiveBlending, depthWrite: false, sizeAttenuation: true })));
     scena.add(polvere);
   }
 
@@ -1939,6 +2340,15 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       pos.z = dopo.z;
       pos.y = dopo.y;
     }
+    // chi spinge contro una porta passa nell'altra stanza (una volta sola:
+    // la sala si ricostruisce da capo)
+    if (!portaPassata) {
+      const varcata = portaToccata(pos, p);
+      if (varcata) {
+        portaPassata = true;
+        su.porta?.(varcata.verso);
+      }
+    }
     // l'altezza degli occhi segue gli scalini senza scatti
     piedi = calmo ? pos.y : piedi + (pos.y - piedi) * Math.min(1, dt * 12);
     const dondolo = calmo ? 0 : Math.sin(cammino * 7.2) * 0.016 * Math.min(1, Math.hypot(vel.x, vel.z));
@@ -1975,7 +2385,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       if (polvere) {
         const a = polvere.geometry.getAttribute("position");
         for (let i = 0; i < a.count; i++) {
-          let y = a.getY(i) + dt * 0.02;
+          let y = a.getY(i) + dt * (wh ? 0.12 : 0.02);
           if (y > p.soffitto - 0.3) y = 0.3;
           a.setY(i, y);
           a.setX(i, a.getX(i) + Math.sin(orologio * 0.3 + i) * dt * 0.01);
