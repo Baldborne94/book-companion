@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import { pianta, MODI, modoDellaSala, ricordaModo, STANZA, latoWarhammer } from "../lib/sala.js";
 import { posterDellaStanza } from "../lib/posterSala.js";
-import { immagineDi, FANDOM } from "../lib/lexicanum.js";
+import { POSTI_IMMAGINE, LATO_IMMAGINE_STANZA, immaginiDellaStanza, aggiungiImmagini, togliImmagine } from "../lib/immaginiStanza.js";
+import { preparaCopertina } from "../lib/copertina.js";
 import { creaSala } from "../lib/sala3d.js";
 import { getProgress, getStatus, getFinished } from "../lib/library.js";
 import { statisticheSala } from "../lib/statisticheSala.js";
@@ -29,6 +30,16 @@ const COMANDI = [
 
 // i piani, come li dice una biblioteca: «piano terra», «primo piano»…
 const NOMI_PIANI = ["piano terra", "primo piano", "secondo piano", "terzo piano"];
+
+// un'immagine scelta, pronta per la tela della scena (o niente)
+const caricaImmagine = (url) =>
+  new Promise((ok) => {
+    if (!url) return ok(null);
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => ok(null);
+    i.src = url;
+  });
 
 const COME = {
   genere: "per genere, e dentro per autore",
@@ -77,8 +88,47 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   // (`forceContextLoss`), e una sala ricostruita sulla stessa tela (cambio di
   // disposizione) lo trovava perso e diceva che il browser non sa disegnare
   // in 3D (preso dalla scena e2e)
+  // LE IMMAGINI DELLA STANZA DI WARHAMMER, scelte dal lettore
+  // (`lib/immaginiStanza.js`): per posto, la chiave e un indirizzo da
+  // rendere quando cambiano. La stanza si costruisce dopo averle lette, e si
+  // ricostruisce quando il lettore ne sceglie o ne toglie una.
+  const [scelte, setScelte] = useState(null);
+  const [vediImmagini, setVediImmagini] = useState(false);
+  const [mettendo, setMettendo] = useState(null);
+  const rileggiImmagini = () =>
+    immaginiDellaStanza()
+      .catch(() => ({}))
+      .then((tutte) => {
+        const nuove = Object.fromEntries(POSTI_IMMAGINE.map((x) => [x.id, (tutte[x.id] || []).map(({ chiave, blob }) => ({ chiave, url: URL.createObjectURL(blob) }))]));
+        setScelte(nuove);
+      });
+  useEffect(() => {
+    if (warhammer && !scelte) rileggiImmagini();
+  }, [warhammer, scelte]);
+  useEffect(
+    () => () => {
+      for (const l of Object.values(scelte || {})) for (const x of l) URL.revokeObjectURL(x.url);
+    },
+    [scelte]
+  );
+  const scegliImmagini = async (posto, files) => {
+    setMettendo(posto);
+    try {
+      const pronte = await Promise.all([...files].map((f) => preparaCopertina(f, LATO_IMMAGINE_STANZA).catch(() => null)));
+      await aggiungiImmagini(posto, pronte);
+    } finally {
+      setMettendo(null);
+      rileggiImmagini();
+    }
+  };
+  const togli = async (chiave) => {
+    await togliImmagine(chiave).catch(() => null);
+    rileggiImmagini();
+  };
+  const immaginiScena = warhammer ? scelte : null;
+
   const costruzioni = useRef(0);
-  const versione = useMemo(() => ++costruzioni.current, [p]);
+  const versione = useMemo(() => ++costruzioni.current, [p, immaginiScena]);
   const azioni = useRef({});
   azioni.current = { onRead, onOpenBook };
 
@@ -87,14 +137,18 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     let scena = null;
     let dopo = null;
     const perId = new Map(libri.current.map((b) => [b.id, b]));
-    // gli indirizzi delle immagini dei poster, da rendere quando si esce
-    const indirizzi = [];
     setPronta(false);
     setGuasto(null);
+    // la stanza di Warhammer aspetta le immagini scelte dal lettore
+    if (warhammer && !immaginiScena) return () => {};
+    const urlDi = (posto) => (immaginiScena?.[posto] || []).map((x) => x.url);
     // le scritte dei dorsi si disegnano col carattere dei titoli: prima deve esserci
-    Promise.resolve(document.fonts?.load?.(`600 20px ${FONT_TITLE}`))
-      .catch(() => null)
-      .then(() => {
+    Promise.all([
+      Promise.resolve(document.fonts?.load?.(`600 20px ${FONT_TITLE}`)).catch(() => null),
+      caricaImmagine(urlDi("em40k")[0]),
+      caricaImmagine(urlDi("emfan")[0]),
+    ])
+      .then(([, em40k, emfan]) => {
         if (!viva || !tela.current) return;
         try {
           scena = creaSala(tela.current, viaPorta ? { ...p, partenza: p.arrivo } : p, {
@@ -104,22 +158,19 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             carattere: FONT_TITLE,
             calmo: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
             copertina: (id) => (perId.has(id) ? miniaturaDi(perId.get(id)) : null),
-            // i poster della stanza di Warhammer (`lib/posterSala.js`)
+            // gli emblemi scelti dal lettore, uno per meta'
+            immagini: { em40k, emfan },
+            // i poster della stanza di Warhammer (`lib/posterSala.js`): le
+            // immagini scelte, poi le copertine della meta'
             poster: warhammer
               ? (lati) => {
                   const suoi = p.moduli.flatMap((m) => m.libri.map((b) => perId.get(b.id))).filter(Boolean);
                   return posterDellaStanza({
                     lati,
-                    serie40k: p.indice.filter((r) => r.tipo === "40k").map((r) => r.nome),
+                    scelte40k: urlDi("p40k"),
+                    scelteFantasy: urlDi("pfan"),
                     libri40k: suoi.filter((b) => latoWarhammer(b) === "40k"),
                     libriFantasy: suoi.filter((b) => latoWarhammer(b) === "fantasy"),
-                    immagine: async (titolo) => {
-                      const blob = await immagineDi(titolo, undefined, FANDOM);
-                      if (!blob || !viva) return null;
-                      const url = URL.createObjectURL(blob);
-                      indirizzi.push(url);
-                      return url;
-                    },
                     copertina: (libro) => miniaturaDi(libro),
                   });
                 }
@@ -167,11 +218,10 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     return () => {
       viva = false;
       clearTimeout(dopo);
-      for (const u of indirizzi) URL.revokeObjectURL(u);
       scena?.distruggi();
       sala.current = null;
     };
-  }, [p]);
+  }, [p, immaginiScena]);
 
   useEffect(() => {
     if (!pronta) return;
@@ -243,7 +293,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     <div style={{ textAlign: "left" }}>
       {p.sezioni.map((z) => {
         const suoi = p.indice.filter((r) => r.tipo === z.id);
-        if (!suoi.length) return null;
+        if (!suoi.length && !(warhammer && z.vuota)) return null;
         const grandi = suoi.filter((r) => r.serie.length);
         const altri = suoi.filter((r) => !r.serie.length);
         // la sezione dice dove sta: il piano nella sala grande, il lato nella stanza di Warhammer
@@ -255,6 +305,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                 {z.nome} {dove && <span style={{ fontSize: F.nota, color: C.muted, fontWeight: 400 }}>· {dove}</span>}
               </h3>
             )}
+            {!suoi.length && <p style={{ color: C.muted, fontSize: F.nota, margin: 0 }}>Ancora nessun libro: gli scaffali {z.dove} aspettano i primi.</p>}
             {grandi.map((r) => (
               <div key={r.modulo} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 8 }}>
                 <button style={{ ...voce, fontWeight: 600 }} onClick={() => vaiA(r.modulo)}>
@@ -285,6 +336,51 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
           </button>
         </div>
       )}
+    </div>
+  );
+
+  // IL PANNELLO DELLE IMMAGINI: per ogni posto quel che c'e' e il tasto per
+  // sceglierne (un emblema sostituisce quello di prima, i poster si
+  // aggiungono); restano solo su questo dispositivo
+  const miniatura = { width: px(72), height: px(72), objectFit: "contain", background: "#000", borderRadius: R.piccolo, border: `1px solid ${C.border}`, display: "block" };
+  const immaginiDellaStanzaUI = (
+    <div style={{ textAlign: "left", marginTop: 12 }}>
+      <p style={{ color: C.muted, fontSize: F.nota, margin: "0 0 12px" }}>
+        Scegli dal dispositivo l'emblema di ogni metà (sugli stendardi e sopra l'insegna in fondo) e i poster lungo i muri. Restano solo su questo dispositivo; dove non ne scegli, i poster sono le copertine dei tuoi libri.
+      </p>
+      {POSTI_IMMAGINE.map((x) => {
+        const suoi = scelte?.[x.id] || [];
+        return (
+          <section key={x.id} style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: F.nota, color: C.text, fontWeight: 600, marginBottom: 6 }}>{x.nome}</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-start" }}>
+              {suoi.map((i) => (
+                <div key={i.chiave} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                  <img src={i.url} alt="" style={miniatura} />
+                  <button style={{ ...tasto, padding: "6px 10px", fontSize: F.piccolo }} onClick={() => togli(i.chiave)}>
+                    Togli
+                  </button>
+                </div>
+              ))}
+              <label style={{ ...tasto, display: "inline-flex", alignItems: "center", cursor: "pointer", opacity: mettendo ? 0.6 : 1 }}>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple={!x.uno}
+                  disabled={!!mettendo}
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const files = e.target.files;
+                    if (files?.length) scegliImmagini(x.id, files);
+                    e.target.value = "";
+                  }}
+                />
+                {mettendo === x.id ? "Le metto…" : x.uno ? (suoi.length ? "Cambia" : "Scegli") : "＋ Aggiungi"}
+              </label>
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 
@@ -391,7 +487,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               <>
                 <p style={{ color: C.muted, fontSize: F.nota, margin: "0 0 18px" }}>
                   {warhammer
-                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} di Warhammer, per serie${p.sezioni.length > 1 ? ": il 40K a sinistra, il Fantasy a destra" : ""}. La porta accanto all'ingresso riporta alla biblioteca.`
+                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} di Warhammer, per serie: il 40K a sinistra, il Fantasy a destra${p.sezioni.some((z) => z.vuota) ? ` (${p.sezioni.filter((z) => z.vuota).map((z) => z.nome.replace("Warhammer ", "il ")).join(" e ")} ancora senza libri)` : ""}. La porta accanto all'ingresso riporta alla biblioteca.`
                     : p.libri > 0
                     ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, ${COME[modo]}.${p.piani.length > 1 ? ` ${p.piani.map((q) => `${q.nome} al ${NOMI_PIANI[q.indice]}`).join(", ")}: in fondo alla sala gli scaloni, e la mappa (M) ci porta dritta.` : ""}`
                     : "Gli scaffali sono vuoti: i libri che aggiungi in Libreria li trovi qui."}
@@ -427,6 +523,14 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                 <div>
                   <button style={principale} onClick={entra}>{entrato ? "Riprendi" : "Entra"}</button>
                 </div>
+                {warhammer && (
+                  <div style={{ marginTop: 16 }}>
+                    <button style={tasto} aria-expanded={vediImmagini} onClick={() => setVediImmagini((v) => !v)}>
+                      🖼 Le immagini della stanza
+                    </button>
+                    {vediImmagini && immaginiDellaStanzaUI}
+                  </div>
+                )}
                 <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px", margin: "20px auto 0", maxWidth: px(420), textAlign: "left", fontSize: F.nota }}>
                   {COMANDI.filter(([chi]) => !stato.libero || (chi !== "Esc" && chi !== "Mouse")).map(([chi, cosa]) => (
                     <div key={chi} style={{ display: "contents" }}>
