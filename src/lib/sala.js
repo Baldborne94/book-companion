@@ -496,11 +496,45 @@ function ingombriDeiMuri({ moduli, confini }) {
   // (l'ultima fila guarda la sala: il suo dorso e' il suo `z`)
   for (const m of moduli) {
     if (Math.abs(m.z - confini.z0) < 0.05) out.push({ muro: "fondo", cosa: "scaffale", x: m.x + SCAFFALE.largo / 2, w: SCAFFALE.largo, y: (m.y || 0) + SCAFFALE.alto / 2, h: SCAFFALE.alto });
+    // e i fianchi delle file contro i muri di lato (lungo il muro: lo z, da
+    // una parte e dall'altra della fila)
+    const [xa, xb] = m.giro ? [m.x - SCAFFALE.largo, m.x] : [m.x, m.x + SCAFFALE.largo];
+    const muro = xa <= confini.x0 + 0.05 ? "sinistra" : xb >= confini.x1 - 0.05 ? "destra" : null;
+    if (muro) out.push({ muro, cosa: "scaffale", x: m.z, w: 2 * SCAFFALE.fondo, y: (m.y || 0) + SCAFFALE.alto / 2, h: SCAFFALE.alto });
   }
   return out;
 }
 
-function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [] }) {
+// I QUADRI DELLA STANZA DI WARHAMMER (il lettore, con otto immagini scelte:
+// «io tappezzerei le pareti»): sui muri di lato, dove `x` e' la coordinata
+// lungo il muro (lo z del mondo), tre grandi per lato lungo la sala di
+// lettura e uno per corsia; in fondo sopra gli scaffali, all'ingresso sopra
+// la porta e di fronte. `w`×`h` e' il posto: il quadro prende la forma
+// dell'immagine dentro di lui.
+export const QUADRO_GRANDE = { w: 2.4, h: 1.6 };
+export const QUADRO_CORSIA = { w: CORSIA - 0.3, h: 1.6 };
+export const QUADRO_MURO = { w: 1.2, h: 1.2 };
+// due file, quella bassa per prima: i quadri scelti vanno prima li'
+export const FILE_DEI_QUADRI = [2.4, 4.2];
+function quadriDiLato({ file, confini }) {
+  const out = [];
+  const fila0 = file[0] + SCAFFALE.fondo + MARGINE_DECORI;
+  const spazio = confini.z1 - MARGINE_DECORI - fila0;
+  const passo = QUADRO_GRANDE.w + 0.4;
+  const n = Math.max(0, Math.floor((spazio + 0.4) / passo));
+  for (const y of FILE_DEI_QUADRI) {
+    for (const lato of [-1, 1]) {
+      const muro = lato < 0 ? "sinistra" : "destra";
+      // i grandi, lungo la sala di lettura, a partire da chi entra
+      for (let i = 0; i < n; i++) out.push({ muro, cosa: "poster", lato, x: confini.z1 - MARGINE_DECORI - QUADRO_GRANDE.w / 2 - (i * (spazio - QUADRO_GRANDE.w)) / Math.max(1, n - 1), y, ...QUADRO_GRANDE });
+      // uno per corsia, sopra la mensola delle candele
+      for (let j = 0; j + 1 < file.length; j++) out.push({ muro, cosa: "poster", lato, x: (file[j] + file[j + 1]) / 2, y, ...QUADRO_CORSIA });
+    }
+  }
+  return out;
+}
+
+function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [], file = [], confini = null }) {
   const out = [];
   // un decoro che toccherebbe uno scaffale sale sopra di lui
   const tocca = (d) => decoriSovrapposti([...ingombri, d]).some(([, b]) => b === d);
@@ -528,6 +562,10 @@ function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [] }) {
     for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "insegna", lato, x: lato * 1.1, y: 1.9, w: 1.36, h: 0.4 });
     for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "stendardo", lato, x: lato * 2.75, y: 2.35, w: 0.5, h: 1.24 });
     for (const lato of [-1, 1]) sopra({ muro: "fondo", cosa: "emblema", lato, x: lato * 1.1, w: 1.3, h: 1.3 });
+    // i quadri: in fondo sopra gli scaffali, all'ingresso sopra la porta e di fronte
+    for (const lato of [-1, 1]) sopra({ muro: "fondo", cosa: "poster", lato, x: lato * 3.75, ...QUADRO_MURO });
+    for (const lato of [-1, 1]) sopra({ muro: "ingresso", cosa: "poster", lato, x: lato * 2.7, ...QUADRO_MURO }, 3.6);
+    out.unshift(...quadriDiLato({ file, confini }));
   } else {
     metti({ muro: "fondo", cosa: "finestra", x: 0, y: 1.95, w: 1.7, h: 2.5 });
     for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "stendardo", lato, x: lato * 1.4, y: 2.35, w: 0.5, h: 1.24 });
@@ -808,7 +846,7 @@ function edificio({ stanza, reparti, riempiti, piani, perFaccia, perLato, assegn
   const soffitto = piani.length * ALTEZZA_PIANO + VOLTA;
   return {
     stanza,
-    decori: decoriDeiMuri({ stanza, porte, soffitto, ingombri: ingombriDeiMuri({ moduli, confini }) }),
+    decori: decoriDeiMuri({ stanza, porte, soffitto, ingombri: ingombriDeiMuri({ moduli, confini }), file: [...Array(perLato + 1).keys()].map(zFila), confini }),
     ingombri: ingombriDeiMuri({ moduli, confini }),
     sezioni,
     porte,
