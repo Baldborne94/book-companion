@@ -30,6 +30,8 @@ export const CBR_CONVERTITI = "CBR convertiti";
 // (`daMettereDaParte`): il lettore le guarda e la svuota a mano, e il
 // controllo non le conta piu'
 export const DA_PARTE = "_Doppioni";
+// i volumi tolti dall'app finiscono qui sul NAS (`nelCestino`): non si guardano
+export const ELIMINATI = "_Eliminati";
 
 // tutti i file di libri sotto `dir`, col percorso dalla casa. Il peso di
 // ogni file si chiede al disco (`getFile`), e uno alla volta ogni richiesta
@@ -47,7 +49,7 @@ export async function elencaDisco(dir, via = [], { onFile, onCartella, insieme =
   let cartelle = 0;
   const giu = async (d, v) => {
     for await (const [nome, h] of d.entries()) {
-      if (h.kind === "directory" && !v.length && (nome === CBR_CONVERTITI || nome === DA_PARTE)) continue;
+      if (h.kind === "directory" && !v.length && (nome === CBR_CONVERTITI || nome === DA_PARTE || nome === ELIMINATI)) continue;
       if (h.kind === "directory") await giu(h, [...v, nome]);
       else if (EST_DISCO.test(nome)) voci.push({ cartelle: v, nome, byte: 0, handle: h, dir: d, ...(d.quando ? { quando: d.quando } : {}) });
     }

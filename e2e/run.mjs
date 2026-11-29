@@ -1184,6 +1184,77 @@ const SCENE = [
     },
   },
   {
+    // E DALL'APP AL NAS (il lettore: «…e viceversa», «rinomina anche il
+    // nas»): una serie e un titolo cambiati nell'app spostano e rinominano il
+    // file lassù, un libro entrato nell'app ci sale, uno eliminato va in
+    // _Eliminati, mai cancellato
+    nome: "dall'app al NAS: serie, titolo, libro nuovo ed eliminato si vedono sul NAS",
+    async fai({ browser }) {
+      const file = {
+        "book-companion/Manga/Kingdom/Kingdom v12.cbz": await fumetto(),
+        "book-companion/Libri/La nebbia.epub": await epub(),
+        "book-companion/Libri/Dune.epub": await epub({ titolo: "Dune" }),
+      };
+      const nas = await avviaNas(PORTA_NAS, { file });
+      try {
+        const libri = [
+          { id: "k12", title: "Kingdom v12", saga: "Kingdom", sagaOrder: 12, fileType: "cbz", tipo: "manga", fileTolto: true, addedAt: 1 },
+          { id: "nb", title: "La nebbia", author: "Autore di Prova", fileType: "epub", fileTolto: true, addedAt: 2 },
+          { id: "du", title: "Dune", author: "Autore di Prova", fileType: "epub", fileTolto: true, addedAt: 3 },
+        ];
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+        const { p } = d;
+        // dal contesto: il service worker, quando prende la pagina, chiede
+        // config.js per conto suo, e la rotta della sola pagina non lo vede
+        await d.ctx.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body: `window.__BC_CONFIG__ = { libri: "http://localhost:${PORTA_NAS}/libri/" };` }));
+        await p.goto(`${URL_APP}?apri=libreria`);
+        const memoria = () => p.evaluate(() => JSON.parse(localStorage.getItem("bc_nas_libri") || "null"));
+        await finche(async () => (await memoria())?.libri?.k12?.casa, 10000, "il primo sguardo al NAS non ricorda la casa delle schede");
+
+        // nell'app: Kingdom in «Parte 2», la nebbia col titolo nuovo, un libro nuovo
+        await p.evaluate(() => {
+          const ora = Date.now();
+          const libri = JSON.parse(localStorage.getItem("bc_books")).map((b) => (b.id === "k12" ? { ...b, series: "Parte 2" } : b.id === "nb" ? { ...b, title: "La nebbia fitta" } : b));
+          localStorage.setItem("bc_books", JSON.stringify(libri));
+          localStorage.setItem("bc_sch_k12", String(ora));
+          localStorage.setItem("bc_sch_nb", String(ora));
+        });
+        await p.reload();
+        await p.setInputFiles('input[accept^=".epub"]', { name: "Il secondo.epub", mimeType: "application/epub+zip", buffer: await epub({ titolo: "Il secondo" }) });
+        await finche(async () => (await libriDi(p)).some((b) => b.title === "Il secondo"), 20000, "il libro nuovo non entra nell'app");
+        // l'ultimo sguardo è vecchio: riaperta, l'app riguarda e porta lassù
+        await p.evaluate(() => {
+          const m = JSON.parse(localStorage.getItem("bc_nas_libri"));
+          localStorage.setItem("bc_nas_libri", JSON.stringify({ ...m, quando: 1 }));
+        });
+        await p.reload();
+        await finche(() => p.getByText(/Sul NAS: 2 volumi spostati o rinominati, un volume aggiunto/).count(), 20000, "il giro non porta le modifiche sul NAS").catch(async (e) => {
+          throw new Error(`${e.message}: ${Object.keys(file).join(" | ")}`);
+        });
+        const ci = (p) => p in file;
+        if (!ci("book-companion/Manga/Kingdom/Parte 2/Kingdom v12.cbz") || ci("book-companion/Manga/Kingdom/Kingdom v12.cbz")) throw new Error(`Kingdom non è nella cartella della serie: ${Object.keys(file).join(" | ")}`);
+        if (!ci("book-companion/Libri/La nebbia fitta.epub")) throw new Error(`la nebbia non è rinominata: ${Object.keys(file).join(" | ")}`);
+        if (!ci("book-companion/Libri/Il secondo.epub")) throw new Error(`il libro nuovo non è salito: ${Object.keys(file).join(" | ")}`);
+        const k = (await libriDi(p)).find((b) => b.id === "k12");
+        if (k.series !== "Parte 2") throw new Error(`il giro ha riscritto la scheda cambiata nell'app: ${JSON.stringify(k)}`);
+        // eliminato nell'app: il file va in _Eliminati
+        await p.goto(`${URL_APP}?apri=libreria`);
+        await p.getByText("Dune", { exact: true }).first().click();
+        await p.getByRole("button", { name: "Elimina questo libro" }).click();
+        await p.getByRole("button", { name: /il file sul NAS va in _Eliminati/ }).click();
+        const prima = nas.viste.length;
+        await finche(() => ci("book-companion/_Eliminati/Libri/Dune.epub"), 10000, "il file eliminato non è in _Eliminati").catch(async (e) => {
+          throw new Error(`${e.message}: ${nas.viste.slice(prima).join(" ; ")} · ${JSON.stringify((await memoria())?.libri?.du)} · ${(await libriDi(p)).map((b) => b.id).join()}`);
+        });
+        if (ci("book-companion/Libri/Dune.epub")) throw new Error("il file eliminato è ancora al suo posto");
+        const mosse = nas.viste.filter((v) => /^(MOVE|PUT)/.test(v)).length;
+        return { guasti: d.guasti, nota: `${mosse} scritture sul NAS` };
+      } finally {
+        await nas.chiudi();
+      }
+    },
+  },
+  {
     // prima che il NAS arrivi (il lettore: «siamo pronti per l'arrivo del
     // nas?»): da Chrome 142 un sito pubblico che parla con un indirizzo di
     // casa chiede un permesso, e Tailscale (100.x) per Chrome e' casa. Negato,

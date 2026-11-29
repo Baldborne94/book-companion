@@ -5,11 +5,13 @@
 import http from "node:http";
 
 // `file`: { "book-companion/Libri/La nebbia.epub": Buffer }
-export function avviaNas(porta, { file = {}, radice = "/libri/" } = {}) {
+// `sola`: un NAS di prima, che non lascia scrivere (405)
+export function avviaNas(porta, { file = {}, radice = "/libri/", sola = false } = {}) {
   const viste = [];
   const cors = (req) => ({
     "access-control-allow-origin": req.headers.origin || "*",
-    "access-control-allow-headers": "Range, Accept",
+    "access-control-allow-headers": "Range, Accept, Destination, Overwrite",
+    "access-control-allow-methods": "GET, HEAD, MOVE, PUT",
     "access-control-expose-headers": "Content-Length, Content-Range, Accept-Ranges",
     "access-control-allow-private-network": "true",
     vary: "Origin",
@@ -26,6 +28,27 @@ export function avviaNas(porta, { file = {}, radice = "/libri/" } = {}) {
       return res.end();
     }
     const via = decodeURIComponent(url.pathname.slice(radice.length));
+    // LA SCRITTURA, come il WebDAV di nginx: MOVE con la destinazione come
+    // percorso e «Overwrite: F» (412 se c'e' gia'), PUT; le cartelle nascono da sole
+    if (req.method === "MOVE") {
+      if (sola) return res.writeHead(405, cors(req)).end();
+      const a = decodeURIComponent(String(req.headers.destination || "").slice(radice.length));
+      if (!(via in file)) return res.writeHead(404, cors(req)).end();
+      if (a in file && req.headers.overwrite === "F") return res.writeHead(412, cors(req)).end();
+      file[a] = file[via];
+      delete file[via];
+      return res.writeHead(201, cors(req)).end();
+    }
+    if (req.method === "PUT") {
+      if (sola) return res.writeHead(405, cors(req)).end();
+      const pezzi = [];
+      req.on("data", (c) => pezzi.push(c));
+      req.on("end", () => {
+        file[via] = Buffer.concat(pezzi);
+        res.writeHead(201, cors(req)).end();
+      });
+      return;
+    }
     if (via === "" || via.endsWith("/")) {
       const dentro = new Map();
       for (const [p, b] of Object.entries(file)) {

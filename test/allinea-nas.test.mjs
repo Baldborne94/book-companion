@@ -2,9 +2,9 @@
 // aggiungo o tolgo volumi o altro ci sia aggiornamento tra nas e app e
 // viceversa». Qui il verso NAS → app: il NAS di adesso contro quello
 // dell'ultimo sguardo, coi file e i controlli veri del disco.
-import { allineaDalNas, conICambi, senzaINuovi, fraseAllineamento, numeroDelFile } from "../src/lib/allineaNas.js";
+import { allineaDalNas, conICambi, senzaINuovi, fraseAllineamento, numeroDelFile, conNumero, nomeDalTitolo, nomeLibero, nelCestino } from "../src/lib/allineaNas.js";
 import { controllaDisco } from "../src/lib/disco.js";
-import { blobDalNas, cartellaNas } from "../src/lib/nas.js";
+import { blobDalNas, cartellaNas, muoviSulNas, muoviSenzaCoprire, caricaSulNas } from "../src/lib/nas.js";
 import { elencaDisco } from "../src/lib/disco.js";
 
 const CASA = ["book-companion"];
@@ -135,6 +135,77 @@ export default async (t) => {
     const tolta = giro([{ ...blame, sagaTolta: true }], [f("Manga/BLAME!/0 (1).cbz", 800)], {});
     t.eq("ma una saga tolta a mano resta tolta", campiDi(tolta, "b1"), "null");
   }
+
+  // ---- dall'app al NAS ------------------------------------------------------
+  {
+    // la memoria di prima ricorda casa, titolo e numero di ogni scheda
+    const ricordi = {
+      ...prima,
+      libri: {
+        k12: { ...prima.libri.k12, casa: ["Manga", "Kingdom"], titolo: "Kingdom v12", n: 12 },
+        du: { ...prima.libri.du, casa: ["Libri", "Dune"], titolo: "Dune", n: 1 },
+        pi: { ...prima.libri.pi, casa: ["Libri"], titolo: "Piranesi", n: null },
+      },
+    };
+    const muovi = (r) => r.daMuovere.map((m) => `${m.id}:${m.da.slice(1).join("/")} -> ${m.a.slice(1).join("/")}`).join(" | ");
+    t.eq("niente cambiato nell'app: niente da portare", muovi(giro(libri, fermo, ricordi)), "");
+    const serie = giro([{ ...k12, series: "Parte 2" }, dune, pir], fermo, ricordi, { schedaAt: () => 9999 });
+    t.eq("serie cambiata nell'app: il file va nella sua cartella", muovi(serie), "k12:Manga/Kingdom/Kingdom v12.cbz -> Manga/Kingdom/Parte 2/Kingdom v12.cbz");
+    t.eq("e il NAS non riscrive la scheda", serie.cambi.length, 0);
+    t.eq("titolo cambiato nell'app: il file si rinomina", muovi(giro([k12, { ...dune, title: "Dune: la saga" }, pir], fermo, ricordi)), "du:Libri/Dune/Dune.epub -> Libri/Dune/Dune_ la saga.epub");
+    t.eq("numero cambiato: il numero nel nome", muovi(giro([{ ...k12, sagaOrder: 13 }, dune, pir], fermo, ricordi)), "k12:Manga/Kingdom/Kingdom v12.cbz -> Manga/Kingdom/Kingdom v13.cbz");
+    t.eq("numero cambiato ma il nome non lo dice: il nome resta", muovi(giro([k12, { ...dune, sagaOrder: 2 }, pir], fermo, ricordi)), "");
+    t.eq("saga tolta a mano: il volume va nella cartella del tipo", muovi(giro([k12, { ...dune, saga: "", sagaTolta: true }, pir], fermo, ricordi)), "du:Libri/Dune/Dune.epub -> Libri/Dune.epub");
+    t.eq("senza ricordi di prima niente si muove (quel che era fuori posto resta a «Riordina»)", muovi(giro([{ ...k12, series: "Parte 2" }, dune, pir], fermo, prima)), "");
+    const giaLi = giro([{ ...k12, series: "Parte 2" }, dune, pir], [f("Manga/Kingdom/Parte 2/Kingdom v12.cbz", 900), fermo[1], fermo[2]], { ...ricordi, libri: { ...ricordi.libri, k12: { ...ricordi.libri.k12, pezzi: pezzi("Manga/Kingdom/Parte 2/Kingdom v12.cbz") } } });
+    t.eq("il file già nella cartella voluta non si muove", muovi(giaLi), "");
+    t.eq("e la memoria ricorda la casa nuova", giaLi.memoria.libri.k12.casa.join("/"), "Manga/Kingdom/Parte 2");
+    const conteso = giro([{ ...k12, title: "Kingdom 12" }, dune, pir], [f("Manga/Kingdom/Parte 2/Kingdom v12.cbz", 900, 5000), fermo[1], fermo[2]], ricordi, { schedaAt: (id) => (id === "k12" ? 6000 : 0) });
+    t.eq("conteso e vince la scheda: il nome dal titolo, nella cartella dove l'hai messo sul NAS", muovi(conteso), "k12:Manga/Kingdom/Parte 2/Kingdom v12.cbz -> Manga/Kingdom/Parte 2/Kingdom 12.cbz");
+    const vinceNas = giro([{ ...k12, title: "Kingdom 12" }, dune, pir], [f("Manga/Kingdom/Parte 2/Kingdom v12.cbz", 900, 7000), fermo[1], fermo[2]], ricordi, { schedaAt: (id) => (id === "k12" ? 6000 : 0) });
+    t.eq("conteso e vince il NAS: lassù non si tocca niente", muovi(vinceNas), "");
+
+    // i volumi entrati nell'app
+    const nuovo = { id: "nw", title: "Il secondo", fileType: "epub", saga: "Dune", addedAt: 2000 };
+    const vecchio = { id: "ol", title: "Vecchio", fileType: "epub", addedAt: 10 };
+    const senzaFile = { id: "sf", title: "Senza", fileType: "epub", fileTolto: true, addedAt: 2000 };
+    const tutti = [...libri, nuovo, vecchio, senzaFile];
+    const sale = giro(tutti, fermo, ricordi, { qui: new Set(["nw", "ol", "sf"]) });
+    t.eq("entrato nell'app dopo l'ultimo sguardo, coi byte qui: sale nella sua casa", sale.daCaricare.map((c) => `${c.id}:${c.a.slice(1).join("/")}`).join(" | "), "nw:Libri/Dune/Il secondo.epub");
+    t.eq("senza byte qui niente", giro(tutti, fermo, ricordi, { qui: new Set() }).daCaricare.length, 0);
+    t.eq("la prima volta niente sale", giro(tutti, fermo, { quando: 1, libri: prima.libri }, { qui: new Set(["nw"]) }).daCaricare.length, 0);
+    t.eq("uno non salito resta in attesa e si riprova", giro(tutti, fermo, { ...ricordi, quando: 99999, daCaricare: ["ol"] }, { qui: new Set(["ol"]) }).daCaricare.map((c) => c.id).join(), "ol");
+    const occupato = giro([...libri, { ...nuovo, title: "Dune" }], fermo, ricordi, { qui: new Set(["nw"]) });
+    t.eq("un nome già preso lassù non si copre", occupato.daCaricare[0]?.a.at(-1), "Dune (2).epub");
+  }
+  t.eq("il numero nel nome", [conNumero("Kingdom v12 (2020).cbz", 12, 13), conNumero("Vol. 009.cbz", 9, 10), conNumero("2012 Story 12.cbz", 12, 13), conNumero("Dio the Invader.cbz", 1, 2)].join(" | "), "Kingdom v13 (2020).cbz | Vol. 010.cbz | 2012 Story 13.cbz | ");
+  t.eq("un numero che il nome dice ma non è il volume non si tocca", [conNumero("Catch-22.epub", 22, 23), conNumero("Fahrenheit 451.epub", 451, 2)].join(" | "), " | ");
+  t.eq("il nome dal titolo, senza i segni che un disco non vuole, con l'estensione di prima", nomeDalTitolo('Dune: "Messia"?', "x.EPUB"), "Dune_ _Messia__.EPUB");
+  t.eq("un nome libero", nomeLibero(["a", "b.cbz"], new Set(["a/b.cbz", "a/b (2).cbz"])).join("/"), "a/b (3).cbz");
+  t.eq("il cestino tiene le cartelle", nelCestino(["book-companion", "Manga", "K", "v1.cbz"], ["book-companion"]).join("/"), "book-companion/_Eliminati/Manga/K/v1.cbz");
+
+  // ---- scrivere sul NAS -----------------------------------------------------
+  {
+    const viste = [];
+    const occupati = new Set(["/libri/book-companion/Manga/K/v1.cbz"]);
+    const nas = async (url, opz = {}) => {
+      viste.push(`${opz.method} ${decodeURIComponent(new URL(url).pathname)}${opz.headers?.Destination ? ` -> ${decodeURIComponent(opz.headers.Destination)} ${opz.headers.Overwrite || ""}` : ""}`.trim());
+      if (opz.method === "MOVE") return occupati.has(decodeURIComponent(opz.headers.Destination)) ? { ok: false, status: 412 } : { ok: true, status: 201 };
+      return { ok: true, status: 201 };
+    };
+    const BASE = "https://nas.ts.net/libri/";
+    await muoviSulNas(BASE, ["book-companion", "Manga", "v1.cbz"], ["book-companion", "Manga", "K", "v 2.cbz"], { chiedi: nas });
+    t.eq("lo spostamento dice la destinazione come percorso, e mai sopra un file", viste.at(-1), "MOVE /libri/book-companion/Manga/v1.cbz -> /libri/book-companion/Manga/K/v 2.cbz F");
+    const fin = await muoviSenzaCoprire(BASE, ["book-companion", "x.cbz"], ["book-companion", "Manga", "K", "v1.cbz"], { chiedi: nas });
+    t.eq("un nome preso: si prova il prossimo", fin.join("/"), "book-companion/Manga/K/v1 (2).cbz");
+    let chiuso = null;
+    await muoviSulNas(BASE, ["a.cbz"], ["b.cbz"], { chiedi: async () => ({ ok: false, status: 405 }) }).catch((e) => (chiuso = e.motivo));
+    t.eq("un NAS che non lascia scrivere lo dice", chiuso, "solaLettura");
+    await caricaSulNas(BASE, ["book-companion", "Libri", "Dune.epub"], new Blob(["x"]), { chiedi: nas });
+    t.eq("un volume sale col PUT", viste.at(-1), "PUT /libri/book-companion/Libri/Dune.epub");
+  }
+  t.eq("la frase dice anche cosa è salito", fraseAllineamento({ mossi: 2, saliti: 1 }), "Sul NAS: 2 volumi spostati o rinominati, un volume aggiunto.");
+  t.c("e il NAS chiuso", /non lascia ancora scrivere/.test(fraseAllineamento({ chiuso: true })));
 
   t.eq("il numero dal nome del file", [numeroDelFile("Kingdom v12 (2020) (Digital).cbz"), numeroDelFile("v03.cbz"), numeroDelFile("Dio the Invader.cbz")].join(), "12,3,");
   t.eq("la frase del giro", fraseAllineamento({ cambi: [{ titolo: "Kingdom v12" }], entrati: 2, spariti: [{ titolo: "Dune" }] }), "Dal NAS: 2 volumi nuovi, «Kingdom v12» spostato, «Dune» non è più sul NAS.");

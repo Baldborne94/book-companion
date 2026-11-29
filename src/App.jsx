@@ -34,7 +34,7 @@ import Salvaschermo, { SezioneSalvaschermo, SezioneSfondo } from "./components/S
 import { portaDelGuscio, annotaMessaggio, risposta, pezzi, misuraSchermo, copertinaPerSchermo, leggiSfondo, scriviSfondo, infoDalLancio, ricordaLancio, lancioRicordato, segnaInvio, segnaRisposta, ultimoInvio, dopoIlSaluto, SALUTO, CIAO, TOGLI, LATO_MAX, fraseSenzaPrima, inPiedi } from "./lib/sfondo.js";
 import { ascoltaCopertine } from "./lib/miniature.js";
 import { copertinaGrande, dimenticaGrande } from "./lib/copertinaGrande.js";
-import { removeBookData, removeFileOnly, requestPersistence, listCoverIds, putCover } from "./lib/bookStore.js";
+import { removeBookData, removeFileOnly, requestPersistence, listCoverIds, putCover, getFile } from "./lib/bookStore.js";
 import { cercaNuovaVersione, cercaInSilenzio, siAggiornaNascosta } from "./lib/aggiornamenti.js";
 import Guasto from "./components/Guasto.jsx";
 import Home from "./components/Home.jsx";
@@ -60,14 +60,14 @@ import { schedaSenzaFile, giaSulloScaffale, copertinaDalCatalogo, fraseAggiunte 
 import { preparaCopertina } from "./lib/copertina.js";
 import { rifaiCammino } from "./lib/cammino.js";
 import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, vociDalDisco, schedeDalDisco, controllaDisco } from "./lib/disco.js";
-import { conICambi, senzaINuovi, fraseAllineamento } from "./lib/allineaNas.js";
+import { conICambi, senzaINuovi, fraseAllineamento, nelCestino } from "./lib/allineaNas.js";
 import { importaDaFuori, resoconto, importFiles } from "./lib/importBook.js";
 import { leggiNovita, scriviNovita, smettiNovita, messaggioNovita, statoNovita } from "./lib/novita.js";
 import SezioneNovita from "./components/SezioneNovita.jsx";
 import SezioneNas from "./components/SezioneNas.jsx";
 // quanto aspetta un libro preso dal NAS di essere entrato, prima di non aprirsi piu' da solo
 const APRI_DAL_NAS_ENTRO = 120_000;
-import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI } from "./lib/nas.js";
+import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas } from "./lib/nas.js";
 import SezioneHardcover from "./components/SezioneHardcover.jsx";
 import { EVENTO as EVENTO_CHIAVI } from "./lib/chiaviInViaggio.js";
 import { cbrDaConvertire, convertiTutti, resocontoConversioni, ricordaLavoro, lavoroSospeso, dimenticaLavoro, restantiDelLavoro } from "./lib/convertiCbr.js";
@@ -1964,7 +1964,8 @@ export default function App() {
     if (nasInGiro.current) return null;
     nasInGiro.current = true;
     try {
-      const { esito, allinea, casa, lista } = await guardaIlNas(loadBooks(), base, { onFile, schedaAt: getSchedaAt });
+      const qui = await localFileIds().catch(() => null);
+      const { esito, allinea, casa, lista } = await guardaIlNas(loadBooks(), base, { onFile, schedaAt: getSchedaAt, qui });
       let memoria = allinea.memoria;
       if (allinea.cambi.length) {
         for (const c of allinea.cambi) timbraScheda(c.id);
@@ -1987,9 +1988,45 @@ export default function App() {
           for (const [id, v] of Object.entries(di)) memoria.libri[id] = { ...v, pezzi: [...casa, ...v.pezzi] };
         }
       }
+      // DALL'APP AL NAS: quel che le schede hanno cambiato si porta lassu'.
+      // Un intoppo e' di quel volume, che resta da fare al giro dopo (la
+      // memoria tiene quel che c'era); un NAS che non lascia scrivere ferma
+      // il giro, e tutto resta da fare.
+      let mossi = 0;
+      let saliti = 0;
+      let chiuso = false;
+      for (const m of allinea.daMuovere) {
+        if (chiuso) {
+          memoria.libri[m.id] = { ...memoria.libri[m.id], ...m.ricordo };
+          continue;
+        }
+        try {
+          const fin = await muoviSenzaCoprire(base, m.da, m.a);
+          memoria.libri[m.id] = { ...memoria.libri[m.id], pezzi: fin };
+          memoria.file = [...memoria.file.filter((p) => p !== m.da.join("/")), fin.join("/")];
+          mossi++;
+        } catch (e) {
+          memoria.libri[m.id] = { ...memoria.libri[m.id], ...m.ricordo };
+          if (e?.motivo === "solaLettura") chiuso = true;
+        }
+      }
+      for (const c of allinea.daCaricare) {
+        try {
+          if (chiuso) throw new Error("chiuso");
+          const blob = await getFile(c.id);
+          if (!blob) continue;
+          const fin = await caricaSulNas(base, c.a, blob);
+          memoria.libri[c.id] = { pezzi: fin, byte: blob.size, ...c.ricordo };
+          memoria.file = [...memoria.file, fin.join("/")];
+          saliti++;
+        } catch (e) {
+          memoria.daCaricare = [...memoria.daCaricare, c.id];
+          if (e?.motivo === "solaLettura") chiuso = true;
+        }
+      }
       ricordaIlNas(memoria);
       if (allinea.cambi.length) runSync.current(true);
-      const frase = fraseAllineamento({ cambi: allinea.cambi, entrati, spariti: allinea.spariti });
+      const frase = fraseAllineamento({ cambi: allinea.cambi, entrati, spariti: allinea.spariti, mossi, saliti, chiuso });
       return { esito, frase };
     } finally {
       nasInGiro.current = false;
@@ -2023,6 +2060,34 @@ export default function App() {
       document.removeEventListener("visibilitychange", davanti);
     };
   }, [libriCi]);
+  // UN LIBRO ELIMINATO NELL'APP lascia il NAS: il suo file va in
+  // `_Eliminati`, con le sue cartelle, mai cancellato (scelto dal lettore). Si
+  // fa da qui, quando lo elimini: un giro dopo non saprebbe piu' distinguere
+  // una scheda tolta da una mai vista. Un file che un'altra scheda tiene
+  // ancora resta dov'e'; senza NAS o con un intoppo resta lassu', e il
+  // controllo lo dira' senza scheda.
+  async function nelCestinoDelNas(ids) {
+    const base = indirizzoNas();
+    const m = leggiLibriSulNas();
+    if (!base || !Array.isArray(m.casa)) return 0;
+    let tolti = 0;
+    for (const id of ids) {
+      const v = m.libri?.[id];
+      if (!v?.pezzi) continue;
+      const dove = v.pezzi.join("/");
+      if (Object.entries(m.libri).some(([altro, w]) => altro !== id && !ids.includes(altro) && w?.pezzi?.join("/") === dove)) continue;
+      try {
+        await muoviSenzaCoprire(base, v.pezzi, nelCestino(v.pezzi, m.casa));
+        delete m.libri[id];
+        m.file = (m.file || []).filter((p) => p !== dove);
+        tolti++;
+      } catch {
+        /* resta lassu': il controllo lo dira' senza scheda */
+      }
+    }
+    if (tolti) ricordaIlNas(m, m.quando);
+    return tolti;
+  }
   async function unisciDoppioni(gruppi) {
     // il giro dei CBR potrebbe star convertendo proprio una copia da togliere
     if (filoLavoro.current || filoImport.current) {
@@ -2054,7 +2119,8 @@ export default function App() {
     setBooks(loadBooks());
     setRaccolta(null);
     setSpazioCambiato((n) => n + 1);
-    notify(`«${r.nome}» eliminata: ${ids.length === 1 ? "un volume" : `${ids.length} volumi`} tornati alla polvere 🕯️`);
+    const lassu = await nelCestinoDelNas(ids);
+    notify(`«${r.nome}» eliminata: ${ids.length === 1 ? "un volume" : `${ids.length} volumi`} tornati alla polvere 🕯️${lassu ? ` · sul NAS in _Eliminati` : ""}`);
     runSync.current(true);
   }
 
@@ -2068,7 +2134,8 @@ export default function App() {
       /* i metadati sono già rimossi: i bytes orfani non sono raggiungibili dalla UI */
     }
     setSpazioCambiato((n) => n + 1);
-    notify("Il tomo è tornato alla polvere 🕯️");
+    const lassu = await nelCestinoDelNas([id]);
+    notify(`Il tomo è tornato alla polvere 🕯️${lassu ? " · il file sul NAS è in _Eliminati" : ""}`);
     runSync.current(true);
   }
 

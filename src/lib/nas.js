@@ -275,17 +275,65 @@ export async function controllaNas(libri, base, { chiedi = globalThis.fetch, ele
 // l'ultima volta (`allineaDalNas`). Non ricorda niente: la memoria si salva
 // quando i cambi sono scritti e i nuovi entrati (`ricordaIlNas`), o un giro
 // interrotto li perderebbe.
-export async function guardaIlNas(libri, base, { onFile, st = globalThis.localStorage, schedaAt = () => 0, chiedi = globalThis.fetch } = {}) {
+export async function guardaIlNas(libri, base, { onFile, st = globalThis.localStorage, schedaAt = () => 0, chiedi = globalThis.fetch, qui = null } = {}) {
   const [{ elencaDisco, controllaDisco }, { tipiDi, tipoDi }, { allineaDalNas }] = await Promise.all([import("./disco.js"), import("./library.js"), import("./allineaNas.js")]);
   const tipi = tipiDi(libri);
   const td = (b) => tipoDi(b, tipi);
   const { esito, lista, casa } = await controllaNas(libri, base, { chiedi, elenca: elencaDisco, controlla: controllaDisco, tipoDi: td, onFile });
-  const allinea = allineaDalNas({ libri, esito, file: lista, casa, memoria: leggiLibriSulNas(st), tipoDi: td, schedaAt });
+  const allinea = allineaDalNas({ libri, esito, file: lista, casa, memoria: leggiLibriSulNas(st), tipoDi: td, schedaAt, qui });
   return { esito, allinea, casa, lista };
 }
 export function ricordaIlNas(memoria, quando = Date.now(), st = globalThis.localStorage) {
   const { libri, ...altro } = memoria || {};
   salvaLibriSulNas(libri, quando, st, altro);
+}
+
+// SCRIVERE SUL NAS (WebDAV di nginx, `deploy/nas/nginx.conf`): spostare e
+// rinominare con MOVE, mai sopra un file («Overwrite: F», e nginx risponde
+// 412), e aggiungere con PUT; le cartelle che mancano le crea nginx. La
+// destinazione si manda come percorso: nginx rifiuta un indirizzo con un
+// altro nome, e dietro Tailscale l'app non sa come nginx si chiama. Un NAS
+// che non lascia scrivere (immagine di prima) lo dice con `solaLettura`.
+const destinazione = (base, pezzi) => new URL(urlNas(base, pezzi)).pathname;
+const rispostaDiScrittura = (r, cosa) => {
+  if (r.status === 412) throw new GuastoNas("occupato", cosa);
+  if (r.status === 405 || r.status === 403 || r.status === 501) throw new GuastoNas("solaLettura", String(r.status));
+  if (r.status === 404 || r.status === 409) throw new GuastoNas("manca", cosa);
+  if (!r.ok) throw new GuastoNas("server", String(r.status));
+};
+export async function muoviSulNas(base, da, a, { chiedi = globalThis.fetch } = {}) {
+  let r;
+  try {
+    r = await chiedi(urlNas(base, da), { method: "MOVE", headers: { Destination: destinazione(base, a), Overwrite: "F" } });
+  } catch (e) {
+    throw await guastoDiRete(e);
+  }
+  rispostaDiScrittura(r, a.join("/"));
+  return a;
+}
+// un nome gia' preso lassu' (412) si prova con «(2)», «(3)»: mai sopra un file
+export async function muoviSenzaCoprire(base, da, a, { chiedi = globalThis.fetch, tentativi = 5 } = {}) {
+  const nome = a.at(-1);
+  const i = nome.lastIndexOf(".");
+  for (let n = 1; n <= tentativi; n++) {
+    const prova = n === 1 ? a : [...a.slice(0, -1), i > 0 ? `${nome.slice(0, i)} (${n})${nome.slice(i)}` : `${nome} (${n})`];
+    try {
+      return await muoviSulNas(base, da, prova, { chiedi });
+    } catch (e) {
+      if (e?.motivo !== "occupato" || n === tentativi) throw e;
+    }
+  }
+  return null;
+}
+export async function caricaSulNas(base, a, blob, { chiedi = globalThis.fetch } = {}) {
+  let r;
+  try {
+    r = await chiedi(urlNas(base, a), { method: "PUT", body: blob });
+  } catch (e) {
+    throw await guastoDiRete(e);
+  }
+  rispostaDiScrittura(r, a.join("/"));
+  return a;
 }
 
 // UN FILE DEL NAS COME UN BLOB, letto a pezzi (`Range`): chi legge titolo e

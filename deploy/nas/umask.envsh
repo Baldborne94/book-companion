@@ -1,0 +1,5 @@
+# Letto (non eseguito) dall'entrypoint di nginx prima di avviarlo: le cartelle
+# e i file che l'app crea sul NAS (spostare, rinominare, aggiungere un volume)
+# nascono scrivibili da tutti, o da UGOS e da Windows non ci si potrebbe piu'
+# mettere mano (nginx gira come root).
+umask 0000

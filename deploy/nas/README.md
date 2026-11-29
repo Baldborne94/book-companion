@@ -4,7 +4,7 @@ Chiesto dal lettore: «voglio che sia tutto sul nas». App, libri e sincronizzaz
 
 ```
 https://book-companion.<rete>.ts.net/            → l'app
-https://book-companion.<rete>.ts.net/libri/      → Biblioteca (Libri, Fumetti, Manga), sola lettura
+https://book-companion.<rete>.ts.net/libri/      → Biblioteca (Libri, Fumetti, Manga): l'app la legge e ci scrive (sposta, rinomina, aggiunge; i tolti in _Eliminati)
 https://book-companion.<rete>.ts.net/auth/v1/    ┐
 https://book-companion.<rete>.ts.net/rest/v1/    ├ il Supabase del NAS
 https://book-companion.<rete>.ts.net/storage/v1/ ┘

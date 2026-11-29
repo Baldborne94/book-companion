@@ -15,7 +15,7 @@ import {
 } from "../lib/library.js";
 import { eFumetto } from "../lib/fumetto.js";
 import { SENZA } from "../lib/segnaposto.js";
-import { daPrendereSulNas, sparitoDalNas } from "../lib/nas.js";
+import { daPrendereSulNas, sparitoDalNas, sulNas } from "../lib/nas.js";
 import { getCover, getFile, putCover, removeCover } from "../lib/bookStore.js";
 import { recupera, senzaEtichetta } from "../lib/sinossi.js";
 import { preparaCopertina, copertinaOriginale } from "../lib/copertina.js";
@@ -1102,7 +1102,9 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
             style={{ fontSize: F.piccolo, color: confirmDelete ? C.red : C.muted, textDecoration: "underline" }}
           >
             {confirmDelete
-              ? "Confermi? Il file verrà rimosso per sempre — tocca di nuovo"
+              ? sulNas(book.id)
+                ? "Confermi? La scheda sparisce, e il file sul NAS va in _Eliminati — tocca di nuovo"
+                : "Confermi? Il file verrà rimosso per sempre — tocca di nuovo"
               : "Elimina questo libro"}
           </button>
         </div>

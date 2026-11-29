@@ -35,7 +35,8 @@ services:
       SUPABASE_ANON_KEY: ${ANON_KEY}
     volumes:
       # la cartella condivisa diventa /libri/book-companion/{Libri,Fumetti,Manga}, come vuole lib/nas.js
-      - ${BIBLIOTECA_PATH}:/libri/book-companion:ro
+      # in scrittura: l'app sposta, rinomina e aggiunge i volumi (lib/allineaNas.js)
+      - ${BIBLIOTECA_PATH}:/libri/book-companion
     depends_on:
       - tailscale
     restart: unless-stopped
