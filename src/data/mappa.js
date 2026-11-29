@@ -283,7 +283,7 @@ export const MAPPA = [
   {
     luogo: "libreria",
     nome: "La sala: la biblioteca in cui si cammina",
-    cosa: "Una stanza in 3D coi tuoi libri sugli scaffali, disposti come scegli: per genere (una targa per autore), per autore dalla A alla Z, o per saga coi volumi in ordine di lettura e i libri singoli a parte; fumetti e manga hanno i loro reparti. Cammini fra le corsie, punti un dorso, lo prendi, lo apri e sei nel lettore; chiuso il libro ti ritrovi davanti al suo scaffale. Per ora solo con tastiera e mouse.",
+    cosa: "Una stanza in 3D coi tuoi libri sugli scaffali, disposti come scegli: per genere (una targa per autore), per autore dalla A alla Z, o per saga coi volumi in ordine di lettura e i libri singoli a parte; per saga le saghe grandi (Warhammer, One Piece…) hanno uno scaffale loro, diviso per serie; fumetti e manga hanno i loro reparti. Cammini fra le corsie, ti abbassi con C per i ripiani bassi, avvicini lo sguardo con la rotella, punti un dorso, lo prendi, lo apri e sei nel lettore; chiuso il libro ti ritrovi davanti al suo scaffale. Per ora solo con tastiera e mouse.",
     dove: "Il tasto «🚪 Entra nella sala» accanto a «Scaffale · Raccolte», sul computer.",
   },
   {

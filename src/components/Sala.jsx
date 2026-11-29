@@ -16,6 +16,8 @@ const COMANDI = [
   ["Clic", "prendi il libro che punti, poi aprilo"],
   ["Q o tasto destro", "rimettilo a posto"],
   ["Maiusc", "corri"],
+  ["C", "abbassati per i ripiani bassi, e rialzati"],
+  ["Rotella", "avvicina o allontana lo sguardo"],
   ["Esc", "fermati"],
 ];
 
@@ -24,8 +26,6 @@ const COME = {
   autore: "per autore, dalla A alla Z",
   saga: "per saga coi volumi in ordine di lettura, e i libri singoli a parte",
 };
-
-const impronta = (libri) => libri.map((b) => `${b.id}|${b.title}|${b.author}|${b.genre}|${b.saga}|${b.series}|${b.sagaOrder}|${b.tipo}`).join("\n");
 
 export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook }) {
   const tela = useRef(null);
@@ -41,20 +41,23 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   const [velo, setVelo] = useState(false);
   const [guasto, setGuasto] = useState(null);
   const [elenco, setElenco] = useState(false);
+  const [chino, setChino] = useState(false);
   // come stanno gli scaffali: per genere, per autore o per saga (`MODI`)
   const [modo, setModo] = useState(modoDellaSala);
   const sbloccatoAlle = useRef(0);
 
-  // la sala non si ricostruisce per un progresso o un voto cambiato: solo
-  // se cambia ciò che decide dove sta un libro
-  const segno = useMemo(() => impronta(books), [books]);
+  // LA PIANTA SI FA QUANDO SI ENTRA, E QUANDO SI CAMBIA DISPOSIZIONE: non a
+  // ogni scheda che cambia (la sincronizzazione, il riconoscimento delle
+  // saghe a riposo). Visto provando: appena entrati arrivava «1 saga trovata
+  // nel catalogo», la sala si ricostruiva e si tornava all'ingresso. Quel
+  // che cambia durante la visita si vede alla prossima entrata.
   const libri = useRef(books);
   libri.current = books;
-  const p = useMemo(() => pianta(libri.current, modo), [segno, modo]);
+  const p = useMemo(() => pianta(libri.current, modo), [modo]);
   // UNA TELA NUOVA PER OGNI SALA: chi se ne va rende il contesto 3D
   // (`forceContextLoss`), e una sala ricostruita sulla stessa tela (cambio di
-  // disposizione, un libro cambiato a sala aperta) lo trovava perso e diceva
-  // che il browser non sa disegnare in 3D (preso dalla scena e2e)
+  // disposizione) lo trovava perso e diceva che il browser non sa disegnare
+  // in 3D (preso dalla scena e2e)
   const costruzioni = useRef(0);
   const versione = useMemo(() => ++costruzioni.current, [p]);
   const azioni = useRef({});
@@ -85,6 +88,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                 setStato(s);
               },
               punta: setPuntato,
+              chino: setChino,
               dove: setDove,
               guasto: () => setGuasto("persa"),
               scheda: (libro) => azioni.current.onOpenBook?.(libro.id),
@@ -219,7 +223,9 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               </div>
             ) : (
               <div style={{ ...pastiglia, fontSize: F.piccolo, color: C.muted }}>
-                {stato.libero ? "Trascina per guardare · W A S D per camminare · clic su un libro per prenderlo" : "W A S D cammina · clic prendi un libro · Esc fermati"}
+                {stato.libero
+                  ? `Trascina per guardare · W A S D per camminare · C ${chino ? "rialzati" : "abbassati"} · rotella avvicina · clic su un libro per prenderlo`
+                  : `W A S D cammina · C ${chino ? "rialzati" : "abbassati"} · rotella avvicina · clic prendi un libro · Esc fermati`}
               </div>
             )}
           </div>

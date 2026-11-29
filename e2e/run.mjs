@@ -5065,6 +5065,18 @@ const SCENE = [
           await finche(async () => !(await sala.getByRole("button", { name: "Esci dalla sala" }).count()), 10000, `${come}: il pannello d'ingresso non se ne va`);
           const bloccato = await p.evaluate(() => !!document.pointerLockElement);
           if (bloccato !== blocca) throw new Error(`${come}: il mouse ${bloccato ? "si è bloccato" : "non si è bloccato"}`);
+          if (!blocca) {
+            // UNA SCHEDA CHE CAMBIA NON RICOSTRUISCE LA SALA (visto provando:
+            // il riconoscimento delle saghe a riposo riportava all'ingresso):
+            // un libro che entra a sala aperta si vedrà alla prossima entrata
+            await p.evaluate(() => (document.querySelector("canvas[aria-label='La sala della biblioteca']").dataset.prima = "1"));
+            await p.setInputFiles('input[accept^=".epub"]', { name: "Il secondo.epub", mimeType: "application/epub+zip", buffer: await epub({ titolo: "Il secondo" }) });
+            await finche(async () => (await libriDi(p)).length === 2, 20000, "il secondo libro non entra");
+            // la scheda nuova arriva ad App dopo il suo giro: si guarda per un po'
+            await aspetta(3000);
+            const stessa = await p.evaluate(() => document.querySelector("canvas[aria-label='La sala della biblioteca']")?.dataset.prima === "1");
+            if (!stessa) throw new Error("un libro entrato a sala aperta ha ricostruito la sala, e si è tornati all'ingresso");
+          }
           // l'unico libro è il primo in alto a sinistra dello scaffale che si
           // ha davanti, a 96 cm: 46 a sinistra e 11 sopra gli occhi. A mouse
           // bloccato si gira la testa, se no ci si porta il cursore.

@@ -14,7 +14,7 @@
 import { disponi } from "./ripiani.js";
 import { famigliaDi } from "../data/generi.js";
 import { tipiDi, tipoDi } from "./library.js";
-import { chiaveAutore, chiaveSaga } from "./sagaBooks.js";
+import { chiaveAutore, chiaveSaga, nucleoSerie } from "./sagaBooks.js";
 
 export const SCAFFALE = {
   largo: 1,
@@ -36,6 +36,12 @@ export const PASSO_FILA = CORSIA + 2 * SCAFFALE.fondo;
 export const INGRESSO = 3.4;
 export const SOFFITTO = 3.5;
 export const OCCHI = 1.62;
+// ACCOVACCIATI (chiesto dal lettore: «sui volumi più in basso è difficile
+// leggerli, c'è modo di abbassarmi?»): gli occhi all'altezza del secondo
+// ripiano dal basso, e lo sguardo che si stringe con la rotella
+export const ACCOVACCIATO = 0.92;
+export const VISTA = 62;
+export const VISTA_STRETTA = 24;
 export const RAGGIO = 0.28;
 // fra un autore e il successivo: senza, due autori sembrano uno
 export const STACCO = 0.03;
@@ -199,6 +205,27 @@ export function inLettere(gruppi = [], prefisso = "", chiave = (g) => g.nome) {
   return fuori.map((c) => ({ nome: `${prefisso} ${c.prima === c.ultima ? c.prima : `${c.prima}–${c.ultima}`}`, gruppi: c.gruppi }));
 }
 
+// LE GRANDI SAGHE HANNO UNO SCAFFALE LORO (chiesto dal lettore: «uno
+// scaffale dedicato per le saghe più grandi, tipo Cosmoverso, Warhammer,
+// Malazan, o i manga come One Piece, Kingdom»): nella disposizione per saga,
+// da `SAGA_GRANDE` volumi in su, un reparto col nome della saga, e dentro una
+// targa per serie, nell'ordine in cui la saga le legge. Stanno dopo le saghe
+// dalla A alla Z: in mezzo spezzerebbero una lettera in due reparti.
+export const SAGA_GRANDE = 15;
+const grande = (g) => g.libri.length >= SAGA_GRANDE;
+function serieDi(saga) {
+  const per = new Map();
+  for (const b of saga.libri) {
+    const serie = String(b.series || "").trim();
+    const nome = serie && nucleoSerie(serie) !== nucleoSerie(saga.nome) ? serie : saga.nome;
+    const k = nome.toLowerCase();
+    if (!per.has(k)) per.set(k, { nome, libri: [], tipo: "saga" });
+    per.get(k).libri.push(b);
+  }
+  return [...per.values()];
+}
+const dedicati = (saghe) => saghe.filter(grande).map((g) => ({ nome: g.nome, gruppi: serieDi(g) }));
+
 export function repartiDi(libri = [], modo = "genere") {
   const tipi = tipiDi(libri);
   const conMisure = (r) => ({
@@ -216,8 +243,9 @@ export function repartiDi(libri = [], modo = "genere") {
       const senza = gruppi.filter((g) => g.tipo !== "autore");
       if (senza.length) reparti.push({ nome: SENZA_AUTORE, gruppi: senza });
     } else {
-      const conSaga = perTipo.libri.filter((b) => String(b.saga || "").trim());
-      reparti.push(...inLettere(sagheDi(conSaga), "Saghe", (g) => chiaveSaga(g.nome)));
+      const saghe = sagheDi(perTipo.libri.filter((b) => String(b.saga || "").trim()));
+      reparti.push(...inLettere(saghe.filter((g) => !grande(g)), "Saghe", (g) => chiaveSaga(g.nome)));
+      reparti.push(...dedicati(saghe));
       const soli = perTipo.libri.filter((b) => !String(b.saga || "").trim());
       if (soli.length) reparti.push({ nome: LIBRI_SINGOLI, gruppi: autoriDi(soli) });
     }
@@ -225,11 +253,13 @@ export function repartiDi(libri = [], modo = "genere") {
     for (const tipo of ["fumetti", "manga"]) {
       const suoi = perTipo[tipo];
       if (!suoi.length) continue;
-      const gruppi =
-        modo === "autore"
-          ? autoriDi(suoi)
-          : [...sagheDi(suoi.filter((b) => String(b.saga || "").trim())), ...autoriDi(suoi.filter((b) => !String(b.saga || "").trim()))];
-      reparti.push({ nome: REPARTO_DEL_TIPO[tipo], gruppi });
+      if (modo === "autore") {
+        reparti.push({ nome: REPARTO_DEL_TIPO[tipo], gruppi: autoriDi(suoi) });
+        continue;
+      }
+      const saghe = sagheDi(suoi.filter((b) => String(b.saga || "").trim()));
+      reparti.push(...dedicati(saghe));
+      reparti.push({ nome: REPARTO_DEL_TIPO[tipo], gruppi: [...saghe.filter((g) => !grande(g)), ...autoriDi(suoi.filter((b) => !String(b.saga || "").trim()))] });
     }
     return reparti.filter((r) => r.gruppi.length).map(conMisure);
   }
