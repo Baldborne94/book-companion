@@ -751,7 +751,7 @@ export const SEGUE = "segue";
 export function targheDelleSaghe(modulo) {
   return (modulo?.reparti || []).map((r) => {
     const y1 = quotaRipiano(r.ripiano) + SCAFFALE.passo - SCAFFALE.asse - SOTTO_L_ASSE;
-    return { testo: r.seguito ? `${r.nome} · ${SEGUE}` : r.nome, ripiano: r.ripiano, y0: y1 - TARGA_SAGA, y1 };
+    return { nome: r.nome, testo: r.seguito ? `${r.nome} · ${SEGUE}` : r.nome, ripiano: r.ripiano, y0: y1 - TARGA_SAGA, y1 };
   });
 }
 
@@ -822,3 +822,20 @@ export function scrittaDellaTarghetta(nome, largo, alto, misura, { autore = fals
   while (corto.length > 3 && misura(`${corto}…`, CORPO_MIN_TARGHETTA) > largo) corto = corto.slice(0, -1).trimEnd();
   return corto.length > 3 ? { corpo: CORPO_MIN_TARGHETTA, righe: [`${corto}…`] } : niente;
 }
+
+// L'ETICHETTA DI QUEL CHE SI PUNTA (il lettore: «come mai mi tagli i titoli?
+// non c'è modo di mostrarli passandoci il mouse sopra?»): una targhetta
+// stretta accorcia il nome, e puntandola si legge intero; un libro dice
+// titolo, autore e il suo gruppo sul ripiano (la serie, la saga), se non e'
+// l'autore stesso; una targa di saga dice il nome senza «segue».
+export function etichettaDelPuntato(x) {
+  if (!x) return null;
+  if (x.targa) return { titolo: x.targa.nome, righe: [x.targa.cosa] };
+  const b = x.libro || {};
+  const pari = (a, c) => String(a || "").trim().toLowerCase() === String(c || "").trim().toLowerCase();
+  const gruppo = String(b.gruppo || "").trim();
+  const righe = [b.autore, gruppo && !pari(gruppo, b.autore) && !pari(gruppo, b.titolo) ? gruppo : ""].filter(Boolean);
+  return { titolo: b.titolo || "Senza titolo", righe };
+}
+// cosa dice una targa sotto il suo nome, nell'etichetta
+export const COSA_TARGA = { saga: "Saga", serie: "Serie", autore: "Autore" };
