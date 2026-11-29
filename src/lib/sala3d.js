@@ -64,6 +64,9 @@ import {
   scrittaDellaTarghetta,
   targheDelleSaghe,
   scrittaDellaTarga,
+  etichettaDelPuntato,
+  COSA_TARGA,
+  SU_DAI_DORSI,
 } from "./sala.js";
 
 // pixel per metro delle scritte: a un passo dallo scaffale uno schermo da
@@ -762,7 +765,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     const z1 = S.fondo - S.rientro;
     return { x0: S.fianco + b.x, x1: S.fianco + b.x + b.spesso, y0, y1: y0 + b.alto, z0: z1 - b.fondo, z1 };
   };
-  const FACCE_LIBRO = ["davanti", "sopra", "sinistra", "destra"];
+  const FACCE_LIBRO = ["davanti", "piede", "sopra", "sinistra", "destra"];
   const pieni = [];
   for (const modulo of p.moduli) {
     if (!modulo.reparto) continue;
@@ -770,22 +773,30 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     for (const b of modulo.libri) {
       const a = scatolaLibro(b);
       const cuoio = new Color(b.colore);
-      facciaModulo(m, modulo, "davanti", a, cuoio, uvAtlante);
+      // il piede del dorso, dietro la targhetta, non prende la tela: li'
+      // la tela porta la scritta della targhetta, che si vedeva due volte
+      facciaModulo(m, modulo, "davanti", { ...a, y0: a.y0 + SU_DAI_DORSI }, cuoio, uvAtlante);
+      facciaModulo(m, modulo, "davanti", { ...a, y1: a.y0 + SU_DAI_DORSI }, cuoio, uvNero);
       facciaModulo(m, modulo, "sopra", a, cremaPagine, uvNero);
       facciaModulo(m, modulo, "sinistra", a, cuoio, uvNero);
       facciaModulo(m, modulo, "destra", a, cuoio, uvNero);
     }
-    // la targhetta d'ottone di ogni serie, sotto i suoi volumi
+    // la targhetta d'ottone di ogni serie, sotto i suoi volumi; le targhe si
+    // puntano nell'ordine in cui entrano nella geometria (`targhe`)
+    const targhe = [];
     for (const t of targhetteDi(modulo)) {
+      targhe.push({ nome: t.nome, cosa: t.autore ? COSA_TARGA.autore : COSA_TARGA.serie });
       facciaModulo(m, modulo, "davanti", { x0: t.x0 + 0.002, x1: t.x1 - 0.002, y0: t.y0, y1: t.y1, z1: S.fondo + 0.003 }, targaColore, uvAtlante);
     }
     // la targa d'ottone di ogni saga, in cima al ripiano dove comincia
     for (const t of targheDelleSaghe(modulo)) {
+      targhe.push({ nome: t.nome, cosa: COSA_TARGA.saga });
       facciaModulo(m, modulo, "davanti", { x0: S.fianco + MARGINE_TARGA, x1: S.largo - S.fianco - MARGINE_TARGA, y0: t.y0, y1: t.y1, z1: S.fondo + 0.006 }, targaColore, uvAtlante);
     }
     facciaModulo(m, modulo, "davanti", { x0: 0.1, x1: S.largo - 0.1, y0: cima + 0.035, y1: S.alto - 0.035, z1: S.fondo + 0.014 }, targaColore, uvAtlante);
     const mesh = new Mesh(tieni(m.geometria()), matLontano);
     mesh.userData.modulo = modulo;
+    mesh.userData.targhe = targhe;
     scena.add(mesh);
     const centro = nelMondo(modulo, S.largo / 2, 0, S.fondo);
     pieni.push({ modulo, mesh, centro, scritto: null });
@@ -1448,22 +1459,28 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     const colpo = raggio.intersectObjects(davanti.map((x) => x.mesh), false)[0];
     if (!colpo) return null;
     const modulo = colpo.object.userData.modulo;
-    const libro = modulo.libri[Math.floor(colpo.faceIndex / (FACCE_LIBRO.length * 2))];
+    const k = Math.floor(colpo.faceIndex / (FACCE_LIBRO.length * 2));
+    if (k >= modulo.libri.length) {
+      const targa = colpo.object.userData.targhe[Math.floor((colpo.faceIndex - modulo.libri.length * FACCE_LIBRO.length * 2) / 2)];
+      return targa ? { targa, modulo } : null;
+    }
+    const libro = modulo.libri[k];
     if (!libro || libro.id === mano?.libro.id) return null;
     return { libro, modulo };
   }
 
   function aggiornaPuntato() {
     const nuovo = mano ? null : cercaPuntato();
-    if (nuovo?.libro === puntato?.libro) return;
+    const cosa = (x) => x?.libro || x?.targa || null;
+    if (cosa(nuovo) === cosa(puntato)) return;
     puntato = nuovo;
-    if (nuovo) {
+    if (nuovo?.libro) {
       const q = postoDelLibro(nuovo.modulo, nuovo.libro);
       evidenza.position.set(q.x, q.y, q.z);
       evidenza.scale.set(nuovo.libro.spesso + 0.006, nuovo.libro.alto + 0.006, nuovo.libro.fondo + 0.006);
     }
-    evidenza.visible = !!nuovo;
-    su.punta?.(nuovo ? nuovo.libro : null);
+    evidenza.visible = !!nuovo?.libro;
+    su.punta?.(etichettaDelPuntato(nuovo));
   }
 
   // il libro tolto dallo scaffale si schiaccia in un punto, e torna com'era
@@ -1709,7 +1726,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       return;
     }
     const scelto = cercaPuntato();
-    if (scelto) prendi(scelto);
+    if (scelto?.libro) prendi(scelto);
   }
 
   // ---- i comandi ----------------------------------------------------------

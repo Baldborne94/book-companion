@@ -259,8 +259,12 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
           {puntato && !inMano && (
             <div style={{ position: "absolute", top: "56%", left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 16px", pointerEvents: "none" }}>
               <div style={{ ...pastiglia, maxWidth: px(520) }}>
-                <div style={{ fontFamily: FONT_TITLE, fontWeight: 600, fontSize: F.rilievo, color: C.text }}>{puntato.titolo || "Senza titolo"}</div>
-                <div style={{ fontSize: F.nota, color: C.muted }}>{puntato.autore}</div>
+                <div style={{ fontFamily: FONT_TITLE, fontWeight: 600, fontSize: F.rilievo, color: C.text }}>{puntato.titolo}</div>
+                {puntato.righe.map((r, i) => (
+                  <div key={i} style={{ fontSize: F.nota, color: i ? C.accent : C.muted }}>
+                    {r}
+                  </div>
+                ))}
               </div>
             </div>
           )}

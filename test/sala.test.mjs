@@ -26,6 +26,8 @@ import {
   SEGUE,
   targhetteDi,
   scrittaDellaTarghetta,
+  etichettaDelPuntato,
+  COSA_TARGA,
   pianta,
   repartiDi,
   riempi,
@@ -282,6 +284,20 @@ export default async function (t) {
     const troppo = scrittaDellaTarga("x".repeat(200), 300, 47, misura);
     t.c("quel che non entra mai si accorcia coi puntini", troppo.corpo === CORPO_MIN_TARGA && troppo.testo.endsWith("…") && misura(troppo.testo, troppo.corpo) <= 300, troppo.testo.length);
     t.eq("niente nome, niente scritta", scrittaDellaTarga("", 300, 47, misura).corpo, 0);
+  }
+
+  // ---- l'etichetta di quel che si punta: i nomi interi -------------------
+  {
+    const libro = { titolo: "Forge of Darkness", autore: "Steven Erikson", gruppo: "The Kharkanas Trilogy" };
+    t.eq("un libro dice titolo, autore e la sua serie intera", JSON.stringify(etichettaDelPuntato({ libro })), JSON.stringify({ titolo: "Forge of Darkness", righe: ["Steven Erikson", "The Kharkanas Trilogy"] }));
+    t.eq("ma non l'autore due volte (per autore il gruppo è lui)", etichettaDelPuntato({ libro: { ...libro, gruppo: "steven erikson " } }).righe.join("|"), "Steven Erikson");
+    t.eq("né il titolo due volte", etichettaDelPuntato({ libro: { ...libro, gruppo: "Forge of Darkness" } }).righe.join("|"), "Steven Erikson");
+    t.eq("senza titolo lo dice", etichettaDelPuntato({ libro: { autore: "X" } }).titolo, "Senza titolo");
+    t.eq("una targhetta puntata dice il nome intero", JSON.stringify(etichettaDelPuntato({ targa: { nome: "The Kharkanas Trilogy", cosa: COSA_TARGA.serie } })), JSON.stringify({ titolo: "The Kharkanas Trilogy", righe: ["Serie"] }));
+    t.eq("niente puntato, niente etichetta", etichettaDelPuntato(null), null);
+    // la targa della saga porta il nome senza «segue», per l'etichetta
+    const [g] = targheDelleSaghe({ reparti: [{ nome: "Malazan Universe", ripiano: 0, seguito: true }] });
+    t.c("la targa di saga porta il nome senza «segue»", g.nome === "Malazan Universe" && g.testo !== g.nome, `${g.nome} / ${g.testo}`);
   }
 
   // ---- lettera per lettera ------------------------------------------------------------
