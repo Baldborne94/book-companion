@@ -49,7 +49,7 @@ export async function elencaDisco(dir, via = [], { onFile, onCartella, insieme =
     for await (const [nome, h] of d.entries()) {
       if (h.kind === "directory" && !v.length && (nome === CBR_CONVERTITI || nome === DA_PARTE)) continue;
       if (h.kind === "directory") await giu(h, [...v, nome]);
-      else if (EST_DISCO.test(nome)) voci.push({ cartelle: v, nome, byte: 0, handle: h, dir: d });
+      else if (EST_DISCO.test(nome)) voci.push({ cartelle: v, nome, byte: 0, handle: h, dir: d, ...(d.quando ? { quando: d.quando } : {}) });
     }
     onCartella?.(++cartelle, voci.length, v);
   };

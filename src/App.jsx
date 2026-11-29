@@ -26,7 +26,7 @@ import SezioneDizionario from "./components/SezioneDizionario.jsx";
 import SezioneLexicanum from "./components/SezioneLexicanum.jsx";
 
 import { loadReaderSettings, saveReaderSettings } from "./lib/readerSettings.js";
-import { loadBooks, saveBooks, removeBookMeta, setLastOpened, getLastOpened, getStatus, setStatus, timbraScheda, getProgress, touchBook, versoDelLibro } from "./lib/library.js";
+import { loadBooks, saveBooks, removeBookMeta, setLastOpened, getLastOpened, getStatus, setStatus, timbraScheda, getSchedaAt, getProgress, touchBook, versoDelLibro, tipiDi, tipoDi } from "./lib/library.js";
 import { segnaposto } from "./lib/segnaposto.js";
 import { libroDellaScheda } from "./lib/schedaMusica.js";
 import { leggiSalvaschermo, fase, prossimoCambio } from "./lib/salvaschermo.js";
@@ -59,14 +59,15 @@ import { getSession, syncNow, localFileIds, onAuthChange, togliFileDalCloud, con
 import { schedaSenzaFile, giaSulloScaffale, copertinaDalCatalogo, fraseAggiunte } from "./lib/senzaFile.js";
 import { preparaCopertina } from "./lib/copertina.js";
 import { rifaiCammino } from "./lib/cammino.js";
-import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, vociDalDisco, schedeDalDisco } from "./lib/disco.js";
+import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, vociDalDisco, schedeDalDisco, controllaDisco } from "./lib/disco.js";
+import { conICambi, senzaINuovi, fraseAllineamento } from "./lib/allineaNas.js";
 import { importaDaFuori, resoconto, importFiles } from "./lib/importBook.js";
 import { leggiNovita, scriviNovita, smettiNovita, messaggioNovita, statoNovita } from "./lib/novita.js";
 import SezioneNovita from "./components/SezioneNovita.jsx";
 import SezioneNas from "./components/SezioneNas.jsx";
 // quanto aspetta un libro preso dal NAS di essere entrato, prima di non aprirsi piu' da solo
 const APRI_DAL_NAS_ENTRO = 120_000;
-import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas } from "./lib/nas.js";
+import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI } from "./lib/nas.js";
 import SezioneHardcover from "./components/SezioneHardcover.jsx";
 import { EVENTO as EVENTO_CHIAVI } from "./lib/chiaviInViaggio.js";
 import { cbrDaConvertire, convertiTutti, resocontoConversioni, ricordaLavoro, lavoroSospeso, dimenticaLavoro, restantiDelLavoro } from "./lib/convertiCbr.js";
@@ -625,7 +626,7 @@ function MisuraPicker({ current, onPick, consigliata }) {
   );
 }
 
-function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, guscioPronto = false, infoGuscio = null, invioGuscio = null, sfondo = false, onSfondo = () => {}, novita = [], statoNovita: statoAvvisi = null, onSmettiNovita, libri = [] }) {
+function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, guscioPronto = false, infoGuscio = null, invioGuscio = null, sfondo = false, onSfondo = () => {}, novita = [], statoNovita: statoAvvisi = null, onSmettiNovita, libri = [], onGuardaNas }) {
   return (
     <div
       onClick={onClose}
@@ -770,7 +771,7 @@ function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata,
           >
             Il NAS
           </h3>
-          <SezioneNas libri={libri} />
+          <SezioneNas libri={libri} onGuarda={onGuardaNas} />
         </div>
 
         <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
@@ -1858,21 +1859,22 @@ export default function App() {
   const filoImport = useRef(null);
   // IMPORTARE DAL DISCO (`vociDalDisco`, `schedeDalDisco`, `importaDaFuori`):
   // nessun byte nel browser, e ogni scheda nasce gia' sul disco
-  async function importaDalDiscoQui(file) {
-    if (filoImport.current || !file.length) return;
+  // e dal NAS (`apri`: il file letto a pezzi, `blobDalNas`), coi volumi
+  // nuovi trovati dal giro (`allineaColNas`), che dice lui cosa e' cambiato
+  async function importaDalDiscoQui(file, { apri: apriDa = null, da = "📥 Dal disco", zitto = false } = {}) {
+    if (filoImport.current || !file.length) return null;
     const mio = {};
     filoImport.current = mio;
     const vivo = () => filoImport.current === mio;
-    const da = "📥 Dal disco";
     setImporto({ da, fatti: 0, totale: file.length, nome: file[0].nome });
     try {
       const voci = vociDalDisco(file);
       const aperti = new Map();
-      for (const v of voci) aperti.set(v.id, await v.handle.getFile());
+      if (!apriDa) for (const v of voci) aperti.set(v.id, await v.handle.getFile());
       const qui = await localFileIds().catch(() => null);
       const esito = await importaDaFuori(voci, loadBooks(), {
         senzaFile: (id) => !!qui && !qui.has(id),
-        apri: (v) => aperti.get(v.id),
+        apri: (v) => (apriDa ? apriDa(v) : aperti.get(v.id)),
         onProgress: (p) => vivo() && setImporto({ ...p, da }),
         vivo,
       });
@@ -1881,9 +1883,11 @@ export default function App() {
         updateBooks(schedeDalDisco(loadBooks(), esito));
         runSync.current(true);
       }
-      notify([resoconto(esito), esito.fermato ? "fermato: il resto lo aggiungi riprovando" : ""].filter((x) => x && x !== "Nessun file importato").join(" · ") || "Nessun tomo aggiunto");
+      if (!zitto) notify([resoconto(esito), esito.fermato ? "fermato: il resto lo aggiungi riprovando" : ""].filter((x) => x && x !== "Nessun file importato").join(" · ") || "Nessun tomo aggiunto");
+      return esito;
     } catch (e) {
-      notify(e?.message || "Il disco non ha risposto");
+      if (!zitto) notify(e?.message || "Il disco non ha risposto");
+      return null;
     } finally {
       if (filoImport.current === mio) filoImport.current = null;
       setImporto(null);
@@ -1949,20 +1953,76 @@ export default function App() {
       annulla();
     };
   }, [books, localIds]);
+  // IL NAS E L'APP IN PARI (`allineaDalNas`, chiesto dal lettore: «se
+  // aggiungo o tolgo volumi ci sia aggiornamento tra nas e app»). Il giro
+  // guarda il NAS, scrive nelle schede quel che lassu' e' stato spostato o
+  // rinominato, fa entrare i volumi nuovi (letti a pezzi, `blobDalNas`) e
+  // dice chi non c'e' piu'. La memoria si salva solo a lavoro fatto: i nuovi
+  // che non sono entrati restano nuovi per il giro dopo.
+  const nasInGiro = useRef(false);
+  async function allineaColNas(base, { onFile } = {}) {
+    if (nasInGiro.current) return null;
+    nasInGiro.current = true;
+    try {
+      const { esito, allinea, casa, lista } = await guardaIlNas(loadBooks(), base, { onFile, schedaAt: getSchedaAt });
+      let memoria = allinea.memoria;
+      if (allinea.cambi.length) {
+        for (const c of allinea.cambi) timbraScheda(c.id);
+        updateBooks(conICambi(loadBooks(), allinea.cambi));
+      }
+      let entrati = 0;
+      if (allinea.nuovi.length) {
+        const fatto = await importaDalDiscoQui(allinea.nuovi, {
+          da: "📥 Dal NAS",
+          zitto: true,
+          apri: (v) => blobDalNas(base, [...casa, ...v.cartelle, v.name], v.size),
+        });
+        entrati = (fatto?.added?.length || 0) + (fatto?.ritrovati?.length || 0);
+        if (!fatto || fatto.fermato || fatto.errors?.length) memoria = senzaINuovi(memoria, allinea.nuovi, casa);
+        if (entrati) {
+          // le schede appena entrate si aprono dal NAS: il controllo le ritrova
+          const libri = loadBooks();
+          const tipi = tipiDi(libri);
+          const di = libriSulNas(controllaDisco(libri, lista, { tipoDi: (b) => tipoDi(b, tipi) }));
+          for (const [id, v] of Object.entries(di)) memoria.libri[id] = { ...v, pezzi: [...casa, ...v.pezzi] };
+        }
+      }
+      ricordaIlNas(memoria);
+      if (allinea.cambi.length) runSync.current(true);
+      const frase = fraseAllineamento({ cambi: allinea.cambi, entrati, spariti: allinea.spariti });
+      return { esito, frase };
+    } finally {
+      nasInGiro.current = false;
+    }
+  }
   // IL NAS DA CUI E' ARRIVATA L'APP SI GUARDA DA SOLO (`daGuardareDaSolo`):
-  // su un dispositivo nuovo «Apri dal NAS» c'e' senza passare dalle
-  // Impostazioni. Una volta per apertura, a riposo, coi libri gia' arrivati;
-  // un guasto si dice al tasto, quando il lettore lo tocca.
-  const nasGuardato = useRef(false);
+  // all'apertura e quando l'app torna davanti, a riposo, se l'ultimo sguardo
+  // e' piu' vecchio di `GUARDA_OGNI`. Un guasto tace: si dice al tasto, quando
+  // il lettore lo tocca; e un giro fallito non si ritenta prima di `GUARDA_OGNI`.
+  const nasTentato = useRef(0);
+  const libriCi = books.length > 0;
   useEffect(() => {
-    if (nasGuardato.current || !books.length || !daGuardareDaSolo()) return;
-    return aRiposo(() => {
-      const base = daGuardareDaSolo();
-      if (!base || nasGuardato.current) return;
-      nasGuardato.current = true;
-      guardaIlNas(books, base).catch(() => {});
-    });
-  }, [books]);
+    if (!libriCi) return;
+    let annulla = () => {};
+    const prova = () => {
+      annulla();
+      annulla = aRiposo(() => {
+        const base = daGuardareDaSolo();
+        if (!base || nasInGiro.current || Date.now() - nasTentato.current < GUARDA_OGNI) return;
+        nasTentato.current = Date.now();
+        allineaColNas(base)
+          .then((r) => r?.frase && notify(r.frase))
+          .catch(() => {});
+      });
+    };
+    prova();
+    const davanti = () => document.visibilityState === "visible" && prova();
+    document.addEventListener("visibilitychange", davanti);
+    return () => {
+      annulla();
+      document.removeEventListener("visibilitychange", davanti);
+    };
+  }, [libriCi]);
   async function unisciDoppioni(gruppi) {
     // il giro dei CBR potrebbe star convertendo proprio una copia da togliere
     if (filoLavoro.current || filoImport.current) {
@@ -2617,6 +2677,7 @@ export default function App() {
       {themeOpen && (
         <Impostazioni
           libri={books}
+          onGuardaNas={allineaColNas}
           current={themeId}
           onPick={pickTheme}
           onClose={() => setThemeOpen(false)}

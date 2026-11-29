@@ -15,7 +15,7 @@ import {
 } from "../lib/library.js";
 import { eFumetto } from "../lib/fumetto.js";
 import { SENZA } from "../lib/segnaposto.js";
-import { daPrendereSulNas } from "../lib/nas.js";
+import { daPrendereSulNas, sparitoDalNas } from "../lib/nas.js";
 import { getCover, getFile, putCover, removeCover } from "../lib/bookStore.js";
 import { recupera, senzaEtichetta } from "../lib/sinossi.js";
 import { preparaCopertina, copertinaOriginale } from "../lib/copertina.js";
@@ -1019,6 +1019,12 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
               <span style={{ color: C.muted, fontSize: F.piccolo, lineHeight: 1.45 }}>
                 📗 Di questo libro tieni la scheda, non l'ebook: scelto il file, torna in questa scheda.
               </span>
+              {/* il file era sul NAS e non c'e' piu' (`allineaDalNas`): la scheda resta, e dice dove stava */}
+              {sparitoDalNas(book.id) && (
+                <span style={{ color: C.muted, fontSize: F.piccolo, lineHeight: 1.45 }}>
+                  Non è più sul NAS: stava in «{sparitoDalNas(book.id).slice(0, -1).filter((p) => p.toLowerCase() !== "book-companion").join(" / ") || "book-companion"}». Se lo rimetti lassù, torna da solo.
+                </span>
+              )}
             </span>
           ) : (
             <button

@@ -79,14 +79,18 @@ export const urlNas = (base, pezzi = [], cartella = false) => `${base}${pezzi.ma
 // da' [nome, maniglia], la maniglia di un file ha `getFile()` col peso. Il
 // peso arriva gia' con l'elenco: nessuna richiesta in piu' per file (sul disco
 // erano 1698 domande).
-export function cartellaNas(base, pezzi = [], { chiedi = globalThis.fetch } = {}) {
+// E la cartella sa quando e' cambiata l'ultima volta (`quando`, dal suo
+// `mtime`): uno spostamento sul NAS la aggiorna, e serve a decidere chi ha
+// cambiato per ultimo, il NAS o la scheda (`allineaDalNas`).
+export function cartellaNas(base, pezzi = [], { chiedi = globalThis.fetch, quando = 0 } = {}) {
   return {
     kind: "directory",
     name: pezzi.at(-1) || "",
     pezzi,
+    quando,
     async *entries() {
       for (const v of await elencoNas(base, pezzi, { chiedi })) {
-        if (v.type === "directory") yield [v.name, cartellaNas(base, [...pezzi, v.name], { chiedi })];
+        if (v.type === "directory") yield [v.name, cartellaNas(base, [...pezzi, v.name], { chiedi, quando: Date.parse(v.mtime) || 0 })];
         else if (v.type === "file") yield [v.name, { kind: "file", name: v.name, pezzi: [...pezzi, v.name], getFile: async () => ({ size: Number(v.size) || 0 }) }];
       }
     },
@@ -183,8 +187,9 @@ export function libriSulNas(esito) {
   }
   return out;
 }
-export function salvaLibriSulNas(mappa, quando = Date.now(), st = globalThis.localStorage) {
-  scrivi(st, CHIAVE_LIBRI_NAS, JSON.stringify({ quando, libri: mappa || {} }));
+// `altro`: i file visti e le schede sparite (`allineaDalNas`), per il giro dopo
+export function salvaLibriSulNas(mappa, quando = Date.now(), st = globalThis.localStorage, altro = {}) {
+  scrivi(st, CHIAVE_LIBRI_NAS, JSON.stringify({ ...altro, quando, libri: mappa || {} }));
 }
 export function leggiLibriSulNas(st = globalThis.localStorage) {
   try {
@@ -198,7 +203,8 @@ export function leggiLibriSulNas(st = globalThis.localStorage) {
 // stato guardato su questo dispositivo, o da piu' di `GUARDA_OGNI` (i libri
 // entrati sul NAS da un altro dispositivo). Un NAS scritto a mano no: lo si
 // guarda col tasto, come prima.
-export const GUARDA_OGNI = 24 * 3600 * 1000;
+// (il lettore vuole il NAS e l'app in pari: da un giorno a un quarto d'ora)
+export const GUARDA_OGNI = 15 * 60 * 1000;
 export function daGuardareDaSolo(st = globalThis.localStorage, ora = Date.now(), posto, origine) {
   if (normalizzaNas(leggi(st, CHIAVE_NAS))) return null;
   const base = nasDelPosto(posto, origine);
@@ -207,6 +213,8 @@ export function daGuardareDaSolo(st = globalThis.localStorage, ora = Date.now(),
   return !quando || ora - quando >= GUARDA_OGNI ? base : null;
 }
 export const sulNas = (id, st = globalThis.localStorage) => leggiLibriSulNas(st).libri[id] || null;
+// dove stava una scheda il cui file non e' piu' sul NAS (`allineaDalNas`)
+export const sparitoDalNas = (id, st = globalThis.localStorage) => leggiLibriSulNas(st).spariti?.[id] || null;
 
 // UN LIBRO SI PRENDE DAL NAS se qui non ha il file, il NAS ce l'ha e
 // l'indirizzo c'e': una regola sola per l'«Apri» (App) e per il tasto della
@@ -256,20 +264,71 @@ export async function casaSulNas(base, { chiedi = globalThis.fetch, radice = "bo
 // la mappa dei libri che il NAS ha, col percorso intero dall'indirizzo
 export async function controllaNas(libri, base, { chiedi = globalThis.fetch, elenca, controlla, tipoDi, onFile } = {}) {
   const casa = await casaSulNas(base, { chiedi });
-  const file = await elenca(casa, [], { onFile });
-  const esito = controlla(libri, file, { tipoDi });
+  const lista = await elenca(casa, [], { onFile });
+  const esito = controlla(libri, lista, { tipoDi });
   const mappa = {};
   for (const [id, v] of Object.entries(libriSulNas(esito))) mappa[id] = { ...v, pezzi: [...casa.pezzi, ...v.pezzi] };
-  return { esito, mappa, file: file.length };
+  return { esito, mappa, file: lista.length, lista, casa: casa.pezzi };
 }
 
-// il controllo intero, dal tasto e dal giro da solo: guarda, ricorda, racconta
-export async function guardaIlNas(libri, base, { onFile, st = globalThis.localStorage } = {}) {
-  const [{ elencaDisco, controllaDisco }, { tipiDi, tipoDi }] = await Promise.all([import("./disco.js"), import("./library.js")]);
+// IL CONTROLLO INTERO, dal tasto e dal giro da solo: guarda, e confronta con
+// l'ultima volta (`allineaDalNas`). Non ricorda niente: la memoria si salva
+// quando i cambi sono scritti e i nuovi entrati (`ricordaIlNas`), o un giro
+// interrotto li perderebbe.
+export async function guardaIlNas(libri, base, { onFile, st = globalThis.localStorage, schedaAt = () => 0, chiedi = globalThis.fetch } = {}) {
+  const [{ elencaDisco, controllaDisco }, { tipiDi, tipoDi }, { allineaDalNas }] = await Promise.all([import("./disco.js"), import("./library.js"), import("./allineaNas.js")]);
   const tipi = tipiDi(libri);
-  const { esito, mappa } = await controllaNas(libri, base, { elenca: elencaDisco, controlla: controllaDisco, tipoDi: (b) => tipoDi(b, tipi), onFile });
-  salvaLibriSulNas(mappa, Date.now(), st);
-  return esito;
+  const td = (b) => tipoDi(b, tipi);
+  const { esito, lista, casa } = await controllaNas(libri, base, { chiedi, elenca: elencaDisco, controlla: controllaDisco, tipoDi: td, onFile });
+  const allinea = allineaDalNas({ libri, esito, file: lista, casa, memoria: leggiLibriSulNas(st), tipoDi: td, schedaAt });
+  return { esito, allinea, casa, lista };
+}
+export function ricordaIlNas(memoria, quando = Date.now(), st = globalThis.localStorage) {
+  const { libri, ...altro } = memoria || {};
+  salvaLibriSulNas(libri, quando, st, altro);
+}
+
+// UN FILE DEL NAS COME UN BLOB, letto a pezzi (`Range`): chi legge titolo e
+// copertina di un volume nuovo (`importaDaFuori`) ne chiede solo le fette che
+// gli servono, come fa col disco, invece di scaricarlo intero. Un server che
+// i pezzi non li da' risponde col file intero, e la fetta si taglia qui.
+export function blobDalNas(base, pezzi, size, { chiedi = globalThis.fetch, da = 0, a = size, type = "" } = {}) {
+  const url = urlNas(base, pezzi);
+  const prendi = async () => {
+    if (a <= da) return new ArrayBuffer(0);
+    let r;
+    try {
+      r = await chiedi(url, { headers: { Range: `bytes=${da}-${a - 1}` } });
+    } catch (e) {
+      throw await guastoDiRete(e);
+    }
+    if (r.status === 404) throw new GuastoNas("manca", pezzi.join("/"));
+    if (!r.ok) throw new GuastoNas("server", String(r.status));
+    const buf = await r.arrayBuffer();
+    return r.status === 206 ? buf : buf.slice(da, a);
+  };
+  const taglia = (x, y, lungo) => {
+    const giu = (v, d) => (v == null ? d : v < 0 ? Math.max(0, lungo + v) : Math.min(v, lungo));
+    return [giu(x, 0), giu(y, lungo)];
+  };
+  return {
+    size: a - da,
+    type,
+    slice(x, y) {
+      const [i, j] = taglia(x, y, a - da);
+      return blobDalNas(base, pezzi, size, { chiedi, da: da + i, a: da + Math.max(i, j), type });
+    },
+    arrayBuffer: prendi,
+    text: async () => new TextDecoder().decode(await prendi()),
+    stream() {
+      return new ReadableStream({
+        async start(c) {
+          c.enqueue(new Uint8Array(await prendi()));
+          c.close();
+        },
+      });
+    },
+  };
 }
 
 export function fraseRapportoNas(esito) {

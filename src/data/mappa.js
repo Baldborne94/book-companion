@@ -523,7 +523,7 @@ export const MAPPA = [
   {
     luogo: "impostazioni",
     nome: "Il NAS",
-    cosa: "L'indirizzo del NAS di casa (anche da fuori, con Tailscale): l'app guarda quali libri ci sono, e un libro che qui non ha il file si prende dal NAS toccando «Apri». Come preparare il NAS: docs/NAS.md.",
+    cosa: "L'indirizzo del NAS di casa (anche da fuori, con Tailscale): l'app guarda quali libri ci sono, e un libro che qui non ha il file si prende dal NAS toccando «Apri». E si tiene in pari da sola quando la apri: un volume nuovo sul NAS entra, uno spostato in un'altra cartella o rinominato cambia raccolta, serie e numero, e uno tolto resta, segnato «non è più sul NAS». Come preparare il NAS: docs/NAS.md.",
     dove: "Impostazioni → Il NAS.",
   },
   {
