@@ -241,11 +241,19 @@ export function raccogliCicli(libri = [], campo = "series", parteDi = null, nome
   // se'» apre lo scaffale perche' il prologo, nella guida, viene PRIMA
   // dell'Eresia. Il numero dice il posto anche per chi un nome non ce
   // l'ha.
+  //
+  // A PARI NUMERO DECIDE IL NOME, in ordine naturale (il lettore, con JoJo:
+  // «come mai la parte 2 non è sotto la parte 1?»). Dove ogni ciclo si
+  // numera da sé tutti cominciano dall'1, e l'ordine d'arrivo metteva la
+  // Parte 5 prima della 2; il mucchio senza nome resta dopo i nominati.
   const fuori = [...gruppi.values()].sort((a, b) => {
-    if (a.primo === b.primo) return 0;
-    if (a.primo === null) return 1;
-    if (b.primo === null) return -1;
-    return a.primo - b.primo;
+    if (a.primo !== b.primo) {
+      if (a.primo === null) return 1;
+      if (b.primo === null) return -1;
+      return a.primo - b.primo;
+    }
+    if (a.nome === null || b.nome === null) return (a.nome === null) - (b.nome === null);
+    return a.nome.localeCompare(b.nome, "it", { numeric: true, sensitivity: "base" });
   });
   // i capitoli si raccolgono DOPO, sui libri gia' in ordine di lettura:
   // cosi' escono nell'ordine in cui la storia li incontra senza rifare

@@ -153,6 +153,17 @@ export default async function (t) {
     t.eq("e un campo che nessuno compila torna `null`", raccogliCicli(libri, "genere"), null);
   }
 
+  // ---- cicli che si numerano da sé: a pari numero, il nome ----------------
+  {
+    // JoJo: ogni parte comincia dall'1, e i libri arrivano nell'ordine
+    // scelto in Libreria (qui la Parte 5 per prima)
+    const libri = [];
+    for (const [p, n] of [[5, 2], [10, 1], [1, 2], [3, 1], [2, 2]]) for (let i = 1; i <= n; i++) libri.push(libro(`P${p} v${i}`, "Araki", "JoJo", i, `Parte ${p}`));
+    libri.push(libro("Senza parte", "Araki", "JoJo", 1));
+    t.eq("le parti in ordine naturale, chi non ne ha dopo", raccogliCicli(libri).map((c) => c.nome ?? "—").join("|"), "Parte 1|Parte 2|Parte 3|Parte 5|Parte 10|—");
+    t.eq("e dove i numeri dicono l'ordine vincono loro", raccogliCicli([libro("B", "", "S", 2, "Alfa"), libro("A", "", "S", 1, "Zeta")]).map((c) => c.nome).join("|"), "Zeta|Alfa");
+  }
+
   // ---- dentro una saga il criterio non cambia niente --------------------
   {
     // la saga è una sola, quindi il confronto sul nome della saga collassa
