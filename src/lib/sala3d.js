@@ -1265,17 +1265,31 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
   const cornici = [];
   const matCornice = {};
   const metalloDi = (lato) => (matCornice[lato] ||= tieni(new MeshStandardMaterial({ color: new Color(TEMI_WARHAMMER[lato < 0 ? -1 : 1].metallo).multiplyScalar(0.6), roughness: 0.4, metalness: 0.7 })));
-  function cornice(x, y, z, ry, w, h, lato) {
+  // un quadro nel suo posto della pianta: nascosto finche' non arriva la sua
+  // immagine, poi la cornice prende la forma dell'immagine (il lettore: «non
+  // lasciare questo spazio vuoto arancione»)
+  const geoQuadro = tieni(new PlaneGeometry(1, 1));
+  const geoBordo = tieni(new BoxGeometry(1, 1, 0.04));
+  function cornice(d) {
     const g = new Group();
-    const bordo = new Mesh(tieni(new BoxGeometry(w + 0.12, h + 0.12, 0.04)), metalloDi(lato));
-    const mat = tieni(new MeshBasicMaterial({ color: new Color("#1a0d08"), toneMapped: false }));
-    const tavola = new Mesh(tieni(new PlaneGeometry(w, h)), mat);
+    const bordo = new Mesh(geoBordo, metalloDi(d.lato));
+    const mat = tieni(new MeshBasicMaterial({ color: new Color(0.92, 0.92, 0.92), toneMapped: false }));
+    const tavola = new Mesh(geoQuadro, mat);
     tavola.position.z = 0.025;
     g.add(bordo, tavola);
-    g.position.set(x, y, z);
+    const { x, z, ry } = posaSulMuro(d, 0.03);
+    g.position.set(x, d.y, z);
     g.rotation.y = ry;
+    g.visible = false;
     scena.add(g);
-    cornici.push({ mat, w, h, tavola, lato });
+    cornici.push({ g, mat, w: d.w, h: d.h, tavola, bordo, lato: d.lato });
+  }
+  // dove sta un decoro della pianta: sui muri di lato `x` corre lungo il muro
+  function posaSulMuro(d, scosta) {
+    if (d.muro === "sinistra") return { x: p.confini.x0 + scosta, z: d.x, ry: Math.PI / 2 };
+    if (d.muro === "destra") return { x: p.confini.x1 - scosta, z: d.x, ry: -Math.PI / 2 };
+    if (d.muro === "fondo") return { x: d.x, z: p.confini.z0 + scosta, ry: 0 };
+    return { x: d.x, z: p.confini.z1 - scosta, ry: Math.PI };
   }
 
   // IN FONDO A OGNI CORSIA, A OGNI PIANO, UNA VETRATA (chiesto dal lettore:
@@ -1290,7 +1304,6 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
       const z = (p.file[j] + p.file[j + 1]) / 2;
       for (const lato of [-1, 1]) {
         const x = lato * (p.confini.x1 - 0.01);
-        if (wh) cornice(x, q.y + 2.2, z, lato < 0 ? Math.PI / 2 : -Math.PI / 2, 0.95, 1.4, lato);
         const vetro = new Mesh(geoVetrata, vetrate[(j + q.indice + (lato > 0 ? 1 : 0)) % vetrate.length]);
         vetro.position.set(x, q.y + 2.25, z);
         vetro.rotation.y = lato < 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -1430,8 +1443,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
   const matStendardo = tieni(new MeshLambertMaterial({ map: stendardo, transparent: true, alphaTest: 0.5 }));
   const sulMuro = (d, w, h, mat, scosta = 0.02) => {
     const m = new Mesh(tieni(new PlaneGeometry(w, h)), mat);
-    m.position.set(d.x, d.y, d.muro === "fondo" ? p.confini.z0 + scosta : p.confini.z1 - scosta);
-    m.rotation.y = d.muro === "fondo" ? 0 : Math.PI;
+    const { x, z, ry } = posaSulMuro(d, scosta);
+    m.position.set(x, d.y, z);
+    m.rotation.y = ry;
     scena.add(m);
     return m;
   };
@@ -1500,6 +1514,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
       scena.add(cappello);
     } else if (d.cosa === "insegna") {
       sulMuro(d, d.w, d.h, tieni(new MeshBasicMaterial({ map: tieni(tramaInsegna(nomeDelLato(d.lato), carattere, TEMI_WARHAMMER[d.lato])), color: new Color(0.9, 0.9, 0.9), toneMapped: false })), 0.03);
+    } else if (d.cosa === "poster") {
+      cornice(d);
     } else if (d.cosa === "emblema") {
       // l'emblema della meta': solo quello scelto dal lettore, se no niente
       const img = emblemaDi(d.lato);
@@ -1762,11 +1778,14 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
             const t = tieni(trama(img, false));
             t.anisotropy = anis;
             c.mat.map = t;
-            c.mat.color.setScalar(0.92);
             c.mat.needsUpdate = true;
-            const r = img.naturalWidth / img.naturalHeight;
-            const quadro = c.w / c.h;
-            c.tavola.scale.set(r < quadro ? r / quadro : 1, r < quadro ? 1 : quadro / r, 1);
+            // l'immagine intera nel suo posto, e la cornice attorno a lei
+            const r = img.naturalWidth / img.naturalHeight || 1;
+            const w = Math.min(c.w, c.h * r);
+            const h = w / r;
+            c.tavola.scale.set(w, h, 1);
+            c.bordo.scale.set(w + 0.1, h + 0.1, 1);
+            c.g.visible = true;
           };
           img.src = url;
         });

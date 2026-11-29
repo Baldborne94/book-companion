@@ -30,6 +30,7 @@ import {
   COSA_TARGA,
   STANZA,
   decoriSovrapposti,
+  CORSIA,
   LATI_WARHAMMER,
   ROMANZI_A_SE,
   latoWarhammer,
@@ -393,7 +394,9 @@ export default async function (t) {
       // né gli scaffali col dorso sul muro
       const muri = new Set(q.ingombri);
       t.eq(`${chi}: nessun decoro tocca uno scaffale`, decoriSovrapposti([...q.ingombri, ...q.decori]).filter(([a, b]) => !(muri.has(a) && muri.has(b))).map(([a, b]) => `${a.cosa}/${b.cosa}`).join(), "");
-      const fuori = q.decori.filter((d) => d.y - d.h / 2 < 0 || d.y + d.h / 2 > q.soffitto || d.x - d.w / 2 < q.confini.x0 || d.x + d.w / 2 > q.confini.x1);
+      // sui muri di lato `x` corre lungo il muro, da z0 a z1
+      const lungo = (d) => (d.muro === "sinistra" || d.muro === "destra" ? [q.confini.z0, q.confini.z1] : [q.confini.x0, q.confini.x1]);
+      const fuori = q.decori.filter((d) => d.y - d.h / 2 < 0 || d.y + d.h / 2 > q.soffitto || d.x - d.w / 2 < lungo(d)[0] || d.x + d.w / 2 > lungo(d)[1]);
       t.eq(`${chi}: tutti dentro il muro`, fuori.map((d) => d.cosa).join(), "");
       t.c(`${chi}: la porta sta dove la pianta la apre`, q.porte.every((x) => q.decori.some((d) => d.cosa === "porta" && d.x === x.x && d.muro === "ingresso")), "");
     }
@@ -405,6 +408,15 @@ export default async function (t) {
     t.c("l'icona dell'app sta nella biblioteca, non nella stanza di Warhammer", grande3.decori.some((d) => d.cosa === "ritratto") && !wh.decori.some((d) => d.cosa === "ritratto"), "");
     t.c("niente finestra dietro il divisorio", !wh.decori.some((d) => d.cosa === "finestra"), "");
     t.c("quel che non entra sotto la volta non si mette (le vetrate alte di un piano solo)", !wh.decori.some((d) => d.cosa === "vetrata"), "");
+    // i quadri della stanza (il lettore: «io tappezzerei le pareti»)
+    const quadri = (muro) => wh.decori.filter((d) => d.cosa === "poster" && d.muro === muro);
+    t.c("quadri su ogni muro della stanza di Warhammer, e uguali per le due metà", ["sinistra", "destra", "fondo", "ingresso"].every((m) => quadri(m).length) && quadri("sinistra").length === quadri("destra").length && quadri("sinistra").length >= 3, wh.decori.filter((d) => d.cosa === "poster").map((d) => d.muro).join());
+    t.c("ogni quadro è della metà del suo muro", wh.decori.filter((d) => d.cosa === "poster").every((d) => (d.muro === "sinistra" ? d.lato < 0 : d.muro === "destra" ? d.lato > 0 : Math.sign(d.x) === d.lato)), "");
+    t.c("due file di quadri sui muri lunghi (le pareti tappezzate)", new Set(quadri("sinistra").map((d) => d.y)).size === 2, quadri("sinistra").map((d) => d.y).join());
+    t.c("nella biblioteca niente quadri: ci sono le vetrate", !grande3.decori.some((d) => d.cosa === "poster"), "");
+    // un quadro largo quanto la corsia toccherebbe i fianchi delle file, da tutt'e due i lati
+    const largo = (muro) => ({ muro, cosa: "prova", x: (wh.file[0] + wh.file[1]) / 2, y: 2.4, w: CORSIA, h: 1.6 });
+    t.c("i fianchi delle file contro i muri di lato sono ingombri", ["sinistra", "destra"].every((m) => decoriSovrapposti([...wh.ingombri, largo(m)]).filter(([, b]) => b.cosa === "prova").length === 2), "");
     t.c("in fondo gli scaffali col dorso sul muro ci sono", wh.ingombri.some((d) => d.muro === "fondo" && d.cosa === "scaffale"), "");
     t.c("una coppia che si tocca si vede", decoriSovrapposti([{ muro: "fondo", x: 0, y: 1, w: 1, h: 1 }, { muro: "fondo", x: 0.9, y: 1, w: 1, h: 1 }]).length === 1 && decoriSovrapposti([{ muro: "fondo", x: 0, y: 1, w: 1, h: 1 }, { muro: "ingresso", x: 0, y: 1, w: 1, h: 1 }]).length === 0, "");
   }
