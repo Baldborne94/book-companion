@@ -53,8 +53,8 @@ export default async function (t) {
       ...[3, 1, 2].map((o) => L(`Berserk v0${o}`, { saga: "Berserk", sagaOrder: o, fileType: "cbz" })),
       L("Berserk extra", { saga: "berserk", fileType: "cbz" }),
       L("Blood Song", { author: "Anthony Ryan" }),
-      L("A posto", { author: "Qualcuno", genre: "Fantasy", saga: "X" }),
-      L("Senza saga ma tolta a mano", { author: "Qualcuno", genre: "Fantasy", sagaTolta: true }),
+      L("A posto", { author: "Qualcuno", genre: "Fantasy · Epico", saga: "X" }),
+      L("Senza saga ma tolta a mano", { author: "Qualcuno", genre: "Fantasy · Epico", sagaTolta: true }),
       L("", { author: "" }),
     ];
     const g = daCompletare(libri);
@@ -64,6 +64,8 @@ export default async function (t) {
     t.eq("e porta con sé tutti i suoi volumi, scritta come sia", ber?.libri.length, 4);
     t.eq("prima il solo titolo, poi col nome", g.find((x) => !x.saga)?.domande.join(" | "), "Blood Song | Blood Song Anthony Ryan");
     t.eq("un gruppo già visto non torna", daCompletare(libri, { [ber.chiave]: 1 }).length, 1);
+    const blood = libri.find((b) => b.title === "Blood Song");
+    t.eq("e un libro già cercato non torna perché ha cambiato gruppo", daCompletare([{ ...blood, saga: "Raven's Shadow" }], { [`libro:${blood.id}`]: 1 }).length, 0);
   }
 
   // ---- il libro giusto fra i risultati -------------------------------------------
@@ -126,6 +128,37 @@ export default async function (t) {
     const pm = propostaDa(m, doc("Gardens of the Moon", { autori: ["Steven Erikson"], genres: ["Fantasy"], fs: serie("Malazan Book of the Fallen", 1, 10) }), []);
     t.eq("un libro che una guida riconosce non prende la saga da Hardcover", pm.righe[0].dopo.saga, undefined);
     t.eq("non trovato: nessuna riga", propostaDa(m, null, []).righe.length, 0);
+
+    // IL SOTTOGENERE: un «Fantasy» scritto si completa nella sua famiglia
+    const grim = doc("The Blade Itself", { autori: ["Joe Abercrombie"], genres: ["Fantasy", "Grimdark"], users: 900 });
+    const solo = L("The Blade Itself", { author: "Joe Abercrombie", genre: "Fantasy", saga: "The First Law" });
+    t.c("un genere senza sottogenere è da completare", daCompletare([solo]).length === 1, "");
+    t.eq("e prende il sottogenere della sua famiglia", propostaDa(daCompletare([solo])[0], grim, []).righe[0]?.dopo.genre, "Fantasy · Grimdark");
+    const altra = L("The Blade Itself", { author: "Joe Abercrombie", genre: "Horror", saga: "The First Law" });
+    t.eq("mai un'altra famiglia", propostaDa(daCompletare([altra])[0], grim, []).righe.length, 0);
+    const giaSotto = L("The Blade Itself", { author: "Joe Abercrombie", genre: "Fantasy · Epico", saga: "The First Law" });
+    t.eq("e un sottogenere scritto resta", daCompletare([giaSotto]).length, 0);
+    const soloFam = L("The Blade Itself", { author: "Joe Abercrombie", genre: "Fantasy", saga: "The First Law" });
+    t.eq("Hardcover senza sottogenere: niente da proporre", propostaDa(daCompletare([soloFam])[0], doc("The Blade Itself", { autori: ["Joe Abercrombie"], genres: ["Fantasy"] }), []).righe.length, 0);
+  }
+
+  // ---- applicare il sottogenere -------------------------------------------------------
+  {
+    const a = L("Uno", { genre: "Fantasy" });
+    const b = L("Due", { genre: "Horror" });
+    const proposte = [{ chiave: "s", righe: [{ id: a.id, dopo: { genre: "Fantasy · Grimdark" } }, { id: b.id, dopo: { genre: "Fantasy · Grimdark" } }] }];
+    const r = applica([a, b], proposte, new Set(["s"]));
+    t.eq("il genere si raffina nella sua famiglia, e un'altra famiglia resta", r.libri.map((x) => x.genre).join(" | "), "Fantasy · Grimdark | Horror");
+    t.eq("e la proposta resta viva finché non è scritta", proposteVive(proposte, [a]).length, 1);
+    t.eq("scritta, non più", proposteVive(proposte, r.libri.slice(0, 1)).length, 0);
+  }
+  {
+    const { leggiMemoria } = await import("../src/lib/completaSchede.js");
+    const m = new Map([["bc_completa", JSON.stringify({ visti: { "libro:x": 1 }, proposte: [] })]]);
+    const st = { getItem: (k) => m.get(k) ?? null };
+    t.eq("i gruppi visti prima dei sottogeneri si riguardano", Object.keys(leggiMemoria(st).visti).length, 0);
+    m.set("bc_completa", JSON.stringify({ versione: 2, visti: { "libro:x": 1 }, proposte: [] }));
+    t.eq("quelli visti dopo no", Object.keys(leggiMemoria(st).visti).length, 1);
   }
 
   // ---- applicare: solo dove è ancora vuoto ---------------------------------------------
@@ -167,6 +200,10 @@ export default async function (t) {
     t.eq("un non trovato si riprova col nome", chieste.includes("Il nome della rosa Umberto Eco"), true);
     t.eq("una proposta per chi ha qualcosa da ricevere", m.proposte.length, 1);
     t.eq("un guasto di rete non è visto: si riprova", Object.keys(m.visti).length, 2);
+    const saga = { visti: {}, proposte: [] };
+    const vol = L("Berserk v01", { saga: "Berserk", genre: "Fantasy", author: "Kentaro Miura" });
+    await completaSchede([vol], { chiedi, memoria: saga });
+    t.c("i volumi di una saga cercata si ricordano anche da soli", !!saga.visti[`libro:${vol.id}`], Object.keys(saga.visti).join());
     t.eq("la memoria si salva a ogni gruppo", salvato, 2);
     const di = await completaSchede(libri, { chiedi, memoria: m });
     t.eq("al giro dopo solo quello rimasto", di.totale, 1);
@@ -175,7 +212,7 @@ export default async function (t) {
     await completaSchede(libri, { chiedi: async () => ({ search: { results: { hits: [] } } }), memoria: m });
     const nulla = await completaSchede(libri, { chiedi, memoria: m });
     t.c("niente di nuovo non è «tutto a posto»: le incomplete si contano e si dice", nulla.totale === 0 && /già cercate/.test(fraseGiro(nulla)), `${finito.totale} ${fraseGiro(nulla)}`);
-    t.eq("e una biblioteca davvero a posto si dice a posto", fraseGiro(await completaSchede([L("A", { author: "X", genre: "Y", saga: "Z" })], { chiedi, memoria: { visti: {}, proposte: [] } })), "Le schede hanno già autore, genere e saga");
+    t.eq("e una biblioteca davvero a posto si dice a posto", fraseGiro(await completaSchede([L("A", { author: "X", genre: "Y · W", saga: "Z" })], { chiedi, memoria: { visti: {}, proposte: [] } })), "Le schede hanno già autore, genere e saga");
 
     let vivo = true;
     const fermo = await completaSchede([L("A"), L("B")], { chiedi: async () => ((vivo = false), { search: { results: { hits: [] } } }), memoria: { visti: {}, proposte: [] }, vivo: () => vivo });

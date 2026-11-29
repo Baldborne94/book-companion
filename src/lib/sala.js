@@ -12,7 +12,7 @@
 // modulo è girato di 0 o di mezzo giro (`giro`), mai altro: le file sono
 // tutte parallele.
 import { disponi, SOLI } from "./ripiani.js";
-import { famigliaDi } from "../data/generi.js";
+import { famigliaDi, SEP } from "../data/generi.js";
 import { tipiDi, tipoDi } from "./library.js";
 import { chiaveAutore, chiaveSaga, riconosci, capitoloDi } from "./sagaBooks.js";
 
@@ -30,10 +30,12 @@ export const SCAFFALE = {
 };
 export const UTILE = SCAFFALE.largo - 2 * SCAFFALE.fianco;
 
-export const NAVATA = 3;
+// la navata, e l'atrio che sale fino alle volte: larga abbastanza per le
+// rampe degli scaloni e per vedere i ballatoi dal basso
+export const NAVATA = 5;
 export const CORSIA = 1.9;
 export const PASSO_FILA = CORSIA + 2 * SCAFFALE.fondo;
-export const INGRESSO = 3.4;
+export const INGRESSO = 9;
 export const SOFFITTO = 3.5;
 export const OCCHI = 1.62;
 // ACCOVACCIATI (chiesto dal lettore: «sui volumi più in basso è difficile
@@ -261,6 +263,7 @@ export function repartiDi(libri = [], modo = "genere") {
     nome: r.nome,
     tipo: r.tipo,
     grande: !!r.grande,
+    conSotto: !!r.conSotto,
     quanti: r.gruppi.reduce((n, g) => n + g.libri.length, 0),
     gruppi: r.gruppi.map((g) => ({ nome: g.nome, serie: g.serie ?? g.nome, libri: g.libri.map((b) => ({ libro: b, ...misureDelLibro(b, tipoDi(b, tipi)) })) })),
   });
@@ -298,7 +301,32 @@ export function repartiDi(libri = [], modo = "genere") {
   const peso = (r) => (r.nome === REPARTO_DEL_TIPO.manga ? 3 : r.nome === REPARTO_DEL_TIPO.fumetti ? 2 : r.nome === SENZA_GENERE ? 1 : 0);
   return [...per.values()]
     .sort((a, b) => peso(a) - peso(b) || perNome(a.nome, b.nome))
-    .map((r) => conMisure({ nome: r.nome, tipo: r.tipo, gruppi: autoriDi(r.libri) }));
+    .map((r) => conMisure({ nome: r.nome, tipo: r.tipo, ...perSottogenere(r) }));
+}
+
+// I SOTTOGENERI (chiesto dal lettore: «catalogati non solo come genere ma
+// anche con sottogeneri, cosi' che sia piu' dettagliata la catalogazione»):
+// dentro una famiglia una targa per sottogenere («Grimdark», «Epico»), in
+// ordine di nome, e i volumi in ordine d'autore con le saghe in fila; chi il
+// sottogenere non ce l'ha chiude. Senza nessun sottogenere, come prima: una
+// targa per autore.
+export const SENZA_SOTTOGENERE = "Senza sottogenere";
+const sottoDi = (b) => {
+  const g = String(b.genre || "");
+  const i = g.indexOf(SEP.trim());
+  return i < 0 ? "" : g.slice(i + 1).trim();
+};
+function perSottogenere(r) {
+  if (REPARTO_DEL_TIPO[r.tipo] || !r.libri.some((b) => sottoDi(b))) return { gruppi: autoriDi(r.libri) };
+  const per = new Map();
+  for (const b of r.libri) {
+    const k = sottoDi(b);
+    if (!per.has(k)) per.set(k, []);
+    per.get(k).push(b);
+  }
+  const nomi = [...per.keys()].filter(Boolean).sort(perNome);
+  if (per.has("")) nomi.push("");
+  return { conSotto: true, gruppi: nomi.map((k) => ({ nome: k || SENZA_SOTTOGENERE, libri: autoriDi(per.get(k)).flatMap((g) => g.libri) })) };
 }
 
 // SUI RIPIANI. Ogni reparto comincia da un modulo suo; un gruppo (un
@@ -359,10 +387,10 @@ export function riempi(reparti = []) {
 // l'altezza del piano su cui poggiano i libri; il ripiano 0 è quello in alto
 export const quotaRipiano = (ripiano) => SCAFFALE.base + (SCAFFALE.ripiani - 1 - ripiano) * SCAFFALE.passo;
 
-// Dal modulo al mondo: mezzo giro o niente.
+// Dal modulo al mondo: mezzo giro o niente, alla quota del suo piano.
 export function nelMondo(modulo, lx, ly, lz) {
   const s = modulo.giro ? -1 : 1;
-  return { x: modulo.x + s * lx, y: ly, z: modulo.z + s * lz };
+  return { x: modulo.x + s * lx, y: (modulo.y || 0) + ly, z: modulo.z + s * lz };
 }
 
 // dove sta un libro, nel mondo: il centro e le sue tre misure
@@ -375,28 +403,30 @@ export function postoDelLibro(modulo, libro) {
 
 const zFila = (j) => -j * PASSO_FILA;
 
-// LA STANZA. Una navata, e ai due lati le corsie fra file di scaffali
-// messe a pettine; i moduli si riempiono girando ogni corsia a ferro di
-// cavallo, sempre da sinistra a destra per chi li guarda, una corsia a
-// sinistra e una a destra man mano che si va in fondo.
-export function pianta(libri = [], modo = "genere") {
-  const reparti = repartiDi(libri, modo);
-  const riempiti = riempi(reparti);
-  const perFaccia = tra(Math.ceil(Math.sqrt(riempiti.length / 4)), 2, 6);
-  // OGNI TIPO COMINCIA IN UNA CORSIA SUA: i fumetti non stanno di fronte ai
-  // romanzi, e l'insegna della corsia dice un tipo solo. Quel che resta
-  // della corsia di prima resta vuoto.
-  const pieni = [];
-  for (const m of riempiti) {
-    const prima = pieni[pieni.length - 1];
-    if (prima && prima.tipo !== m.tipo) while (pieni.length % (2 * perFaccia)) pieni.push(null);
-    pieni.push(m);
-  }
-  const zone = new Set(riempiti.map((m) => m.tipo)).size;
-  const corsie = Math.max(2, Math.ceil(pieni.length / (2 * perFaccia)));
-  const perLato = Math.ceil(corsie / 2);
-  const mezza = NAVATA / 2;
+// LA BIBLIOTECA A PIANI (chiesto dal lettore: «più grande, come una
+// biblioteca antica con piani, una grande sala dove muoversi, lampadari,
+// tutto in stile gotico»): un piano per tipo, scelto da lui (Libri al piano
+// terra, poi Fumetti, poi Manga), attorno a un atrio aperto fino alle volte.
+// Ai piani alti si cammina su ballatoi lungo l'atrio, e si sale e scende per
+// scaloni veri in fondo alla sala; all'ingresso la sala di lettura.
+export const ALTEZZA_PIANO = 3.8;
+// il ballatoio dei piani alti, a sbalzo sull'atrio
+export const BALCONE = 1.1;
+// la sala di lettura all'ingresso, e gli scaloni in fondo
+export const SALA_LETTURA = INGRESSO;
+export const RAMPA = 6.8;
+export const PIANEROTTOLO = 1.6;
+// quanto si sale o si scende in un passo: un gradino si sale, un ballatoio no
+export const SALITA = 0.45;
+const VOLTA = 2.2;
 
+// LA STANZA. Su ogni piano una navata, e ai due lati le corsie fra file di
+// scaffali messe a pettine; i moduli si riempiono girando ogni corsia a ferro
+// di cavallo, sempre da sinistra a destra per chi li guarda, una corsia a
+// sinistra e una a destra man mano che si va in fondo. I piani hanno tutti le
+// stesse file (quelle del piano piu' pieno), cosi' le colonne cadono una
+// sull'altra.
+function postiDelPiano(perFaccia, perLato, mezza) {
   const posti = [];
   for (let j = 0; j < perLato; j++) {
     for (const lato of [-1, 1]) {
@@ -404,85 +434,142 @@ export function pianta(libri = [], modo = "genere") {
       // la faccia che guarda in fondo alla sala (fila j) e quella che
       // guarda l'ingresso (fila j+1): a sinistra si parte dalla prima,
       // a destra dalla seconda, e si torna alla navata dall'altra
-      const versoFondo = (k) => ({
-        corsia,
-        lato,
-        giro: 1,
-        x: lato < 0 ? -(mezza + k) : mezza + k + 1,
-        z: zFila(j),
-      });
-      const versoIngresso = (k) => ({
-        corsia,
-        lato,
-        giro: 0,
-        x: lato < 0 ? -(mezza + k + 1) : mezza + k,
-        z: zFila(j + 1),
-      });
+      const versoFondo = (k) => ({ corsia, lato, giro: 1, x: lato < 0 ? -(mezza + k) : mezza + k + 1, z: zFila(j) });
+      const versoIngresso = (k) => ({ corsia, lato, giro: 0, x: lato < 0 ? -(mezza + k + 1) : mezza + k, z: zFila(j + 1) });
       const andata = [...Array(perFaccia).keys()];
       const ritorno = [...andata].reverse();
       if (lato < 0) posti.push(...andata.map(versoFondo), ...ritorno.map(versoIngresso));
       else posti.push(...andata.map(versoIngresso), ...ritorno.map(versoFondo));
     }
   }
+  return posti;
+}
 
-  const moduli = posti.map((p, i) => {
-    const m = { ...p, indice: i, ...(pieni[i] || { reparto: null, seguito: false, libri: [], targhe: [] }) };
-    // con più tipi, la pastiglia in alto dice anche il tipo: «Warhammer 40K»
-    // può essere un reparto di romanzi e uno di fumetti
-    const zona = ZONE.find((z) => z.id === m.tipo);
-    m.dove = m.reparto && zona && zone > 1 && !m.reparto.startsWith(zona.nome) ? `${zona.nome} · ${m.reparto}` : m.reparto;
-    const davanti = nelMondo(m, SCAFFALE.largo / 2, 0, SCAFFALE.fondo + 0.95);
-    // chi si ferma qui guarda lo scaffale: verso −z a giro 0, verso +z a mezzo giro
-    m.sosta = { x: davanti.x, z: davanti.z, verso: m.giro ? Math.PI : 0 };
-    return m;
-  });
-
-  // le file: la prima ha solo la faccia verso il fondo, l'ultima solo
-  // quella verso l'ingresso, e sta contro il muro
+export function pianta(libri = [], modo = "genere") {
+  const reparti = repartiDi(libri, modo);
+  const riempiti = riempi(reparti);
+  const mezza = NAVATA / 2;
+  // UN PIANO PER TIPO, nell'ordine dei tipi; senza libri, un piano vuoto
+  const tipi = ZONE.filter((z) => riempiti.some((m) => m.tipo === z.id));
+  const piani = (tipi.length ? tipi : [ZONE[0]]).map((z, k) => ({ indice: k, tipo: z.id, nome: z.nome, y: k * ALTEZZA_PIANO, pieni: riempiti.filter((m) => m.tipo === z.id) }));
+  const piu = Math.max(1, ...piani.map((q) => q.pieni.length));
+  const perFaccia = tra(Math.ceil(Math.sqrt(piu / 4)), 2, 6);
+  const perLato = Math.ceil(Math.max(2, Math.ceil(piu / (2 * perFaccia))) / 2);
   const fuori = mezza + perFaccia;
+  const posti = postiDelPiano(perFaccia, perLato, mezza);
+
+  const moduli = [];
+  for (const q of piani) {
+    posti.forEach((p, i) => {
+      const m = { ...p, piano: q.indice, y: q.y, indice: moduli.length, ...(q.pieni[i] || { reparto: null, seguito: false, libri: [], targhe: [] }) };
+      // con piu' piani la pastiglia in alto dice anche il piano: «Warhammer
+      // 40K» puo' essere un reparto di romanzi e uno di fumetti
+      m.dove = m.reparto && piani.length > 1 && !m.reparto.startsWith(q.nome) ? `${q.nome} · ${m.reparto}` : m.reparto;
+      const davanti = nelMondo(m, SCAFFALE.largo / 2, 0, SCAFFALE.fondo + 0.95);
+      // chi si ferma qui guarda lo scaffale: verso −z a giro 0, verso +z a mezzo giro
+      m.sosta = { x: davanti.x, z: davanti.z, y: q.y, verso: m.giro ? Math.PI : 0 };
+      moduli.push(m);
+    });
+  }
+
+  // GLI SCAFFALI NON SI ATTRAVERSANO: la prima fila ha solo la faccia verso
+  // il fondo, l'ultima solo quella verso l'ingresso (dietro ha gli scaloni, o
+  // il muro). Le file sono le stesse a ogni piano, e valgono per tutti.
+  const zFondo = zFila(perLato);
   const ostacoli = [];
   for (let j = 0; j <= perLato; j++) {
     const z0 = zFila(j) - (j < perLato ? SCAFFALE.fondo : 0);
     const z1 = zFila(j) + (j > 0 ? SCAFFALE.fondo : 0);
     ostacoli.push({ x0: -fuori, x1: -mezza, z0, z1 }, { x0: mezza, x1: fuori, z0, z1 });
   }
-  const confini = { x0: -fuori, x1: fuori, z0: zFila(perLato), z1: INGRESSO };
 
-  // GLI ARREDI DELL'INGRESSO, ai due lati di chi entra: un tavolo da
-  // lettura e un leggio. Stanno nella pianta perché non si attraversano.
+  // DOVE SI CAMMINA, piano per piano (`superfici`): il piano terra tutto, i
+  // piani alti sui ballatoi e fra gli scaffali, mai sopra l'atrio. Gli
+  // scaloni sono rampe: due rampe a forbice in fondo alla sala, coi
+  // pianerottoli che legano i ballatoi.
+  const scale = piani.length > 1;
+  // dietro l'ultima fila un corridoio a ogni piano: dalle scale si va ai
+  // ballatoi da li' (senza, il pianerottolo del primo piano era un vicolo cieco)
+  const zScale = zFondo - 1.2;
+  const zLontano = scale ? zScale - RAMPA - PIANEROTTOLO : zFondo;
+  const confini = { x0: -fuori, x1: fuori, z0: zLontano, z1: SALA_LETTURA };
+  const superfici = [{ piano: 0, y: 0, x0: -fuori, x1: fuori, z0: zLontano, z1: SALA_LETTURA }];
+  // (e davanti alla prima fila un passaggio, col parapetto sulla sala di lettura)
+  const davantiAlPrimo = zFila(0) + 1.4;
+  for (const q of piani.slice(1)) {
+    for (const lato of [-1, 1]) {
+      const [a, b] = [lato * (mezza - BALCONE), lato * fuori].sort((x, y) => x - y);
+      superfici.push({ piano: q.indice, y: q.y, x0: a, x1: b, z0: zScale, z1: davantiAlPrimo });
+    }
+  }
+  const rampe = [];
+  if (scale) {
+    const corsia = (lato) => (lato < 0 ? [-mezza + 0.2, -0.2] : [0.2, mezza - 0.2]);
+    for (let k = 0; k < piani.length - 1; k++) {
+      // la rampa pari sale verso il fondo a sinistra, la dispari torna a destra
+      const verso = k % 2 === 0 ? -1 : 1;
+      const [x0, x1] = corsia(verso);
+      const piede = verso < 0 ? zScale : zScale - RAMPA;
+      const cima = verso < 0 ? zScale - RAMPA : zScale;
+      rampe.push({ da: k, a: k + 1, x0, x1, z0: Math.min(piede, cima), z1: Math.max(piede, cima), piede, cima, y0: piani[k].y, y1: piani[k + 1].y });
+      // il pianerottolo dove la rampa arriva: in fondo a tutta larghezza (coi
+      // ballatoi ai lati delle rampe), o un ponte sull'atrio verso la sala
+      const y = piani[k + 1].y;
+      if (verso < 0) {
+        superfici.push({ piano: k + 1, y, x0: -fuori, x1: fuori, z0: zLontano, z1: zScale - RAMPA });
+        for (const lato of [-1, 1]) superfici.push({ piano: k + 1, y, x0: lato < 0 ? -fuori : mezza, x1: lato < 0 ? -mezza : fuori, z0: zScale - RAMPA, z1: zScale });
+      } else superfici.push({ piano: k + 1, y, x0: -mezza, x1: mezza, z0: zScale, z1: zScale + 1.2 });
+    }
+  }
+
+  // LA SALA DI LETTURA, all'ingresso (scelta dal lettore): tavoli, leggii con
+  // le statistiche della biblioteca, mappamondi, poltrone. Stanno nella pianta
+  // perche' non si attraversano.
+  const mezzo = (zFila(0) + 1.4 + SALA_LETTURA) / 2;
   const arredi = [
-    { tipo: "tavolo", x: -(mezza + 1.2), z: INGRESSO - 1.65, mezzo: 0.6 },
-    { tipo: "leggio", x: mezza + 1.2, z: INGRESSO - 1.65, mezzo: 0.4 },
-  ];
-  for (const a of arredi) ostacoli.push({ x0: a.x - a.mezzo, x1: a.x + a.mezzo, z0: a.z - a.mezzo, z1: a.z + a.mezzo, arredo: a.tipo });
+    { tipo: "tavolo", x: -(mezza + 1.6), z: mezzo, mezzo: 0.6, lungo: 1.2 },
+    { tipo: "tavolo", x: mezza + 1.6, z: mezzo, mezzo: 0.6, lungo: 1.2 },
+    { tipo: "leggio", x: -1.4, z: SALA_LETTURA - 2.4, mezzo: 0.35, stat: 0 },
+    { tipo: "leggio", x: 1.4, z: SALA_LETTURA - 2.4, mezzo: 0.35, stat: 1 },
+    { tipo: "leggio", x: -1.4, z: mezzo - 0.6, mezzo: 0.35, stat: 2 },
+    { tipo: "mappamondo", x: -(fuori - 0.8), z: SALA_LETTURA - 1.6, mezzo: 0.4 },
+    { tipo: "mappamondo", x: fuori - 0.8, z: SALA_LETTURA - 1.6, mezzo: 0.4 },
+    { tipo: "poltrona", x: -(mezza + 1.6), z: mezzo + 1.7, mezzo: 0.42, verso: 0 },
+    { tipo: "poltrona", x: mezza + 1.6, z: mezzo + 1.7, mezzo: 0.42, verso: 0 },
+    { tipo: "poltrona", x: -(mezza + 1.6), z: mezzo - 1.7, mezzo: 0.42, verso: Math.PI },
+    { tipo: "poltrona", x: mezza + 1.6, z: mezzo - 1.7, mezzo: 0.42, verso: Math.PI },
+  ].filter((a) => Math.abs(a.x) + a.mezzo < fuori - 0.2);
+  for (const a of arredi) ostacoli.push({ x0: a.x - a.mezzo, x1: a.x + a.mezzo, z0: a.z - (a.lungo || a.mezzo), z1: a.z + (a.lungo || a.mezzo), arredo: a.tipo });
 
-  // un'insegna per corsia, sulla navata: dice i reparti che ci trovi
+  // un'insegna per corsia, sulla navata, a ogni piano: dice i reparti che ci trovi
   const insegne = [];
-  for (let c = 0; c < 2 * perLato; c++) {
-    const suoi = moduli.filter((m) => m.corsia === c);
-    const nomi = [...new Set(suoi.map((m) => m.reparto).filter(Boolean))];
-    if (!nomi.length) continue;
-    const j = Math.floor(c / 2);
-    const tipo = suoi.find((m) => m.reparto)?.tipo;
-    const zona = zone > 1 ? ZONE.find((z) => z.id === tipo)?.nome || null : null;
-    insegne.push({ corsia: c, lato: suoi[0].lato, x: suoi[0].lato * (mezza - 0.55), y: 2.62, z: (zFila(j) + zFila(j + 1)) / 2, nomi, zona });
+  for (const q of piani) {
+    for (let c = 0; c < 2 * perLato; c++) {
+      const suoi = moduli.filter((m) => m.piano === q.indice && m.corsia === c);
+      const nomi = [...new Set(suoi.map((m) => m.reparto).filter(Boolean))];
+      if (!nomi.length) continue;
+      const j = Math.floor(c / 2);
+      insegne.push({ piano: q.indice, corsia: c, lato: suoi[0].lato, x: suoi[0].lato * (mezza - 0.55), y: q.y + 2.62, z: (zFila(j) + zFila(j + 1)) / 2, nomi, zona: piani.length > 1 ? q.nome : null });
+    }
   }
 
-  // e all'ingresso, sul retro della prima fila, una tabella per parte
+  // e sul retro della prima fila, a ogni piano, una tabella per parte
   const tabelle = [];
-  for (const lato of [-1, 1]) {
-    const nomi = [...new Set(moduli.filter((m) => m.lato === lato).map((m) => m.reparto).filter(Boolean))];
-    if (nomi.length) tabelle.push({ lato, x: lato * (mezza + perFaccia / 2), z: zFila(0) + 0.012, nomi });
+  for (const q of piani) {
+    for (const lato of [-1, 1]) {
+      const nomi = [...new Set(moduli.filter((m) => m.piano === q.indice && m.lato === lato).map((m) => m.reparto).filter(Boolean))];
+      if (nomi.length) tabelle.push({ piano: q.indice, lato, x: lato * (mezza + perFaccia / 2), y: q.y, z: zFila(0) + 0.012, nomi });
+    }
   }
 
-  // L'INDICE, per tipo: ogni reparto porta al suo primo modulo, e una grande
-  // saga anche a ognuna delle sue serie (il modulo della sua prima targa)
+  // L'INDICE, per piano: ogni reparto porta al suo primo modulo, e una grande
+  // saga (o un genere coi suoi sottogeneri) anche a ognuna delle sue targhe
   const indice = [];
   for (const m of moduli) {
     if (!m.reparto || m.seguito) continue;
     const r = reparti[m.nReparto];
-    const voce = { nome: m.reparto, modulo: m.indice, quanti: r.quanti, tipo: m.tipo, serie: [] };
-    if (r.grande) {
+    const voce = { nome: m.reparto, modulo: m.indice, quanti: r.quanti, tipo: m.tipo, piano: m.piano, serie: [] };
+    if (r.grande || r.conSotto) {
       for (const n of moduli) {
         if (n.nReparto !== m.nReparto) continue;
         for (const t of n.targhe) if (!voce.serie.some((s) => s.nome === t.serie)) voce.serie.push({ nome: t.serie, modulo: n.indice });
@@ -495,34 +582,73 @@ export function pianta(libri = [], modo = "genere") {
   return {
     moduli,
     ostacoli,
+    superfici,
+    rampe,
     confini,
     insegne,
     tabelle,
     arredi,
     indice,
-    zone: ZONE.filter((z) => riempiti.some((m) => m.tipo === z.id)).map((z) => z.nome),
+    piani: piani.map(({ indice: i, tipo, nome, y }) => ({ indice: i, tipo, nome, y })),
+    zone: piani.length > 1 || riempiti.length ? piani.map((q) => q.nome) : [],
+    soffitto: piani.length * ALTEZZA_PIANO + VOLTA,
+    zScale: scale ? zScale : null,
     perFaccia,
     perLato,
     file: [...Array(perLato + 1).keys()].map(zFila),
-    partenza: { x: 0, z: INGRESSO - 1.1, verso: 0 },
+    partenza: { x: 0, z: SALA_LETTURA - 1.1, y: 0, verso: 0 },
     libri: riempiti.reduce((n, m) => n + m.libri.length, 0),
   };
 }
 
-const libero = (x, z, p, raggio) =>
-  x >= p.confini.x0 + raggio &&
-  x <= p.confini.x1 - raggio &&
-  z >= p.confini.z0 + raggio &&
-  z <= p.confini.z1 - raggio &&
-  !p.ostacoli.some((o) => x > o.x0 - raggio && x < o.x1 + raggio && z > o.z0 - raggio && z < o.z1 + raggio);
+// L'ALTEZZA DEL PAVIMENTO sotto un punto, vicino a dove si e' (`y`): fra le
+// superfici e le rampe che lo coprono, la piu' alta che si raggiunge con un
+// passo. Nessuna: li' non si va (il vuoto dell'atrio, il bordo di una rampa).
+export function quotaSotto(x, z, y, p) {
+  let meglio = null;
+  const prova = (h) => {
+    if (Math.abs(h - y) <= SALITA && (meglio === null || h > meglio)) meglio = h;
+  };
+  for (const s of p.superfici || []) if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1) prova(s.y);
+  for (const r of p.rampe || []) {
+    if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
+    const t = (z - r.piede) / (r.cima - r.piede);
+    prova(r.y0 + Math.min(1, Math.max(0, t)) * (r.y1 - r.y0));
+  }
+  return meglio;
+}
+// il piano su cui si sta, se si sta su un piano (sulle rampe nessuno)
+export const pianoDi = (y) => (Math.abs(y / ALTEZZA_PIANO - Math.round(y / ALTEZZA_PIANO)) < 0.05 ? Math.round(y / ALTEZZA_PIANO) : null);
+
+// DOVE SI PUO' STARE: dentro i muri, ogni bordo del corpo su un pavimento
+// raggiungibile (niente piedi sul vuoto dell'atrio), lontano dagli scaffali
+// del piano in cui si e'.
+function quotaLibera(x, z, y, p, raggio) {
+  if (x < p.confini.x0 + raggio || x > p.confini.x1 - raggio || z < p.confini.z0 + raggio || z > p.confini.z1 - raggio) return null;
+  const h = quotaSotto(x, z, y, p);
+  if (h === null) return null;
+  for (const [dx, dz] of [[-raggio, 0], [raggio, 0], [0, -raggio], [0, raggio]]) if (quotaSotto(x + dx, z + dz, h, p) === null) return null;
+  if (p.ostacoli.some((o) => x > o.x0 - raggio && x < o.x1 + raggio && z > o.z0 - raggio && z < o.z1 + raggio)) return null;
+  return h;
+}
 
 // UN PASSO. I due assi si provano uno alla volta: contro uno scaffale di
-// sbieco si scivola lungo, invece di restare piantati.
+// sbieco si scivola lungo, invece di restare piantati. E l'altezza segue il
+// pavimento: sulle rampe si sale e si scende camminando.
 export function muovi(pos, dx, dz, p, raggio = RAGGIO) {
   let { x, z } = pos;
-  if (libero(x + dx, z, p, raggio)) x += dx;
-  if (libero(x, z + dz, p, raggio)) z += dz;
-  return { x, z };
+  let y = pos.y ?? 0;
+  let h = quotaLibera(x + dx, z, y, p, raggio);
+  if (h !== null) {
+    x += dx;
+    y = h;
+  }
+  h = quotaLibera(x, z + dz, y, p, raggio);
+  if (h !== null) {
+    z += dz;
+    y = h;
+  }
+  return { x, z, y };
 }
 
 // IL TITOLO SUL DORSO, scritto per il lungo. Si scende di corpo finché sta
