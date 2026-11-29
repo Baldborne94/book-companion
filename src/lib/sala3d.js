@@ -60,6 +60,7 @@ import {
   quotaRipiano,
   scrittaDelDorso,
   nomeSullaTarga,
+  righeDelCartiglio,
 } from "./sala.js";
 
 // pixel per metro delle scritte: a un passo dallo scaffale uno schermo da
@@ -837,12 +838,14 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       g.fillStyle = "#d8d8d8";
       g.fillText(nome, (S.fianco + t.x) * FITTO + 5, H - (quotaRipiano(t.ripiano) - S.asse / 2) * FITTO + 1);
     }
-    let corpo = 60;
-    while (corpo > 20 && misura(modulo.reparto, corpo) > W * 0.74) corpo -= 2;
-    g.font = `${peso} ${corpo}px ${carattere}`;
+    // il cartiglio dice i reparti dello scaffale, dall'alto: su una riga, o
+    // su due quando sono piu' d'uno e su una non entrano
+    const righe = righeDelCartiglio(modulo.reparti.map((r) => r.nome), W * 0.74, misura);
+    g.font = `${peso} ${righe.corpo}px ${carattere}`;
     g.textAlign = "center";
     g.fillStyle = "#fff";
-    g.fillText(modulo.reparto, W / 2, H - ((cima + S.alto) / 2) * FITTO + 2);
+    const mezzoCartiglio = H - ((cima + S.alto) / 2) * FITTO + 2;
+    righe.righe.forEach((r, i) => g.fillText(r, W / 2, mezzoCartiglio + (i - (righe.righe.length - 1) / 2) * righe.corpo * 1.1));
 
     posto.trama.needsUpdate = true;
     if (posto.pieno) {
@@ -1399,7 +1402,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       evidenza.scale.set(nuovo.libro.spesso + 0.006, nuovo.libro.alto + 0.006, nuovo.libro.fondo + 0.006);
     }
     evidenza.visible = !!nuovo;
-    su.punta?.(nuovo ? { ...nuovo.libro, reparto: nuovo.modulo.reparto } : null);
+    su.punta?.(nuovo ? nuovo.libro : null);
   }
 
   // il libro tolto dallo scaffale si schiaccia in un punto, e torna com'era
@@ -1559,7 +1562,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     puntato = null;
     evidenza.visible = false;
     su.punta?.(null);
-    su.mano?.({ fase: "preso", libro: { ...scelto.libro, reparto: scelto.modulo.reparto } });
+    su.mano?.({ fase: "preso", libro: scelto.libro });
   }
 
   function passaA(fase) {
@@ -1608,7 +1611,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       g.quaternion.slerpQuaternions(mano.da.giro, tmpGiro, a);
       if (mano.t >= 1) {
         mano.fase = "tenuto";
-        su.mano?.({ fase: "tenuto", libro: { ...mano.libro, reparto: mano.modulo.reparto } });
+        su.mano?.({ fase: "tenuto", libro: mano.libro });
       }
     } else if (mano.fase === "tenuto") {
       posaDaCamera(posaInMano, g.position, g.quaternion);
