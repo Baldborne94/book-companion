@@ -15,6 +15,7 @@ import { disponi, SOLI } from "./ripiani.js";
 import { famigliaDi, SEP } from "../data/generi.js";
 import { tipiDi, tipoDi } from "./library.js";
 import { chiaveAutore, chiaveSaga, riconosci, capitoloDi } from "./sagaBooks.js";
+import { del40k } from "./lexicanum.js";
 
 export const SCAFFALE = {
   largo: 1,
@@ -257,16 +258,80 @@ function perSaga(libri, zona) {
   ];
 }
 
-export function repartiDi(libri = [], modo = "genere") {
-  const tipi = tipiDi(libri);
-  const conMisure = (r) => ({
+// un reparto coi suoi volumi misurati, pronto per i ripiani
+function misurato(r, tipi) {
+  return {
     nome: r.nome,
     tipo: r.tipo,
     grande: !!r.grande,
     conSotto: !!r.conSotto,
+    parti: !!r.parti,
     quanti: r.gruppi.reduce((n, g) => n + g.libri.length, 0),
     gruppi: r.gruppi.map((g) => ({ nome: g.nome, serie: g.serie ?? g.nome, autore: g.tipo === "autore", libri: g.libri.map((b) => ({ libro: b, ...misureDelLibro(b, tipoDi(b, tipi)) })) })),
-  });
+  };
+}
+
+// LA STANZA DI WARHAMMER (chiesta dal lettore, davanti all'Eresia di Horus
+// divisa in parti: «una zona dedicata solo a Warhammer, una sua stanza che
+// quando entri hai solo Warhammer, con tanto di tema»; e poi: «metà stanza
+// il 40K e metà la parte fantasy»). Si entra da una porta della sala grande
+// (`porte`), e i suoi libri nella sala grande non ci sono piu'. Dentro, PER
+// SERIE (scelto dal lettore): ogni serie un reparto con la sua targa grande
+// («THE HORUS HERESY»), le sue parti o i suoi cicli sulle targhette, i
+// romanzi a sé in fondo; il 40K a sinistra, il Fantasy a destra.
+export const STANZA = { biblioteca: "biblioteca", warhammer: "warhammer" };
+export const LATI_WARHAMMER = [
+  { id: "40k", nome: "Warhammer 40K", corto: "40K", dove: "a sinistra" },
+  { id: "fantasy", nome: "Warhammer Fantasy", corto: "Fantasy", dove: "a destra" },
+];
+export const ROMANZI_A_SE = "Romanzi a sé";
+// il Fantasy si dice per nome (saga, serie o titolo), prima del 40K: il
+// riconoscimento del 40K prende ogni «Warhammer» e la «Black Library»
+const FANTASY = /\b(?:warhammer fantasy|fantasy battles?|age of sigmar|old world|gotrek|time of legends|end times|malus darkblade|warhammer chronicles|vampire wars|ulrika|thanquol|mordheim|blood bowl)\b/i;
+export function latoWarhammer(b) {
+  if (!b) return null;
+  if (FANTASY.test([b.saga, b.series, b.title].filter(Boolean).join(" · "))) return "fantasy";
+  return del40k(b) ? "40k" : null;
+}
+
+// PER SERIE: le saghe come in Libreria (`disponi` col riconoscimento), e
+// di ognuna le serie (i cicli) come reparti, con le parti per targhette; i
+// volumi senza serie e i libri soli vanno coi romanzi a sé
+function perSerie(libri) {
+  const inFila = [...libri].sort((a, b) => perNome(String(a.title || ""), String(b.title || "")));
+  const ripiani = disponi(inFila, null, "saga", null, parteDi);
+  const saghe = ripiani.filter((r) => r.id !== SOLI).sort((a, b) => perNome(chiaveSaga(a.nome), chiaveSaga(b.nome)) || perNome(a.nome, b.nome));
+  const soli = [...(ripiani.find((r) => r.id === SOLI)?.libri || [])];
+  const reparti = [];
+  for (const r of saghe) {
+    if (!r.cicli) {
+      reparti.push({ nome: r.nome, gruppi: [{ nome: r.nome, serie: r.nome, libri: r.libri }] });
+      continue;
+    }
+    for (const c of r.cicli) {
+      if (c.nome == null) {
+        soli.push(...(c.parti ? c.parti.flatMap((x) => x.libri) : c.libri));
+        continue;
+      }
+      reparti.push(
+        c.parti
+          ? { nome: c.nome, parti: true, gruppi: c.parti.map((x) => ({ nome: x.nome ?? FUORI_PERCORSO, serie: c.nome, libri: x.libri })) }
+          : { nome: c.nome, gruppi: [{ nome: c.nome, serie: c.nome, libri: c.libri }] }
+      );
+    }
+  }
+  if (soli.length) reparti.push({ nome: ROMANZI_A_SE, gruppi: autoriDi(soli) });
+  return reparti;
+}
+
+export function repartiWarhammer(libri = []) {
+  const tipi = tipiDi(libri);
+  return LATI_WARHAMMER.flatMap((lato) => perSerie(libri.filter((b) => latoWarhammer(b) === lato.id)).map((r) => misurato({ ...r, tipo: lato.id }, tipi))).filter((r) => r.gruppi.length);
+}
+
+export function repartiDi(libri = [], modo = "genere") {
+  const tipi = tipiDi(libri);
+  const conMisure = (r) => misurato(r, tipi);
   if (modo === "autore" || modo === "saga") {
     const perTipo = { libri: [], fumetti: [], manga: [] };
     for (const b of libri) perTipo[tipoDi(b, tipi)].push(b);
@@ -404,6 +469,13 @@ export function riempi(reparti = []) {
   return moduli;
 }
 
+// TOCCARE UNA PORTA: chi spinge contro il muro dell'ingresso davanti a una
+// porta (al piano terra) la attraversa
+export function portaToccata(pos, p, raggio = RAGGIO) {
+  if (Math.abs(pos.y || 0) > SALITA) return null;
+  return (p.porte || []).find((x) => Math.abs(pos.x - x.x) < x.largo / 2 - 0.1 && pos.z >= x.z - raggio - PORTA.soglia) || null;
+}
+
 // l'altezza del piano su cui poggiano i libri; il ripiano 0 è quello in alto
 export const quotaRipiano = (ripiano) => SCAFFALE.base + (SCAFFALE.ripiani - 1 - ripiano) * SCAFFALE.passo;
 
@@ -465,26 +537,89 @@ function postiDelPiano(perFaccia, perLato, mezza) {
   return posti;
 }
 
-export function pianta(libri = [], modo = "genere") {
-  const reparti = repartiDi(libri, modo);
+// LE PORTE fra la sala grande e la stanza di Warhammer: nel muro
+// dell'ingresso, a sinistra di chi entra, alla stessa altezza nelle due
+// stanze (si esce da una e si entra nell'altra davanti alla sua porta);
+// lontana dal mappamondo e dal braciere, che stanno piu' in la' sul muro
+export const PORTA = { largo: 1, scosta: 0.2, soglia: 0.12, davanti: 0.8 };
+const porta = (verso, nome) => ({ verso, nome, x: -(NAVATA / 2 + PORTA.scosta), z: SALA_LETTURA, largo: PORTA.largo });
+
+export function pianta(libri = [], modo = "genere", stanza = STANZA.biblioteca) {
+  const lati = new Map(libri.map((b) => [b, latoWarhammer(b)]));
+  const diWarhammer = libri.filter((b) => lati.get(b));
+  if (stanza === STANZA.warhammer) return piantaWarhammer(diWarhammer);
+  const resto = diWarhammer.length ? libri.filter((b) => !lati.get(b)) : libri;
+  const reparti = repartiDi(resto, modo);
   const riempiti = riempi(reparti);
-  const mezza = NAVATA / 2;
   // UN PIANO PER TIPO, nell'ordine dei tipi; senza libri, un piano vuoto
   const tipi = ZONE.filter((z) => riempiti.some((m) => m.tipo === z.id));
   const piani = (tipi.length ? tipi : [ZONE[0]]).map((z, k) => ({ indice: k, tipo: z.id, nome: z.nome, y: k * ALTEZZA_PIANO, pieni: riempiti.filter((m) => m.tipo === z.id) }));
   const piu = Math.max(1, ...piani.map((q) => q.pieni.length));
   const perFaccia = tra(Math.ceil(Math.sqrt(piu / 4)), 2, 6);
   const perLato = Math.ceil(Math.max(2, Math.ceil(piu / (2 * perFaccia))) / 2);
+  return edificio({
+    stanza: STANZA.biblioteca,
+    reparti,
+    riempiti,
+    piani,
+    perFaccia,
+    perLato,
+    assegna: (q, posti) => posti.map((_, i) => q.pieni[i]),
+    // con piu' piani la pastiglia in alto dice anche il piano: «Warhammer
+    // 40K» puo' essere un reparto di romanzi e uno di fumetti
+    zonaDi: (m, q) => (piani.length > 1 ? q.nome : null),
+    sezioni: piani.filter((q) => q.pieni.length).map((q) => ({ id: q.tipo, nome: q.nome, piano: q.indice })),
+    porte: diWarhammer.length ? [porta(STANZA.warhammer, "La stanza di Warhammer")] : [],
+  });
+}
+
+// LA STANZA DI WARHAMMER: un piano solo; con 40K e Fantasy, il 40K negli
+// scaffali di sinistra e il Fantasy in quelli di destra, ognuno coi suoi
+// moduli di fila; con uno solo dei due, tutti gli scaffali per lui
+function piantaWarhammer(libri) {
+  const reparti = repartiWarhammer(libri);
+  const riempiti = riempi(reparti);
+  const sx = riempiti.filter((m) => m.tipo === LATI_WARHAMMER[0].id);
+  const dx = riempiti.filter((m) => m.tipo === LATI_WARHAMMER[1].id);
+  const divisa = sx.length > 0 && dx.length > 0;
+  const piu = Math.max(1, divisa ? Math.max(sx.length, dx.length) : Math.ceil(riempiti.length / 2));
+  const perFaccia = tra(Math.ceil(Math.sqrt(piu / 2)), 2, 6);
+  const perLato = Math.max(1, Math.ceil(piu / (2 * perFaccia)));
+  const corto = (id) => LATI_WARHAMMER.find((l) => l.id === id)?.corto;
+  return edificio({
+    stanza: STANZA.warhammer,
+    reparti,
+    riempiti,
+    piani: [{ indice: 0, tipo: STANZA.warhammer, nome: "Warhammer", y: 0, pieni: riempiti }],
+    perFaccia,
+    perLato,
+    assegna: (q, posti) => {
+      if (!divisa) return posti.map((_, i) => riempiti[i]);
+      let i = 0;
+      let j = 0;
+      return posti.map((x) => (x.lato < 0 ? sx[i++] : dx[j++]));
+    },
+    zonaDi: (m) => (divisa && m?.tipo ? corto(m.tipo) : null),
+    sezioni: LATI_WARHAMMER.filter((l) => riempiti.some((m) => m.tipo === l.id)).map((l) => ({ id: l.id, nome: l.nome, dove: divisa ? l.dove : null })),
+    porte: [porta(STANZA.biblioteca, "La biblioteca")],
+  });
+}
+
+// L'EDIFICIO: dato chi sta su quale piano, gli scaffali al loro posto, le
+// file, dove si cammina, le scale, la sala di lettura, insegne, tabelle e
+// l'indice. Lo stesso per la sala grande e per la stanza di Warhammer.
+function edificio({ stanza, reparti, riempiti, piani, perFaccia, perLato, assegna, zonaDi, sezioni, porte }) {
+  const mezza = NAVATA / 2;
   const fuori = mezza + perFaccia;
   const posti = postiDelPiano(perFaccia, perLato, mezza);
 
   const moduli = [];
   for (const q of piani) {
+    const suoi = assegna(q, posti);
     posti.forEach((p, i) => {
-      const m = { ...p, piano: q.indice, y: q.y, indice: moduli.length, ...(q.pieni[i] || { reparto: null, reparti: [], libri: [], targhe: [] }) };
-      // con piu' piani la pastiglia in alto dice anche il piano: «Warhammer
-      // 40K» puo' essere un reparto di romanzi e uno di fumetti
-      m.dove = m.reparto && piani.length > 1 && !m.reparti.every((r) => r.nome.startsWith(q.nome)) ? `${q.nome} · ${m.reparto}` : m.reparto;
+      const m = { ...p, piano: q.indice, y: q.y, indice: moduli.length, ...(suoi[i] || { reparto: null, reparti: [], libri: [], targhe: [] }) };
+      const zona = m.reparto ? zonaDi(m, q) : null;
+      m.dove = zona && !m.reparti.every((r) => r.nome.startsWith(zona)) ? `${zona} · ${m.reparto}` : m.reparto;
       const davanti = nelMondo(m, SCAFFALE.largo / 2, 0, SCAFFALE.fondo + 0.95);
       // chi si ferma qui guarda lo scaffale: verso −z a giro 0, verso +z a mezzo giro
       m.sosta = { x: davanti.x, z: davanti.z, y: q.y, verso: m.giro ? Math.PI : 0 };
@@ -552,8 +687,9 @@ export function pianta(libri = [], modo = "genere") {
     { tipo: "leggio", x: -1.4, z: SALA_LETTURA - 2.4, mezzo: 0.35, stat: 0 },
     { tipo: "leggio", x: 1.4, z: SALA_LETTURA - 2.4, mezzo: 0.35, stat: 1 },
     { tipo: "leggio", x: -1.4, z: mezzo - 0.6, mezzo: 0.35, stat: 2 },
-    { tipo: "mappamondo", x: -(fuori - 0.8), z: SALA_LETTURA - 1.6, mezzo: 0.4 },
-    { tipo: "mappamondo", x: fuori - 0.8, z: SALA_LETTURA - 1.6, mezzo: 0.4 },
+    // nella stanza di Warhammer al posto dei mappamondi due bracieri
+    { tipo: stanza === STANZA.warhammer ? "braciere" : "mappamondo", x: -(fuori - 0.8), z: SALA_LETTURA - 1.6, mezzo: 0.4 },
+    { tipo: stanza === STANZA.warhammer ? "braciere" : "mappamondo", x: fuori - 0.8, z: SALA_LETTURA - 1.6, mezzo: 0.4 },
     { tipo: "poltrona", x: -(mezza + 1.6), z: mezzo + 1.7, mezzo: 0.42, verso: 0 },
     { tipo: "poltrona", x: mezza + 1.6, z: mezzo + 1.7, mezzo: 0.42, verso: 0 },
     { tipo: "poltrona", x: -(mezza + 1.6), z: mezzo - 1.7, mezzo: 0.42, verso: Math.PI },
@@ -569,7 +705,7 @@ export function pianta(libri = [], modo = "genere") {
       const nomi = [...new Set(suoi.flatMap((m) => m.reparti.map((r) => r.nome)))];
       if (!nomi.length) continue;
       const j = Math.floor(c / 2);
-      insegne.push({ piano: q.indice, corsia: c, lato: suoi[0].lato, x: suoi[0].lato * (mezza - 0.55), y: q.y + 2.62, z: (zFila(j) + zFila(j + 1)) / 2, nomi, zona: piani.length > 1 ? q.nome : null });
+      insegne.push({ piano: q.indice, corsia: c, lato: suoi[0].lato, x: suoi[0].lato * (mezza - 0.55), y: q.y + 2.62, z: (zFila(j) + zFila(j + 1)) / 2, nomi, zona: zonaDi(suoi.find((m) => m.reparto), q) });
     }
   }
 
@@ -590,9 +726,11 @@ export function pianta(libri = [], modo = "genere") {
       if (e.seguito) continue;
       const r = reparti[e.n];
       const voce = { nome: e.nome, modulo: m.indice, ripiano: e.ripiano, quanti: r.quanti, tipo: m.tipo, piano: m.piano, serie: [] };
-      if (r.grande || r.conSotto) {
+      if (r.grande || r.conSotto || r.parti) {
+        // in una serie a parti (l'Eresia, nella stanza di Warhammer) la mappa porta alle parti
+        const nomeDi = (t) => (r.parti ? t.nome : t.serie);
         for (const n of moduli) {
-          for (const t of n.targhe) if (t.n === e.n && !voce.serie.some((s) => s.nome === t.serie)) voce.serie.push({ nome: t.serie, modulo: n.indice });
+          for (const t of n.targhe) if (t.n === e.n && !voce.serie.some((s) => s.nome === nomeDi(t))) voce.serie.push({ nome: nomeDi(t), modulo: n.indice });
         }
         if (voce.serie.length < 2) voce.serie = [];
       }
@@ -600,7 +738,13 @@ export function pianta(libri = [], modo = "genere") {
     }
   }
 
+  const partenza = { x: 0, z: SALA_LETTURA - 1.1, y: 0, verso: 0 };
   return {
+    stanza,
+    sezioni,
+    porte,
+    // chi arriva da una porta comincia davanti a lei, voltato verso la sala
+    arrivo: porte.length ? { x: porte[0].x, z: SALA_LETTURA - PORTA.davanti, y: 0, verso: 0 } : partenza,
     moduli,
     ostacoli,
     superfici,
@@ -617,7 +761,7 @@ export function pianta(libri = [], modo = "genere") {
     perFaccia,
     perLato,
     file: [...Array(perLato + 1).keys()].map(zFila),
-    partenza: { x: 0, z: SALA_LETTURA - 1.1, y: 0, verso: 0 },
+    partenza,
     libri: riempiti.reduce((n, m) => n + m.libri.length, 0),
   };
 }

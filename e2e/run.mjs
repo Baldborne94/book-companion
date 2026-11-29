@@ -5291,6 +5291,45 @@ const SCENE = [
     },
   },
   {
+    // LA STANZA DI WARHAMMER (chiesta dal lettore: «una sua stanza che quando
+    // entri hai solo Warhammer»): i libri del 40K lasciano la sala grande per
+    // la loro stanza, ci si va dalla mappa, e la porta riporta indietro a piedi
+    nome: "la stanza di Warhammer: il 40K ha la sua stanza, ci si va dalla mappa e si torna a piedi dalla porta",
+    async fai() {
+      const avvio = await lanciaBrowser(["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]);
+      if (avvio.saltato) throw new Error(avvio.saltato);
+      try {
+        const d = await dispositivo(avvio.browser, { misura: { viewport: { width: 900, height: 560 } }, prima: "delete Element.prototype.requestPointerLock;" });
+        const { p } = d;
+        await importa(p, "La nebbia.epub", await epub(), "application/epub+zip");
+        await importa(p, "Horus Rising.epub", await epub({ titolo: "Horus Rising", autore: "Dan Abnett" }), "application/epub+zip");
+        await p.getByRole("button", { name: /Entra nella sala/ }).click();
+        const sala = p.locator("canvas[aria-label='La sala della biblioteca']").locator("..");
+        await finche(() => sala.getByRole("button", { name: "Entra", exact: true }).count(), 30000, "la sala non si apre");
+        const testo = (await sala.innerText()).replace(/\s+/g, " ");
+        if (!/1 libro sugli scaffali/.test(testo)) throw new Error(`nella sala grande c'è ancora il libro del 40K: ${testo.slice(0, 200)}`);
+        if (!/hanno una stanza loro/.test(testo)) throw new Error("la sala grande non dice della stanza di Warhammer");
+        await sala.getByRole("button", { name: /Vai nella stanza di Warhammer/ }).first().click();
+        await finche(() => sala.getByRole("heading", { name: "La stanza di Warhammer" }).count(), 30000, "la mappa non porta nella stanza di Warhammer");
+        await finche(async () => /1 libro di Warhammer/.test(await sala.innerText()), 10000, "la stanza non dice il suo libro");
+        await sala.getByRole("button", { name: /^(Entra|Riprendi)$/ }).click();
+        await finche(async () => !(await sala.getByRole("heading", { name: "La stanza di Warhammer" }).count()), 10000, "il pannello della stanza non se ne va");
+        // si e' davanti alla porta, voltati verso la stanza: un passo indietro e si attraversa
+        await p.keyboard.down("ArrowDown");
+        await aspetta(1500);
+        await p.keyboard.up("ArrowDown");
+        await finche(() => sala.getByRole("button", { name: "Mappa" }).count(), 30000, "attraversata la porta, la sala non torna");
+        await sala.getByRole("button", { name: "Mappa" }).click();
+        await finche(() => sala.getByRole("button", { name: /Vai nella stanza di Warhammer/ }).count(), 10000, "a piedi dalla porta non si torna nella biblioteca");
+        if (await sala.getByRole("heading", { name: "La stanza di Warhammer" }).count()) throw new Error("dopo la porta si è ancora nella stanza di Warhammer");
+        await d.ctx.close();
+        return { guasti: d.guasti };
+      } finally {
+        await avvio.browser.close().catch(() => {});
+      }
+    },
+  },
+  {
     // COMPLETA LE SCHEDE (chiesto dal lettore: «puoi identificare tu
     // l'autore, il genere, la saga e distinguere tra serie e libri
     // singoli?»). Le risposte del finto Hardcover sono quelle vere del 28

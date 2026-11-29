@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
-import { pianta, MODI, ZONE, modoDellaSala, ricordaModo } from "../lib/sala.js";
+import { pianta, MODI, modoDellaSala, ricordaModo, STANZA, latoWarhammer } from "../lib/sala.js";
+import { posterDellaStanza } from "../lib/posterSala.js";
+import { immagineDi, FANDOM } from "../lib/lexicanum.js";
 import { creaSala } from "../lib/sala3d.js";
 import { getProgress, getStatus, getFinished } from "../lib/library.js";
 import { statisticheSala } from "../lib/statisticheSala.js";
@@ -51,6 +53,15 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   const [chino, setChino] = useState(false);
   // come stanno gli scaffali: per genere, per autore o per saga (`MODI`)
   const [modo, setModo] = useState(modoDellaSala);
+  // LA STANZA in cui si e': la sala grande o quella di Warhammer (`STANZA`);
+  // chi passa da una porta comincia davanti alla porta dell'altra stanza
+  const [stanza, setStanza] = useState(STANZA.biblioteca);
+  const [viaPorta, setViaPorta] = useState(false);
+  const vaiNellaStanza = (verso) => {
+    setViaPorta(true);
+    setElenco(false);
+    setStanza(verso);
+  };
   const sbloccatoAlle = useRef(0);
 
   // LA PIANTA SI FA QUANDO SI ENTRA, E QUANDO SI CAMBIA DISPOSIZIONE: non a
@@ -60,7 +71,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   // che cambia durante la visita si vede alla prossima entrata.
   const libri = useRef(books);
   libri.current = books;
-  const p = useMemo(() => pianta(libri.current, modo), [modo]);
+  const p = useMemo(() => pianta(libri.current, modo, stanza), [modo, stanza]);
+  const warhammer = p.stanza === STANZA.warhammer;
   // UNA TELA NUOVA PER OGNI SALA: chi se ne va rende il contesto 3D
   // (`forceContextLoss`), e una sala ricostruita sulla stessa tela (cambio di
   // disposizione) lo trovava perso e diceva che il browser non sa disegnare
@@ -75,6 +87,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     let scena = null;
     let dopo = null;
     const perId = new Map(libri.current.map((b) => [b.id, b]));
+    // gli indirizzi delle immagini dei poster, da rendere quando si esce
+    const indirizzi = [];
     setPronta(false);
     setGuasto(null);
     // le scritte dei dorsi si disegnano col carattere dei titoli: prima deve esserci
@@ -83,13 +97,33 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
       .then(() => {
         if (!viva || !tela.current) return;
         try {
-          scena = creaSala(tela.current, p, {
+          scena = creaSala(tela.current, viaPorta ? { ...p, partenza: p.arrivo } : p, {
             // le statistiche sui leggii della sala di lettura
             statistiche: statisticheSala(libri.current, { statoDi: getStatus, finitoIl: getFinished }),
             colori: { fondo: C.bg, accento: C.accent, arcano: C.arcane },
             carattere: FONT_TITLE,
             calmo: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
             copertina: (id) => (perId.has(id) ? miniaturaDi(perId.get(id)) : null),
+            // i poster della stanza di Warhammer (`lib/posterSala.js`)
+            poster: warhammer
+              ? (lati) => {
+                  const suoi = p.moduli.flatMap((m) => m.libri.map((b) => perId.get(b.id))).filter(Boolean);
+                  return posterDellaStanza({
+                    lati,
+                    serie40k: p.indice.filter((r) => r.tipo === "40k").map((r) => r.nome),
+                    libri40k: suoi.filter((b) => latoWarhammer(b) === "40k"),
+                    libriFantasy: suoi.filter((b) => latoWarhammer(b) === "fantasy"),
+                    immagine: async (titolo) => {
+                      const blob = await immagineDi(titolo, undefined, FANDOM);
+                      if (!blob || !viva) return null;
+                      const url = URL.createObjectURL(blob);
+                      indirizzi.push(url);
+                      return url;
+                    },
+                    copertina: (libro) => miniaturaDi(libro),
+                  });
+                }
+              : null,
             su: {
               stato: (s) => {
                 if (!s.bloccato) sbloccatoAlle.current = Date.now();
@@ -104,6 +138,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                 document.exitPointerLock?.();
               },
               dove: setDove,
+              // una porta varcata: si passa nell'altra stanza
+              porta: vaiNellaStanza,
               guasto: () => setGuasto("persa"),
               scheda: (libro) => azioni.current.onOpenBook?.(libro.id),
               mano: (m) => {
@@ -131,6 +167,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     return () => {
       viva = false;
       clearTimeout(dopo);
+      for (const u of indirizzi) URL.revokeObjectURL(u);
       scena?.distruggi();
       sala.current = null;
     };
@@ -204,17 +241,18 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   const voce = { ...tasto, borderRadius: R.tondo };
   const mappa = (
     <div style={{ textAlign: "left" }}>
-      {ZONE.map((z) => {
+      {p.sezioni.map((z) => {
         const suoi = p.indice.filter((r) => r.tipo === z.id);
         if (!suoi.length) return null;
-        const piano = p.piani.find((q) => q.tipo === z.id);
         const grandi = suoi.filter((r) => r.serie.length);
         const altri = suoi.filter((r) => !r.serie.length);
+        // la sezione dice dove sta: il piano nella sala grande, il lato nella stanza di Warhammer
+        const dove = warhammer ? z.dove : p.piani.length > 1 ? NOMI_PIANI[z.piano ?? 0] : null;
         return (
           <section key={z.id} style={{ marginBottom: 14 }}>
-            {p.zone.length > 1 && (
+            {p.sezioni.length > 1 && (
               <h3 style={{ fontFamily: FONT_TITLE, fontSize: F.titoletto, fontWeight: 600, color: C.accent, margin: "0 0 8px" }}>
-                {z.nome} <span style={{ fontSize: F.nota, color: C.muted, fontWeight: 400 }}>· {NOMI_PIANI[piano?.indice ?? 0]}</span>
+                {z.nome} {dove && <span style={{ fontSize: F.nota, color: C.muted, fontWeight: 400 }}>· {dove}</span>}
               </h3>
             )}
             {grandi.map((r) => (
@@ -239,6 +277,14 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
           </section>
         );
       })}
+      {/* l'altra stanza, dalla mappa come dalla porta */}
+      {p.porte.length > 0 && (
+        <div style={{ marginTop: 6 }}>
+          <button style={{ ...voce, fontWeight: 600, color: C.accent }} onClick={() => vaiNellaStanza(p.porte[0].verso)}>
+            {warhammer ? "🏛 Torna nella biblioteca" : "⚔ Vai nella stanza di Warhammer"}
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -324,7 +370,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               textAlign: "center",
             }}
           >
-            <h2 style={{ fontFamily: FONT_TITLE, fontSize: F.grande, fontWeight: 600, color: C.text, margin: "0 0 6px" }}>La sala</h2>
+            <h2 style={{ fontFamily: FONT_TITLE, fontSize: F.grande, fontWeight: 600, color: C.text, margin: "0 0 6px" }}>{warhammer ? "La stanza di Warhammer" : "La sala"}</h2>
             {guasto ? (
               <p style={{ color: C.muted, fontSize: F.corpo, margin: "0 0 18px" }}>
                 {guasto === "webgl"
@@ -344,10 +390,14 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             ) : (
               <>
                 <p style={{ color: C.muted, fontSize: F.nota, margin: "0 0 18px" }}>
-                  {p.libri > 0
+                  {warhammer
+                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} di Warhammer, per serie${p.sezioni.length > 1 ? ": il 40K a sinistra, il Fantasy a destra" : ""}. La porta accanto all'ingresso riporta alla biblioteca.`
+                    : p.libri > 0
                     ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, ${COME[modo]}.${p.piani.length > 1 ? ` ${p.piani.map((q) => `${q.nome} al ${NOMI_PIANI[q.indice]}`).join(", ")}: in fondo alla sala gli scaloni, e la mappa (M) ci porta dritta.` : ""}`
                     : "Gli scaffali sono vuoti: i libri che aggiungi in Libreria li trovi qui."}
+                  {!warhammer && p.porte.length > 0 && " I libri di Warhammer hanno una stanza loro: la porta a sinistra dell'ingresso."}
                 </p>
+                {!warhammer && (
                 <div role="group" aria-label="Come stanno gli scaffali" style={{ display: "inline-flex", flexWrap: "wrap", justifyContent: "center", borderRadius: R.tondo, border: `1px solid ${C.border}`, overflow: "hidden", marginBottom: 18 }}>
                   {MODI.map((m) => {
                     const attivo = m.id === modo;
@@ -373,6 +423,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                     );
                   })}
                 </div>
+                )}
                 <div>
                   <button style={principale} onClick={entra}>{entrato ? "Riprendi" : "Entra"}</button>
                 </div>
