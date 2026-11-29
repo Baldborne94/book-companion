@@ -329,29 +329,47 @@ function perSottogenere(r) {
   return { conSotto: true, gruppi: nomi.map((k) => ({ nome: k || SENZA_SOTTOGENERE, libri: autoriDi(per.get(k)).flatMap((g) => g.libri) })) };
 }
 
-// SUI RIPIANI. Ogni reparto comincia da un modulo suo; un gruppo (un
-// autore, una saga) non comincia in fondo a un ripiano dove non entrerebbe
-// nemmeno il suo primo libro, e la sua targa si ripete a ogni ripiano su cui
-// prosegue. Sul libro resta il suo autore vero, che l'etichetta dice quando
-// lo punti: in una saga la targa dice la saga.
+// SUI RIPIANI. Un reparto comincia dal primo ripiano libero, anche a meta'
+// di uno scaffale (chiesto dal lettore, davanti a Malazan su due ripiani di
+// cinque: «nello stesso scaffale possiamo metterci piu' saghe sui ripiani per
+// non lasciarle completamente vuote»): mai sullo stesso ripiano di un altro
+// reparto, e un tipo nuovo comincia uno scaffale suo (e' un altro piano).
+// Il cartiglio in cima dice i reparti dello scaffale (`reparti`, dall'alto),
+// e una saga che cresce spinge avanti quelle dopo. Un gruppo (un autore, una
+// saga) non comincia in fondo a un ripiano dove non entrerebbe nemmeno il suo
+// primo libro, e la sua targa si ripete a ogni ripiano su cui prosegue. Sul
+// libro resta il suo autore vero, che l'etichetta dice quando lo punti: in
+// una saga la targa dice la saga.
+export const nomeDelloScaffale = (reparti = []) => reparti.map((r) => r.nome).join(" · ") || null;
 export function riempi(reparti = []) {
   const moduli = [];
+  let modulo = null;
+  let ripiano = 0;
+  let x = 0;
+  const nuovoModulo = (tipo) => {
+    modulo = { tipo, reparti: [], libri: [], targhe: [] };
+    moduli.push(modulo);
+    ripiano = 0;
+    x = 0;
+  };
+  // il reparto che sta riempiendo questo scaffale: chi prosegue da quello
+  // prima e' un seguito
+  const entra = (reparto, n, seguito) => modulo.reparti.push({ nome: reparto.nome, n, ripiano, seguito });
   reparti.forEach((reparto, n) => {
-    let modulo = null;
-    let ripiano = 0;
-    let x = 0;
-    const nuovoModulo = () => {
-      modulo = { reparto: reparto.nome, nReparto: n, tipo: reparto.tipo, seguito: !!modulo, libri: [], targhe: [] };
-      moduli.push(modulo);
-      ripiano = 0;
+    if (!modulo || modulo.tipo !== reparto.tipo || ripiano + 1 >= SCAFFALE.ripiani) nuovoModulo(reparto.tipo);
+    else if (modulo.libri.length) {
+      ripiano += 1;
       x = 0;
-    };
+    }
+    entra(reparto, n, false);
     const aCapo = () => {
       ripiano += 1;
       x = 0;
-      if (ripiano >= SCAFFALE.ripiani) nuovoModulo();
+      if (ripiano >= SCAFFALE.ripiani) {
+        nuovoModulo(reparto.tipo);
+        entra(reparto, n, true);
+      }
     };
-    nuovoModulo();
     for (const gruppo of reparto.gruppi) {
       if (x > 0) x += STACCO;
       let targa = null;
@@ -361,7 +379,7 @@ export function riempi(reparti = []) {
           targa = null;
         }
         if (!targa) {
-          targa = { ripiano, x, largo: 0, nome: gruppo.nome, serie: gruppo.serie ?? gruppo.nome };
+          targa = { ripiano, x, largo: 0, nome: gruppo.nome, serie: gruppo.serie ?? gruppo.nome, n };
           modulo.targhe.push(targa);
         }
         modulo.libri.push({
@@ -369,6 +387,7 @@ export function riempi(reparti = []) {
           titolo: String(v.libro.title || "").trim(),
           autore: String(v.libro.author || "").trim(),
           gruppo: gruppo.nome,
+          reparto: reparto.nome,
           ripiano,
           x,
           alto: v.alto,
@@ -381,6 +400,7 @@ export function riempi(reparti = []) {
       }
     }
   });
+  for (const m of moduli) m.reparto = nomeDelloScaffale(m.reparti);
   return moduli;
 }
 
@@ -461,10 +481,10 @@ export function pianta(libri = [], modo = "genere") {
   const moduli = [];
   for (const q of piani) {
     posti.forEach((p, i) => {
-      const m = { ...p, piano: q.indice, y: q.y, indice: moduli.length, ...(q.pieni[i] || { reparto: null, seguito: false, libri: [], targhe: [] }) };
+      const m = { ...p, piano: q.indice, y: q.y, indice: moduli.length, ...(q.pieni[i] || { reparto: null, reparti: [], libri: [], targhe: [] }) };
       // con piu' piani la pastiglia in alto dice anche il piano: «Warhammer
       // 40K» puo' essere un reparto di romanzi e uno di fumetti
-      m.dove = m.reparto && piani.length > 1 && !m.reparto.startsWith(q.nome) ? `${q.nome} · ${m.reparto}` : m.reparto;
+      m.dove = m.reparto && piani.length > 1 && !m.reparti.every((r) => r.nome.startsWith(q.nome)) ? `${q.nome} · ${m.reparto}` : m.reparto;
       const davanti = nelMondo(m, SCAFFALE.largo / 2, 0, SCAFFALE.fondo + 0.95);
       // chi si ferma qui guarda lo scaffale: verso −z a giro 0, verso +z a mezzo giro
       m.sosta = { x: davanti.x, z: davanti.z, y: q.y, verso: m.giro ? Math.PI : 0 };
@@ -546,7 +566,7 @@ export function pianta(libri = [], modo = "genere") {
   for (const q of piani) {
     for (let c = 0; c < 2 * perLato; c++) {
       const suoi = moduli.filter((m) => m.piano === q.indice && m.corsia === c);
-      const nomi = [...new Set(suoi.map((m) => m.reparto).filter(Boolean))];
+      const nomi = [...new Set(suoi.flatMap((m) => m.reparti.map((r) => r.nome)))];
       if (!nomi.length) continue;
       const j = Math.floor(c / 2);
       insegne.push({ piano: q.indice, corsia: c, lato: suoi[0].lato, x: suoi[0].lato * (mezza - 0.55), y: q.y + 2.62, z: (zFila(j) + zFila(j + 1)) / 2, nomi, zona: piani.length > 1 ? q.nome : null });
@@ -557,7 +577,7 @@ export function pianta(libri = [], modo = "genere") {
   const tabelle = [];
   for (const q of piani) {
     for (const lato of [-1, 1]) {
-      const nomi = [...new Set(moduli.filter((m) => m.piano === q.indice && m.lato === lato).map((m) => m.reparto).filter(Boolean))];
+      const nomi = [...new Set(moduli.filter((m) => m.piano === q.indice && m.lato === lato).flatMap((m) => m.reparti.map((r) => r.nome)))];
       if (nomi.length) tabelle.push({ piano: q.indice, lato, x: lato * (mezza + perFaccia / 2), y: q.y, z: zFila(0) + 0.012, nomi });
     }
   }
@@ -566,17 +586,18 @@ export function pianta(libri = [], modo = "genere") {
   // saga (o un genere coi suoi sottogeneri) anche a ognuna delle sue targhe
   const indice = [];
   for (const m of moduli) {
-    if (!m.reparto || m.seguito) continue;
-    const r = reparti[m.nReparto];
-    const voce = { nome: m.reparto, modulo: m.indice, quanti: r.quanti, tipo: m.tipo, piano: m.piano, serie: [] };
-    if (r.grande || r.conSotto) {
-      for (const n of moduli) {
-        if (n.nReparto !== m.nReparto) continue;
-        for (const t of n.targhe) if (!voce.serie.some((s) => s.nome === t.serie)) voce.serie.push({ nome: t.serie, modulo: n.indice });
+    for (const e of m.reparti) {
+      if (e.seguito) continue;
+      const r = reparti[e.n];
+      const voce = { nome: e.nome, modulo: m.indice, ripiano: e.ripiano, quanti: r.quanti, tipo: m.tipo, piano: m.piano, serie: [] };
+      if (r.grande || r.conSotto) {
+        for (const n of moduli) {
+          for (const t of n.targhe) if (t.n === e.n && !voce.serie.some((s) => s.nome === t.serie)) voce.serie.push({ nome: t.serie, modulo: n.indice });
+        }
+        if (voce.serie.length < 2) voce.serie = [];
       }
-      if (voce.serie.length < 2) voce.serie = [];
+      indice.push(voce);
     }
-    indice.push(voce);
   }
 
   return {
@@ -694,4 +715,36 @@ export function nomeSullaTarga(nome, largo, misura, corpo) {
   if (misura(intero, corpo) <= largo) return intero;
   const cognome = intero.includes(",") ? intero.split(",")[0].trim() : intero.split(" ").pop();
   return cognome && cognome !== intero && misura(cognome, corpo) <= largo ? cognome : "";
+}
+
+// IL CARTIGLIO in cima allo scaffale dice i suoi reparti, dall'alto: su una
+// riga finche' il corpo resta grande, poi su due righe divise fra un nome e
+// l'altro, poi piu' piccolo; e una riga che a `CORPO_MIN_CARTIGLIO` non entra
+// ancora si accorcia coi puntini (prima si scendeva sotto il bordo).
+export const CORPO_MIN_CARTIGLIO = 20;
+const UNA_RIGA_MIN = 34;
+export function righeDelCartiglio(nomi = [], largo, misura) {
+  const una = nomi.join(" · ");
+  if (!una) return { corpo: 60, righe: [] };
+  for (let corpo = 60; corpo >= (nomi.length > 1 ? UNA_RIGA_MIN : CORPO_MIN_CARTIGLIO); corpo -= 2) if (misura(una, corpo) <= largo) return { corpo, righe: [una] };
+  let righe = [una];
+  if (nomi.length > 1) {
+    let meglio = null;
+    for (let i = 1; i < nomi.length; i++) {
+      const due = [nomi.slice(0, i).join(" · "), nomi.slice(i).join(" · ")];
+      const piu = Math.max(...due.map((r) => misura(r, 40)));
+      if (!meglio || piu < meglio.piu) meglio = { piu, due };
+    }
+    righe = meglio.due;
+  }
+  for (let corpo = righe.length > 1 ? 52 : 60; corpo >= CORPO_MIN_CARTIGLIO; corpo -= 2) if (righe.every((r) => misura(r, corpo) <= largo)) return { corpo, righe };
+  const corpo = CORPO_MIN_CARTIGLIO;
+  return {
+    corpo,
+    righe: righe.map((r) => {
+      let corto = r;
+      while (corto.length > 1 && misura(`${corto}…`, corpo) > largo) corto = corto.slice(0, -1).trimEnd();
+      return corto.length < r.length ? `${corto}…` : r;
+    }),
+  };
 }

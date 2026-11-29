@@ -18,6 +18,8 @@ import {
   VOLUMI_A_SE,
   FUORI_PERCORSO,
   SAGA_GRANDE,
+  righeDelCartiglio,
+  CORPO_MIN_CARTIGLIO,
   pianta,
   repartiDi,
   riempi,
@@ -202,12 +204,29 @@ export default async function (t) {
     t.eq("una grande saga senza serie è una voce sola", p.indice.find((r) => r.nome === "One Piece")?.serie.length, 0);
     t.c("e le altre voci non hanno serie", p.indice.filter((r) => r.nome !== "Kingdom").every((r) => !r.serie.length), "");
     t.c("ognuna al modulo della sua prima targa", kingdom?.serie.every((x) => p.moduli[x.modulo].targhe.some((g) => g.serie === x.nome)), "");
-    t.eq("la pastiglia dice anche il tipo", p.moduli[kingdom.modulo].dove, "Manga · Kingdom");
-    t.eq("ma non due volte", p.moduli.find((m) => m.reparto === "Fumetti singoli")?.dove, "Fumetti singoli");
+    t.c("la pastiglia dice anche il tipo", p.moduli[kingdom.modulo].dove.startsWith("Manga · Kingdom"), p.moduli[kingdom.modulo].dove);
+    const singoli = p.moduli.find((m) => m.reparti.some((r) => r.nome === "Fumetti singoli"));
+    t.c("ma non due volte", singoli && !singoli.dove.startsWith("Fumetti · "), singoli?.dove);
     const soloLibri = pianta(molti.filter((b) => b.fileType === "epub"), "saga");
     t.c("né sulla pastiglia", soloLibri.moduli.filter((m) => m.reparto).every((m) => m.dove === m.reparto), "");
     t.c("con un tipo solo niente tipo sulle insegne", soloLibri.insegne.length > 0 && soloLibri.insegne.every((i) => i.zona === null), "");
     t.eq("i conti tornano", p.indice.reduce((n, r) => n + r.quanti, 0), molti.length);
+  }
+
+  // ---- il cartiglio: i reparti dello scaffale, su una riga o su due ---------
+  {
+    const misura = (testo, corpo) => testo.length * corpo * 0.5;
+    t.eq("un nome solo su una riga, grande", JSON.stringify(righeDelCartiglio(["Malazan"], 600, misura)), JSON.stringify({ corpo: 60, righe: ["Malazan"] }));
+    const due = righeDelCartiglio(["Malazan Universe", "The Realm of the Elderlings"], 600, misura);
+    t.eq("due nomi lunghi vanno su due righe", due.righe.join("|"), "Malazan Universe|The Realm of the Elderlings");
+    t.c("e ogni riga entra", due.righe.every((r) => misura(r, due.corpo) <= 600) && due.corpo > CORPO_MIN_CARTIGLIO, String(due.corpo));
+    const corti = righeDelCartiglio(["Dune", "Hyperion"], 600, misura);
+    t.eq("due nomi corti stanno su una riga", corti.righe.join("|"), "Dune · Hyperion");
+    const tre = righeDelCartiglio(["Alfa Beta Gamma", "Delta", "Epsilon Zeta Eta Theta"], 400, misura);
+    t.eq("tre nomi: la divisione più pari", tre.righe.join("|"), "Alfa Beta Gamma · Delta|Epsilon Zeta Eta Theta");
+    const lungo = righeDelCartiglio(["Un nome lunghissimo che non entra in nessun modo nel cartiglio dello scaffale"], 300, misura);
+    t.c("quel che non entra si accorcia coi puntini", lungo.corpo === CORPO_MIN_CARTIGLIO && lungo.righe[0].endsWith("…") && misura(lungo.righe[0], lungo.corpo) <= 300, lungo.righe[0]);
+    t.eq("niente reparti, niente scritta", righeDelCartiglio([], 300, misura).righe.length, 0);
   }
 
   // ---- lettera per lettera ------------------------------------------------------------
@@ -297,16 +316,28 @@ export default async function (t) {
     t.eq("nessuno esce dai fianchi", fuori, 0);
     t.eq("nessuno su un ripiano che non c'è", ripianiStorti, 0);
 
-    // un reparto comincia da un modulo suo, e i suoi moduli sono di fila
-    const nomi = moduli.map((m) => m.reparto);
-    const cambi = nomi.filter((n, i) => i === 0 || n !== nomi[i - 1]);
-    t.eq("i moduli di un reparto stanno di fila", cambi.length, new Set(nomi).size);
-    t.c("il primo modulo di un reparto non è un seguito", moduli.every((m, i) => (i === 0 || nomi[i - 1] !== m.reparto) === !m.seguito), "");
+    // PIU' REPARTI IN UNO SCAFFALE (chiesto dal lettore: «non vorrei avere
+    // scaffali praticamente vuoti»): un reparto comincia dal ripiano libero
+    // dopo quello prima, mai sullo stesso ripiano di un altro
+    const ripianiMisti = moduli.flatMap((m) => [...Array(SCAFFALE.ripiani).keys()].filter((r) => new Set(m.libri.filter((b) => b.ripiano === r).map((b) => b.reparto)).size > 1));
+    t.eq("un ripiano tiene un reparto solo", ripianiMisti.length, 0);
+    t.c("e uno scaffale ne tiene più d'uno", moduli.some((m) => m.reparti.length > 1), "");
+    const ultimi = new Set(ZONE.map((z) => moduli.filter((m) => m.tipo === z.id).at(-1)).filter(Boolean));
+    const conVuoti = moduli.filter((m) => !ultimi.has(m) && new Set(m.libri.map((b) => b.ripiano)).size < SCAFFALE.ripiani);
+    t.eq("nessuno scaffale ha ripiani vuoti, tranne l'ultimo di ogni tipo", conVuoti.length, 0);
+    t.c("il cartiglio dice i reparti dello scaffale, dall'alto", moduli.every((m) => m.reparto === m.reparti.map((r) => r.nome).join(" · ") && m.reparti.every((r, i) => !i || r.ripiano > m.reparti[i - 1].ripiano)), "");
+    t.c("e ogni reparto dello scaffale ci ha dei libri dal suo ripiano", moduli.every((m) => m.reparti.every((r) => m.libri.some((b) => b.reparto === r.nome && b.ripiano === r.ripiano))), "");
+    // i reparti stanno di fila: dove uno finisce comincia il dopo
+    const fila = moduli.flatMap((m) => m.libri.map((b) => b.reparto));
+    const cambi = fila.filter((n, i) => i === 0 || n !== fila[i - 1]);
+    t.eq("i libri di un reparto stanno di fila", cambi.length, new Set(fila).size);
+    t.c("il seguito è chi prosegue da quello prima", moduli.every((m, i) => !!m.reparti[0]?.seguito === (i > 0 && moduli[i - 1].libri.at(-1)?.reparto === m.libri[0]?.reparto)), "");
+    const nomi = [...new Set(fila)];
 
     // i libri di un autore stanno di fila, nell'ordine in cui si leggono i ripiani
     let spezzati = 0;
-    for (const nome of new Set(nomi)) {
-      const fila = moduli.filter((m) => m.reparto === nome).flatMap((m) => m.libri.map((b) => b.gruppo));
+    for (const nome of nomi) {
+      const fila = moduli.flatMap((m) => m.libri.filter((b) => b.reparto === nome).map((b) => b.gruppo));
       const visti = new Set();
       fila.forEach((a, i) => {
         if (i && a !== fila[i - 1] && visti.has(a)) spezzati += 1;
@@ -420,7 +451,10 @@ export default async function (t) {
 
     t.eq("l'indice ha un reparto per riga", p.indice.map((r) => r.nome).join("|"), repartiDi(libri).map((r) => r.nome).join("|"));
     t.eq("e i conti tornano", p.indice.reduce((n, r) => n + r.quanti, 0), libri.length);
-    t.c("ogni voce porta al primo modulo del suo reparto", p.indice.every((r) => p.moduli[r.modulo].reparto === r.nome && !p.moduli[r.modulo].seguito), "");
+    t.c("ogni voce porta al modulo e al ripiano dove il suo reparto comincia", p.indice.every((r) => {
+      const primo = p.moduli.find((m) => m.libri.some((b) => b.reparto === r.nome));
+      return primo?.indice === r.modulo && Math.min(...primo.libri.filter((b) => b.reparto === r.nome).map((b) => b.ripiano)) === r.ripiano;
+    }), "");
     const sulleInsegne = new Set(p.insegne.flatMap((i) => i.nomi));
     t.eq("ogni reparto è su un'insegna", sulleInsegne.size, p.indice.length);
     t.eq("e su una tabella all'ingresso", new Set(p.tabelle.flatMap((x) => x.nomi)).size, p.indice.length);
