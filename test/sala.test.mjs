@@ -20,13 +20,18 @@ import {
   SAGA_GRANDE,
   righeDelCartiglio,
   CORPO_MIN_CARTIGLIO,
+  targheDelleSaghe,
+  scrittaDellaTarga,
+  CORPO_MIN_TARGA,
+  SEGUE,
+  targhetteDi,
+  scrittaDellaTarghetta,
   pianta,
   repartiDi,
   riempi,
   muovi,
   misureDelLibro,
   scrittaDelDorso,
-  nomeSullaTarga,
   postoDelLibro,
   quotaRipiano,
   UTILE,
@@ -227,6 +232,56 @@ export default async function (t) {
     const lungo = righeDelCartiglio(["Un nome lunghissimo che non entra in nessun modo nel cartiglio dello scaffale"], 300, misura);
     t.c("quel che non entra si accorcia coi puntini", lungo.corpo === CORPO_MIN_CARTIGLIO && lungo.righe[0].endsWith("…") && misura(lungo.righe[0], lungo.corpo) <= 300, lungo.righe[0]);
     t.eq("niente reparti, niente scritta", righeDelCartiglio([], 300, misura).righe.length, 0);
+  }
+
+  // ---- la targa d'ottone di ogni saga, dove comincia ---------------------
+  {
+    // un albo è il libro più alto: anche lui ci passa sotto
+    const libri = [];
+    for (let i = 1; i <= 150; i++) libri.push({ id: `h${i}`, title: `Hellboy ${i}`, author: "Mike Mignola", saga: "Hellboy", sagaOrder: i, fileType: "cbz" });
+    for (let i = 1; i <= 150; i++) libri.push({ id: `b${i}`, title: `Bprd ${i}`, author: "Mike Mignola", saga: "B.P.R.D.", sagaOrder: i, fileType: "cbz" });
+    for (let i = 1; i <= 30; i++) libri.push({ id: `m${i}`, title: `Malazan ${i}`, author: "Steven Erikson", saga: "Malazan", sagaOrder: i });
+    const p = pianta(libri, "saga");
+    const pieni = p.moduli.filter((m) => m.reparti.length);
+    const targhe = pieni.flatMap((m) => targheDelleSaghe(m).map((t) => ({ m, t })));
+    t.eq("una targa per ogni reparto di ogni scaffale", targhe.length, pieni.reduce((n, m) => n + m.reparti.length, 0));
+    const coperti = targhe.filter(({ m, t }) => m.libri.some((b) => b.ripiano === t.ripiano && quotaRipiano(b.ripiano) + b.alto > t.y0 - 1e-9));
+    t.eq("la targa sta sopra i libri del suo ripiano", coperti.length, 0);
+    const nellAsse = targhe.filter(({ t }) => t.y1 > quotaRipiano(t.ripiano) + SCAFFALE.passo - SCAFFALE.asse + 1e-9);
+    t.eq("e sotto l'asse di sopra", nellAsse.length, 0);
+    t.c("sul ripiano dove il reparto comincia", targhe.every(({ m, t }) => {
+      const r = m.reparti.find((x) => x.ripiano === t.ripiano);
+      return r && Math.min(...m.libri.filter((b) => b.reparto === r.nome).map((b) => b.ripiano)) === t.ripiano;
+    }), "");
+    const seguiti = targhe.filter(({ m, t }) => m.reparti.find((x) => x.ripiano === t.ripiano).seguito);
+    t.c("e su uno scaffale che continua lo dice", seguiti.length > 0 && seguiti.every(({ t }) => t.testo.endsWith(SEGUE)), `${seguiti.length}`);
+    t.c("chi comincia qui no", targhe.filter((x) => !seguiti.includes(x)).every(({ t }) => !t.testo.includes(SEGUE)), "");
+
+    // le targhette delle serie: sotto i volumi del gruppo, larghe quanto
+    // loro, e mai addosso alla targa della saga del ripiano di sotto
+    const targhette = pieni.flatMap((m) => targhetteDi(m).map((x) => ({ m, x })));
+    t.c("una targhetta per serie e ripiano", targhette.length === pieni.reduce((n, m) => n + m.targhe.filter((g) => g.largo >= 0.07).length, 0) && targhette.length > 3, `${targhette.length}`);
+    t.c("larga quanto i volumi della serie", targhette.every(({ m, x }) => {
+      const suoi = m.libri.filter((b) => b.ripiano === x.ripiano && b.gruppo === x.nome && SCAFFALE.fianco + b.x >= x.x0 - 1e-9 && SCAFFALE.fianco + b.x + b.spesso <= x.x1 + 1e-9);
+      return suoi.length && Math.abs(SCAFFALE.fianco + suoi[0].x - x.x0) < 1e-9;
+    }), "");
+    const addosso = targhette.filter(({ m, x }) => targheDelleSaghe(m).some((g) => g.ripiano === x.ripiano + 1 && g.y1 > x.y0 - 1e-9));
+    t.eq("mai addosso alla targa del ripiano di sotto", addosso.length, 0);
+    t.c("e appena sopra l'asse, davanti al piede dei dorsi", targhette.every(({ x }) => x.y1 > quotaRipiano(x.ripiano) && x.y1 - quotaRipiano(x.ripiano) < 0.01), "");
+    t.c("le serie non sono autori", targhette.every(({ x }) => !x.autore), "");
+    const perAutore = pianta(libri, "autore").moduli.flatMap((m) => targhetteDi(m));
+    t.c("per autore la targhetta sa che è un autore (il cognome vale solo per lui)", perAutore.some((x) => x.autore && x.nome === "Steven Erikson"), "");
+    t.c("una serie larga meno di un dito resta senza", targhetteDi({ targhe: [{ ripiano: 0, x: 0, largo: 0.05, nome: "x" }] }).length === 0, "");
+
+    const misura = (testo, corpo) => testo.length * corpo * 0.6;
+    const corta = scrittaDellaTarga("Gaunt's Ghosts", 900, 47, misura);
+    t.eq("in maiuscolo", corta.testo, "GAUNT'S GHOSTS");
+    t.eq("grande quanto la targa lascia", corta.corpo, Math.floor(47 * 0.62));
+    const lunga = scrittaDellaTarga("The Realm of the Elderlings and Something Else", 600, 47, misura);
+    t.c("una lunga scende finché entra", lunga.corpo < 29 && lunga.corpo >= CORPO_MIN_TARGA && misura(lunga.testo, lunga.corpo) <= 600 && misura(lunga.testo, lunga.corpo + 1) > 600, String(lunga.corpo));
+    const troppo = scrittaDellaTarga("x".repeat(200), 300, 47, misura);
+    t.c("quel che non entra mai si accorcia coi puntini", troppo.corpo === CORPO_MIN_TARGA && troppo.testo.endsWith("…") && misura(troppo.testo, troppo.corpo) <= 300, troppo.testo.length);
+    t.eq("niente nome, niente scritta", scrittaDellaTarga("", 300, 47, misura).corpo, 0);
   }
 
   // ---- lettera per lettera ------------------------------------------------------------
@@ -615,10 +670,24 @@ export default async function (t) {
 
   // ---- la targa dell'autore ----------------------------------------------
   {
-    t.eq("il nome intero se entra", nomeSullaTarga("Ursula K. Le Guin", 200, larga, 18), "Ursula K. Le Guin");
-    t.eq("se no il cognome", nomeSullaTarga("Brandon Sanderson", 100, larga, 18), "Sanderson");
-    t.eq("anche scritto «Cognome, Nome»", nomeSullaTarga("Abercrombie, Joe", 110, larga, 18), "Abercrombie");
-    t.eq("se no niente", nomeSullaTarga("Brandon Sanderson", 40, larga, 18), "");
+    // la targhetta, in maiuscolo: una riga finche' si legge, poi due, poi
+    // piu' piccola; il cognome solo per un autore, e una serie coi puntini
+    const intera = scrittaDellaTarghetta("Ursula K. Le Guin", 400, 40, larga, { autore: true });
+    t.eq("il nome intero se entra, in maiuscolo", intera.righe.join("|"), "URSULA K. LE GUIN");
+    t.eq("grande quanto la targhetta lascia", intera.corpo, Math.floor(40 * 0.62));
+    const stretta = scrittaDellaTarghetta("Ursula K. Le Guin", 150, 40, larga, { autore: true });
+    t.c("piu' piccolo finche' si legge su una riga", stretta.righe.length === 1 && stretta.corpo < 24 && stretta.corpo >= 15 && larga(stretta.righe[0], stretta.corpo) <= 150, `${stretta.corpo}`);
+    const serie = scrittaDellaTarghetta("The Farseer Trilogy", 120, 40, larga);
+    t.eq("una serie lunga va su due righe, prima di farsi minuscola su una", serie.righe.join("|"), "THE FARSEER|TRILOGY");
+    t.c("e ogni riga entra", serie.righe.every((r) => larga(r, serie.corpo) <= 120) && serie.corpo <= Math.floor(40 * 0.38), `${serie.corpo}`);
+    t.eq("un autore va su due righe anche lui", scrittaDellaTarghetta("Brandon Sanderson", 50, 40, larga, { autore: true }).righe.join("|"), "BRANDON|SANDERSON");
+    const autore = scrittaDellaTarghetta("Christopher Paolini", 50, 40, larga, { autore: true });
+    t.eq("un autore che non entra nemmeno lì: il cognome", autore.righe.join("|"), "PAOLINI");
+    t.eq("anche scritto «Cognome, Nome»", scrittaDellaTarghetta("Abercrombie, Joe", 62, 40, larga, { autore: true }).righe.join("|"), "ABERCROMBIE");
+    const corta = scrittaDellaTarghetta("Brandon Sanderson", 36, 40, larga);
+    t.c("una serie che non entra si accorcia coi puntini", corta.righe.length === 1 && corta.righe[0].endsWith("…") && larga(corta.righe[0], corta.corpo) <= 50, corta.righe.join("|"));
+    t.eq("se no niente", scrittaDellaTarghetta("Brandon Sanderson", 20, 40, larga, { autore: true }).corpo, 0);
+    t.eq("e niente nome, niente scritta", scrittaDellaTarghetta("", 200, 40, larga).corpo, 0);
   }
 
   // ---- il tasto c'è solo dove nella sala si può entrare ------------------
