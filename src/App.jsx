@@ -2784,7 +2784,7 @@ export default function App() {
       <Suspense fallback={null}>
       {mappaOpen && <Mappa onClose={() => setMappaOpen(false)} />}
       {salaOpen && (
-        <Sala books={books} ferma={!!readingId || !!openId} onClose={() => setSalaOpen(false)} onRead={handleRead} onOpenBook={setOpenId} />
+        <Sala books={books} ferma={!!readingId || !!openId} onClose={() => setSalaOpen(false)} onRead={handleRead} onOpenBook={setOpenId} onSaveMeta={handleSaveMeta} />
       )}
       {/* «Da prendere» sotto il cammino: la guida si apre anche da li' */}
       {prendereOpen && (

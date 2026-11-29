@@ -23,7 +23,6 @@ import {
   targheDelleSaghe,
   scrittaDellaTarga,
   CORPO_MIN_TARGA,
-  SEGUE,
   targhetteDi,
   scrittaDellaTarghetta,
   etichettaDelPuntato,
@@ -39,6 +38,7 @@ import {
   pianta,
   repartiDi,
   riempi,
+  ripianiServono,
   muovi,
   misureDelLibro,
   scrittaDelDorso,
@@ -263,9 +263,9 @@ export default async function (t) {
       const r = m.reparti.find((x) => x.ripiano === t.ripiano);
       return r && Math.min(...m.libri.filter((b) => b.reparto === r.nome).map((b) => b.ripiano)) === t.ripiano;
     }), "");
-    const seguiti = targhe.filter(({ m, t }) => m.reparti.find((x) => x.ripiano === t.ripiano).seguito);
-    t.c("e su uno scaffale che continua lo dice", seguiti.length > 0 && seguiti.every(({ t }) => t.testo.endsWith(SEGUE)), `${seguiti.length}`);
-    t.c("chi comincia qui no", targhe.filter((x) => !seguiti.includes(x)).every(({ t }) => !t.testo.includes(SEGUE)), "");
+    // su uno scaffale che continua il reparto, lo stesso nome e niente «segue»
+    const [seguita] = targheDelleSaghe({ reparti: [{ nome: "Malazan Universe", ripiano: 0, seguito: true }] });
+    t.c("su uno scaffale che continua la targa dice lo stesso nome, senza «segue»", seguita.nome === "Malazan Universe" && !/segue/i.test(Object.values(seguita).join(" ")) && targhe.every(({ m, t }) => t.nome === m.reparti.find((x) => x.ripiano === t.ripiano).nome && !/segue/i.test(Object.values(t).join(" "))), "");
 
     // le targhette delle serie: sotto i volumi del gruppo, larghe quanto
     // loro, e mai addosso alla targa della saga del ripiano di sotto
@@ -303,9 +303,6 @@ export default async function (t) {
     t.eq("senza titolo lo dice", etichettaDelPuntato({ libro: { autore: "X" } }).titolo, "Senza titolo");
     t.eq("una targhetta puntata dice il nome intero", JSON.stringify(etichettaDelPuntato({ targa: { nome: "The Kharkanas Trilogy", cosa: COSA_TARGA.serie } })), JSON.stringify({ titolo: "The Kharkanas Trilogy", righe: ["Serie"] }));
     t.eq("niente puntato, niente etichetta", etichettaDelPuntato(null), null);
-    // la targa della saga porta il nome senza «segue», per l'etichetta
-    const [g] = targheDelleSaghe({ reparti: [{ nome: "Malazan Universe", ripiano: 0, seguito: true }] });
-    t.c("la targa di saga porta il nome senza «segue»", g.nome === "Malazan Universe" && g.testo !== g.nome, `${g.nome} / ${g.testo}`);
   }
 
   // ---- la stanza di Warhammer: 40K a sinistra, Fantasy a destra ---------
@@ -515,8 +512,31 @@ export default async function (t) {
     t.eq("un ripiano tiene un reparto solo", ripianiMisti.length, 0);
     t.c("e uno scaffale ne tiene più d'uno", moduli.some((m) => m.reparti.length > 1), "");
     const ultimi = new Set(ZONE.map((z) => moduli.filter((m) => m.tipo === z.id).at(-1)).filter(Boolean));
-    const conVuoti = moduli.filter((m) => !ultimi.has(m) && new Set(m.libri.map((b) => b.ripiano)).size < SCAFFALE.ripiani);
-    t.eq("nessuno scaffale ha ripiani vuoti, tranne l'ultimo di ogni tipo", conVuoti.length, 0);
+    // ripiani vuoti solo in fondo a un tipo, o dove il reparto dopo non ci
+    // stava tutto (il lettore: «fai stare le stesse sullo stesso scaffale»)
+    const conVuoti = moduli.filter((m, i) => {
+      const liberi = SCAFFALE.ripiani - new Set(m.libri.map((b) => b.ripiano)).size;
+      if (!liberi || ultimi.has(m)) return false;
+      const dopo = moduli[i + 1]?.reparti[0];
+      const serve = dopo && reparti.find((r) => r.nome === dopo.nome);
+      return !(serve && !dopo.seguito && ripianiServono(serve) > liberi);
+    });
+    t.eq("ripiani vuoti solo dove il reparto dopo non ci stava tutto", conVuoti.map((m) => m.reparto).join(" | "), "");
+    // reparti da 3, 3, 2, 4, 1 e 7 ripiani: chi ci sta tutto non si spezza
+    const repartoDa = (nome, ripiani) => {
+      const quanti = Math.floor(UTILE / 0.04) * (ripiani - 1) + 3;
+      return { nome, tipo: "libri", gruppi: [{ nome, libri: [...Array(quanti).keys()].map((i) => ({ libro: { id: `${nome}${i}`, title: "", author: "" }, spesso: 0.04, alto: 0.24, fondo: 0.2, colore: "#333" })) }] };
+    };
+    const piccoli = [["A", 3], ["B", 3], ["C", 2], ["D", 4], ["E", 1], ["F", 7]].map(([n, r]) => repartoDa(n, r));
+    t.eq("i ripiani che serviranno a un reparto", piccoli.map(ripianiServono).join(), "3,3,2,4,1,7");
+    // e il conto è quello di `riempi`, gruppi e stacchi compresi
+    const usati = (r) => riempi([r]).reduce((n, m) => n + new Set(m.libri.map((b) => b.ripiano)).size, 0);
+    t.eq("il conto dei ripiani è quello di chi li riempie", reparti.filter((r) => ripianiServono(r) !== usati(r)).map((r) => r.nome).join(), "");
+    const messi2 = riempi(piccoli);
+    const scaffaliDi = (nome) => messi2.filter((m) => m.libri.some((b) => b.reparto === nome)).length;
+    t.eq("un reparto che sta in uno scaffale sta in uno scaffale solo", piccoli.filter((r) => ripianiServono(r) <= SCAFFALE.ripiani && scaffaliDi(r.nome) > 1).map((r) => r.nome).join(), "");
+    t.eq("e quello che non ci sta va avanti sullo scaffale dopo", scaffaliDi("F"), 2);
+    t.c("e il piccolo riempie il buco che c'è", messi2.find((m) => m.libri.some((b) => b.reparto === "E"))?.reparti.length > 1, "");
     t.c("il cartiglio dice i reparti dello scaffale, dall'alto", moduli.every((m) => m.reparto === m.reparti.map((r) => r.nome).join(" · ") && m.reparti.every((r, i) => !i || r.ripiano > m.reparti[i - 1].ripiano)), "");
     t.c("e ogni reparto dello scaffale ci ha dei libri dal suo ripiano", moduli.every((m) => m.reparti.every((r) => m.libri.some((b) => b.reparto === r.nome && b.ripiano === r.ripiano))), "");
     // i reparti stanno di fila: dove uno finisce comincia il dopo
