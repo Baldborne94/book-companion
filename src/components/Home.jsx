@@ -17,6 +17,7 @@ import { nextInSaga, prossimiPassi, perchePassoTace, frasePassoTace, volumiDelMo
 import BookCover from "./BookCover.jsx";
 import { BookmarkIcon, LeafIcon, SparkIcon } from "./Icons.jsx";
 import EmptyState from "./EmptyState.jsx";
+import { rigaSala } from "../lib/salaPossibile.js";
 
 // il numero all'italiana: la mezza stella e la novella fra il secondo e il
 // terzo volume si scrivono tutt'e due «2,5»
@@ -74,7 +75,7 @@ const fila = (wide) => ({
   flexWrap: wide ? "wrap" : "nowrap",
 });
 
-export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiary, onQuaderno, onDaPrendere, notify }) {
+export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiary, onQuaderno, onDaPrendere, onSala = null, notify }) {
   // chi ha il dorso disegnato lo sa solo `BookCover`: lo dice qui, così i
   // preferiti non ristampano un titolo che sta già sulla copertina
   const [dorsi, setDorsi] = useState({});
@@ -257,6 +258,10 @@ export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiar
     { chi: "quaderno", titolo: "Il quaderno", riga: rigaParole || "Le parole cercate, da ripassare", colore: C.green, icona: <span style={{ fontSize: F.titoletto }}>📒</span>, apri: onQuaderno },
     { chi: "prendere", titolo: "Da prendere", riga: rigaPrendere || "I libri che ti mancano", colore: C.arcane, icona: <span style={{ fontSize: F.titoletto }}>🛒</span>, apri: onDaPrendere },
   ];
+  // LA BIBLIOTECA IN CUI SI CAMMINA ha la sua porta anche qui (chiesto dal
+  // lettore), larga quanto la griglia, in cima: solo dove nella sala si puo'
+  // entrare, come il tasto in Libreria (`salaPossibile`)
+  if (onSala) stanze.unshift({ chi: "sala", titolo: "Visita la biblioteca", riga: rigaSala(books), colore: C.accent, icona: <span style={{ fontSize: F.titoletto }}>🏛</span>, apri: onSala, tutta: true });
 
   // LE STANZE SONO NAVIGAZIONE, NON CONTENUTO: quattro pulsanti larghi
   // quanto la pagina erano trecento pixel d'altezza; in una griglia due per
@@ -278,6 +283,7 @@ export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiar
               key={s.chi}
               onClick={s.apri}
               style={{
+                gridColumn: s.tutta ? "1 / -1" : undefined,
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "flex-start",
