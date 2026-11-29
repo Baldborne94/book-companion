@@ -44,6 +44,9 @@ import {
   PASSO_FILA,
   SOFFITTO,
   OCCHI,
+  ACCOVACCIATO,
+  VISTA,
+  VISTA_STRETTA,
   CUOI,
   muovi,
   nelMondo,
@@ -453,7 +456,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
   const lunga = p.confini.z1 - p.confini.z0;
   scena.fog = new Fog(fondo, 5, Math.max(20, lunga * 1.3));
 
-  const camera = new PerspectiveCamera(62, 1, 0.05, 80);
+  const camera = new PerspectiveCamera(VISTA, 1, 0.05, 80);
   camera.rotation.order = "YXZ";
   scena.add(camera);
 
@@ -1262,6 +1265,19 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     ShiftLeft: "corsa", ShiftRight: "corsa",
   };
   let comandi = true;
+  let chino = false;
+  let occhi = OCCHI;
+  let vista = VISTA;
+  const stringi = (passi) => {
+    vista = tra(vista + passi * 4, VISTA_STRETTA, VISTA);
+    camera.fov = vista;
+    camera.updateProjectionMatrix();
+  };
+  const rotella = (e) => {
+    if (!comandi) return;
+    e.preventDefault();
+    stringi(Math.sign(e.deltaY));
+  };
   const giuTasto = (e) => {
     if (!comandi || e.target?.closest?.("input, textarea, select")) return;
     const mossa = MOSSE[e.code];
@@ -1275,6 +1291,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       e.preventDefault();
       agisci();
     } else if (e.code === "KeyQ" || e.code === "Backspace") rimetti();
+    else if (e.code === "KeyC") {
+      chino = !chino;
+      su.chino?.(chino);
+    }
     else if (e.code === "KeyI" && mano?.fase === "tenuto") su.scheda?.({ ...mano.libro });
   };
   const suTasto = (e) => {
@@ -1282,6 +1302,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     if (mossa) tasti.delete(mossa);
   };
   const guarda = (dx, dy) => {
+    // a sguardo stretto la mano rallenta, o un dorso non si punta più
+    const piano = vista / VISTA;
+    dx *= piano;
+    dy *= piano;
     imbardata -= dx * SENSO;
     beccheggio = tra(beccheggio - dy * SENSO, -1.45, 1.45);
   };
@@ -1358,6 +1382,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
     document[f]("mousemove", muoviMouse);
     telaScena[f]("mousedown", giuMouse);
     telaScena[f]("contextmenu", menu);
+    telaScena[f]("wheel", rotella, { passive: false });
     document[f]("pointerlockchange", cambioBlocco);
     document[f]("pointerlockerror", bloccoNegato);
   }
@@ -1411,7 +1436,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
 
     const va = (tasti.has("avanti") ? 1 : 0) - (tasti.has("dietro") ? 1 : 0);
     const lato = (tasti.has("destra") ? 1 : 0) - (tasti.has("sinistra") ? 1 : 0);
-    const svelto = tasti.has("corsa") ? CORSA : PASSO;
+    const svelto = (tasti.has("corsa") ? CORSA : PASSO) * (chino ? 0.45 : 1);
+    const altezza = chino ? ACCOVACCIATO : OCCHI;
+    occhi = calmo ? altezza : occhi + (altezza - occhi) * Math.min(1, dt * 7);
     const lungo = Math.hypot(va, lato) || 1;
     const sen = Math.sin(imbardata);
     const cos = Math.cos(imbardata);
@@ -1429,7 +1456,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, calmo = f
       pos.z = dopo.z;
     }
     const dondolo = calmo ? 0 : Math.sin(cammino * 7.2) * 0.016 * Math.min(1, Math.hypot(vel.x, vel.z));
-    camera.position.set(pos.x, OCCHI + dondolo, pos.z);
+    camera.position.set(pos.x, occhi + dondolo, pos.z);
     camera.rotation.set(beccheggio, imbardata, 0);
 
     if (mano) muoviMano(dt);

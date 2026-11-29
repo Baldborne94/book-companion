@@ -14,6 +14,7 @@ import {
   letteraDi,
   SOGLIA_LETTERE,
   LIBRI_SINGOLI,
+  SAGA_GRANDE,
   pianta,
   repartiDi,
   riempi,
@@ -125,6 +126,35 @@ export default async function (t) {
     const bc = m.libri.find((b) => b.titolo === "The Black Company");
     t.eq("in una saga la targa è la saga", bc?.gruppo, "The Black Company");
     t.eq("ma il libro dice chi l'ha scritto", bc?.autore, "Glen Cook");
+  }
+
+  // ---- le grandi saghe hanno uno scaffale loro ------------------------------------------
+  {
+    const quaranta = [];
+    const serie = ["The Horus Heresy", "Gaunt's Ghosts", ""];
+    // l'ultimo ha per serie il nome della saga stessa: non è un'altra targa
+    for (let i = 1; i <= 20; i++) quaranta.push(libro(`Volume ${i}`, "Vari", "Fantascienza", { saga: "Warhammer 40K", sagaOrder: i, series: i === 20 ? "The Warhammer 40K Series" : serie[i <= 8 ? 0 : i <= 14 ? 1 : 2] }));
+    const piece = [];
+    for (let i = 1; i <= SAGA_GRANDE; i++) piece.push(libro(`One Piece v${i}`, "Eiichiro Oda", "", { saga: "One Piece", sagaOrder: i, tipo: "manga", fileType: "cbz" }));
+    const piccole = [
+      libro("The Blade Itself", "Joe Abercrombie", "Fantasy", { saga: "The First Law", sagaOrder: 1 }),
+      libro("Dune", "Frank Herbert", "", { saga: "Dune", sagaOrder: 1 }),
+      libro("Akira v01", "Katsuhiro Otomo", "", { saga: "Akira", sagaOrder: 1, tipo: "manga", fileType: "cbz" }),
+      libro("Piranesi", "Susanna Clarke", ""),
+    ];
+    const r = repartiDi([...quaranta, ...piece, ...piccole], "saga");
+    t.eq(
+      "le grandi dopo le saghe dalla A alla Z, i manga grandi prima degli altri manga",
+      r.map((x) => x.nome).join(" > "),
+      `Saghe D–F > Warhammer 40K > ${LIBRI_SINGOLI} > One Piece > Manga`
+    );
+    t.eq("dentro, una targa per serie nell'ordine di lettura, e chi non ne ha porta il nome della saga", r[1].gruppi.map((g) => g.nome).join(" > "), "The Horus Heresy > Gaunt's Ghosts > Warhammer 40K");
+    t.eq("e i volumi in fila", r[1].gruppi[0].libri.map((v) => v.libro.sagaOrder).join(), "1,2,3,4,5,6,7,8");
+    t.eq("una saga sotto la soglia resta fra le altre", r.find((x) => x.nome === "Manga")?.gruppi.map((g) => g.nome).join(), "Akira");
+    const sotto = repartiDi([...quaranta.slice(0, SAGA_GRANDE - 1), ...piccole], "saga");
+    t.c("sotto la soglia nessuno scaffale suo", !sotto.some((x) => x.nome === "Warhammer 40K"), sotto.map((x) => x.nome).join(" > "));
+    t.c("e per genere niente scaffali dedicati", !repartiDi([...quaranta, ...piccole], "genere").some((x) => x.nome === "Warhammer 40K"), "");
+    t.eq("nessun libro perso", r.reduce((n, x) => n + x.quanti, 0), quaranta.length + piece.length + piccole.length);
   }
 
   // ---- lettera per lettera ------------------------------------------------------------
