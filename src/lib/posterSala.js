@@ -1,76 +1,27 @@
-// I POSTER DELLA STANZA DI WARHAMMER (chiesti dal lettore: «immagini prese
-// da internet inerenti al tema, con tanto di araldi e ambientazione», e
-// «poster con le tue copertine»). Niente immagini nel codice dell'app: le
-// immagini del 40K sono quelle di Fandom che il lettore ha gia' scaricato
-// per il dizionario dei wiki (`immagineDi`, nella memoria del dispositivo,
-// si vedono anche senza rete), cercate per le sue serie e per le voci che
-// fanno il mondo del 40K; poi le copertine dei suoi libri. Il Fantasy non ha
-// un wiki scaricato: le sue sono le copertine.
-//
-// Una cornice per posto: il 40K sul muro di sinistra, il Fantasy su quello
-// di destra (le stesse meta' degli scaffali); senza Fantasy, il 40K ovunque.
-import { ROMANZI_A_SE } from "./sala.js";
+// I POSTER DELLA STANZA DI WARHAMMER (chiesti dal lettore: «poster con le
+// tue copertine», e le immagini «le scelgo io»): una cornice per posto, il
+// 40K sul muro di sinistra e il Fantasy su quello di destra, le stesse
+// meta' degli scaffali. Per ogni meta' prima le immagini che il lettore ha
+// scelto per lei (`immaginiStanza.js`), poi le copertine dei suoi libri; una
+// meta' senza ne' l'une ne' le altre lascia le cornici vuote, mai l'altra
+// meta' al suo posto. Niente immagini nel codice dell'app.
 
-// le voci di Fandom che dicono il 40K anche a chi non ha una serie col nome
-export const VOCI_DEL_40K = [
-  "Emperor of Mankind",
-  "Imperium of Man",
-  "Horus Lupercal",
-  "Horus Heresy",
-  "Space Marines",
-  "Primarchs",
-  "Chaos",
-  "Terra",
-  "Adeptus Custodes",
-  "Inquisition",
-  "Astra Militarum",
-  "Adeptus Mechanicus",
-];
-
-export function vociPerPoster(serie = []) {
-  const viste = new Set();
-  const out = [];
-  for (const v of [...serie.filter((n) => n && n !== ROMANZI_A_SE), ...VOCI_DEL_40K]) {
-    const k = v.trim().toLowerCase();
-    if (!k || viste.has(k)) continue;
-    viste.add(k);
-    out.push(v.trim());
-  }
-  return out;
-}
-
-// alterna due fonti, una e una, finche' ce n'e'
-function alternate(a, b) {
-  const out = [];
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    if (i < a.length) out.push(a[i]);
-    if (i < b.length) out.push(b[i]);
-  }
-  return out;
-}
-
-// `lati`: per ogni cornice il suo muro (-1 sinistra, 1 destra); `immagine`
-// (titolo) → url o null, `copertina`(libro) → url o null. Il risultato ha un
-// url (o null) per cornice, e nessuna immagine due volte.
-export async function posterDellaStanza({ lati = [], serie40k = [], libri40k = [], libriFantasy = [], immagine, copertina }) {
-  const sx = lati.filter((l) => l < 0).length;
-  const dx = lati.length - sx;
-  const conFantasy = libriFantasy.length > 0;
-  const quanti40k = conFantasy ? sx : lati.length;
-  const prendi = async (fonte, voci, quanti) => {
-    const out = [];
-    for (const v of voci) {
-      if (out.length >= quanti) break;
-      const url = await Promise.resolve(fonte(v)).catch(() => null);
-      if (url) out.push(url);
+// `lati`: per ogni cornice il suo muro (-1 sinistra, 1 destra); `copertina`
+// (libro) → url o null. Il risultato ha un url (o null) per cornice.
+export async function posterDellaStanza({ lati = [], scelte40k = [], scelteFantasy = [], libri40k = [], libriFantasy = [], copertina }) {
+  const quanti = (l) => lati.filter((x) => Math.sign(x) === l).length;
+  const prendi = async (scelte, libri, n) => {
+    const out = scelte.filter(Boolean);
+    for (const b of libri) {
+      if (out.length >= n || !copertina) break;
+      const url = await Promise.resolve(copertina(b)).catch(() => null);
+      if (url && !out.includes(url)) out.push(url);
     }
     return out;
   };
-  const dalWiki = immagine ? await prendi(immagine, vociPerPoster(serie40k), quanti40k) : [];
-  const copertine40k = copertina ? await prendi(copertina, libri40k, quanti40k) : [];
-  const copertineFantasy = copertina && conFantasy ? await prendi(copertina, libriFantasy, dx) : [];
-  const quaranta = alternate(dalWiki, copertine40k);
+  const sx = await prendi(scelte40k, libri40k, quanti(-1));
+  const dx = await prendi(scelteFantasy, libriFantasy, quanti(1));
   let i = 0;
   let j = 0;
-  return lati.map((l) => (conFantasy && l > 0 ? copertineFantasy[j++] ?? null : quaranta[i++] ?? null));
+  return lati.map((l) => (l > 0 ? dx[j++] ?? null : sx[i++] ?? null));
 }

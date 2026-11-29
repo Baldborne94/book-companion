@@ -29,6 +29,7 @@ import {
   etichettaDelPuntato,
   COSA_TARGA,
   STANZA,
+  decoriSovrapposti,
   LATI_WARHAMMER,
   ROMANZI_A_SE,
   latoWarhammer,
@@ -370,12 +371,42 @@ export default async function (t) {
 
     // un lato solo: tutti gli scaffali per lui
     const soloQuaranta = pianta([...eresia, ...fantasmi], "saga", STANZA.warhammer);
-    t.c("col solo 40K niente metà: la sezione non dice il lato", soloQuaranta.sezioni.length === 1 && soloQuaranta.sezioni[0].dove === null, JSON.stringify(soloQuaranta.sezioni));
-    t.c("né la pastiglia", soloQuaranta.moduli.filter((m) => m.reparto).every((m) => m.dove === m.reparto), "");
+    t.c("col solo 40K la metà Fantasy c'è lo stesso, vuota", soloQuaranta.sezioni.length === 2 && soloQuaranta.sezioni[1].vuota && !soloQuaranta.sezioni[0].vuota, JSON.stringify(soloQuaranta.sezioni));
+    t.c("e la pastiglia dice il lato", soloQuaranta.moduli.filter((m) => m.reparto).every((m) => m.dove.startsWith("40K · ")), "");
     const tanti = [];
     for (let i = 1; i <= 900; i++) tanti.push(W(`t${i}`, `Space Marine ${i}`, "Autore", { saga: "Warhammer 40K", series: `Serie ${i % 30}`, sagaOrder: i }));
     const pieno = pianta(tanti, "saga", STANZA.warhammer);
-    t.c("e se sono tanti usano anche gli scaffali di destra", pieno.moduli.some((m) => m.reparto && m.lato > 0) && pieno.libri === tanti.length, `${pieno.libri}`);
+    t.c("anche se sono tanti, il 40K resta a sinistra: la stanza si allunga", pieno.moduli.filter((m) => m.reparto).every((m) => m.lato < 0) && pieno.libri === tanti.length, `${pieno.libri}`);
+  }
+
+  // ---- i decori dei muri: nessuno ne tocca un altro ---------------------
+  {
+    const W = (id, title, extra = {}) => ({ id, title, author: "Dan Abnett", fileType: "epub", saga: "Warhammer 40K", ...extra });
+    const libri = [W("a", "Horus Rising"), { id: "x", title: "Mort", author: "Terry Pratchett", fileType: "epub" }];
+    const stanze = [
+      ["la sala grande a un piano", pianta(libri, "saga")],
+      ["la sala grande a tre piani", pianta([...libri, { id: "c", title: "Hellboy 1", saga: "Hellboy", fileType: "cbz" }, { id: "m", title: "Kingdom v1", saga: "Kingdom", tipo: "manga", fileType: "cbz" }], "saga")],
+      ["la stanza di Warhammer", pianta(libri, "saga", STANZA.warhammer)],
+    ];
+    for (const [chi, q] of stanze) {
+      t.eq(`${chi}: nessun decoro ne tocca un altro`, decoriSovrapposti(q.decori).map(([a, b]) => `${a.cosa}/${b.cosa}`).join(), "");
+      // né gli scaffali col dorso sul muro
+      const muri = new Set(q.ingombri);
+      t.eq(`${chi}: nessun decoro tocca uno scaffale`, decoriSovrapposti([...q.ingombri, ...q.decori]).filter(([a, b]) => !(muri.has(a) && muri.has(b))).map(([a, b]) => `${a.cosa}/${b.cosa}`).join(), "");
+      const fuori = q.decori.filter((d) => d.y - d.h / 2 < 0 || d.y + d.h / 2 > q.soffitto || d.x - d.w / 2 < q.confini.x0 || d.x + d.w / 2 > q.confini.x1);
+      t.eq(`${chi}: tutti dentro il muro`, fuori.map((d) => d.cosa).join(), "");
+      t.c(`${chi}: la porta sta dove la pianta la apre`, q.porte.every((x) => q.decori.some((d) => d.cosa === "porta" && d.x === x.x && d.muro === "ingresso")), "");
+    }
+    const [, grande3] = stanze[1];
+    t.c("con la volta alta il rosone c'è, sopra la finestra", grande3.decori.some((d) => d.cosa === "rosone"), "");
+    const [, wh] = stanze[2];
+    t.c("nella stanza di Warhammer il divisorio in fondo, con l'insegna e l'emblema di ogni metà", wh.decori.some((d) => d.cosa === "divisorio") && [-1, 1].every((l) => wh.decori.some((d) => d.cosa === "insegna" && d.lato === l) && wh.decori.some((d) => d.cosa === "emblema" && d.lato === l)), wh.decori.map((d) => d.cosa).join());
+    t.c("e l'emblema sopra l'insegna", [-1, 1].every((l) => wh.decori.find((d) => d.cosa === "emblema" && d.lato === l).y > wh.decori.find((d) => d.cosa === "insegna" && d.lato === l).y), "");
+    t.c("l'icona dell'app sta nella biblioteca, non nella stanza di Warhammer", grande3.decori.some((d) => d.cosa === "ritratto") && !wh.decori.some((d) => d.cosa === "ritratto"), "");
+    t.c("niente finestra dietro il divisorio", !wh.decori.some((d) => d.cosa === "finestra"), "");
+    t.c("quel che non entra sotto la volta non si mette (le vetrate alte di un piano solo)", !wh.decori.some((d) => d.cosa === "vetrata"), "");
+    t.c("in fondo gli scaffali col dorso sul muro ci sono", wh.ingombri.some((d) => d.muro === "fondo" && d.cosa === "scaffale"), "");
+    t.c("una coppia che si tocca si vede", decoriSovrapposti([{ muro: "fondo", x: 0, y: 1, w: 1, h: 1 }, { muro: "fondo", x: 0.9, y: 1, w: 1, h: 1 }]).length === 1 && decoriSovrapposti([{ muro: "fondo", x: 0, y: 1, w: 1, h: 1 }, { muro: "ingresso", x: 0, y: 1, w: 1, h: 1 }]).length === 0, "");
   }
 
   // ---- lettera per lettera ------------------------------------------------------------

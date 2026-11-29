@@ -469,6 +469,73 @@ export function riempi(reparti = []) {
   return moduli;
 }
 
+// I DECORI DEI MURI (il lettore, con le foto della stanza di Warhammer:
+// «vedi da te che le immagini si sovrappongono, non va bene»: l'aquila sul
+// muro di fondo copriva la finestra, le vetrate alte toccavano gli
+// stendardi, uno stendardo la cornice della porta). Dove sta ogni cosa sui
+// due muri di testa lo decide la pianta, una volta sola, e la scena li mette
+// li': nessuno tocca un altro (`MARGINE_DECORI`), e quel che sta in alto si
+// mette sopra quel che ha sotto, o non si mette se non entra sotto la volta.
+// Muri: «ingresso» (z1, guardato verso +z) e «fondo» (z0); `x` e `y` sono il
+// centro, `w` e `h` la misura.
+export const MARGINE_DECORI = 0.12;
+export const decoriSovrapposti = (decori = []) => {
+  const coppie = [];
+  decori.forEach((a, i) =>
+    decori.slice(i + 1).forEach((b) => {
+      if (a.muro === b.muro && Math.abs(a.x - b.x) < (a.w + b.w) / 2 + MARGINE_DECORI - 1e-9 && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + MARGINE_DECORI - 1e-9) coppie.push([a, b]);
+    })
+  );
+  return coppie;
+};
+// QUEL CHE STA CONTRO I MURI dei decori: gli scaffali dell'ultima fila col
+// dorso sul muro di fondo (preso dagli scatti: uno stendardo in fondo finiva
+// dentro uno scaffale)
+function ingombriDeiMuri({ moduli, confini }) {
+  const out = [];
+  // (l'ultima fila guarda la sala: il suo dorso e' il suo `z`)
+  for (const m of moduli) {
+    if (Math.abs(m.z - confini.z0) < 0.05) out.push({ muro: "fondo", cosa: "scaffale", x: m.x + SCAFFALE.largo / 2, w: SCAFFALE.largo, y: (m.y || 0) + SCAFFALE.alto / 2, h: SCAFFALE.alto });
+  }
+  return out;
+}
+
+function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [] }) {
+  const out = [];
+  // un decoro che toccherebbe uno scaffale sale sopra di lui
+  const tocca = (d) => decoriSovrapposti([...ingombri, d]).some(([, b]) => b === d);
+  const metti = (d) => (tocca(d) ? sopra(d, d.y) : out.push(d));
+  // sopra quel che ha sotto: almeno alla quota che preferisce, e dentro la volta
+  const sopra = (d, preferita = 0) => {
+    const sotto = [...ingombri, ...out].filter((o) => o.muro === d.muro && Math.abs(o.x - d.x) < (o.w + d.w) / 2 + MARGINE_DECORI);
+    const base = Math.max(0, ...sotto.map((o) => o.y + o.h / 2)) + MARGINE_DECORI;
+    const y = Math.max(base + d.h / 2, preferita);
+    if (y + d.h / 2 <= soffitto - 0.3) out.push({ ...d, y });
+  };
+  for (const x of porte) metti({ muro: "ingresso", cosa: "porta", x: x.x, y: 1.33, w: x.largo + 0.3, h: 2.66, verso: x.verso });
+  // l'icona dell'app, viola e pergamena, e' della biblioteca: nella stanza
+  // di Warhammer stonava
+  if (stanza !== STANZA.warhammer) metti({ muro: "ingresso", cosa: "ritratto", x: 0, y: 2.15, w: 1.24, h: 1.24 });
+  for (const lato of [-1, 1]) metti({ muro: "ingresso", cosa: "stendardo", lato, x: lato * 1.34, y: 2.15, w: 0.8, h: 2 });
+  for (const lato of [-1, 1]) sopra({ muro: "ingresso", cosa: "vetrata", lato, x: lato * 2.2, w: 1.2, h: 2.6 }, Math.min(soffitto - 1.8, 4.6));
+  if (stanza === STANZA.warhammer) {
+    // IL DIVISORIO (scelto dal lettore: «due temi e un divisorio»): un
+    // pilastro in mezzo al muro di fondo, l'insegna di ogni meta' ai suoi
+    // lati e sopra l'emblema scelto dal lettore per quella meta'
+    metti({ muro: "fondo", cosa: "divisorio", x: 0, y: 1.7, w: 0.5, h: 3.4 });
+    // vicino al divisorio: piu' in la' le insegne delle corsie, appese
+    // davanti al muro, le coprivano a chi si avvicina
+    for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "insegna", lato, x: lato * 1.1, y: 1.9, w: 1.36, h: 0.4 });
+    for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "stendardo", lato, x: lato * 2.75, y: 2.35, w: 0.5, h: 1.24 });
+    for (const lato of [-1, 1]) sopra({ muro: "fondo", cosa: "emblema", lato, x: lato * 1.1, w: 1.3, h: 1.3 });
+  } else {
+    metti({ muro: "fondo", cosa: "finestra", x: 0, y: 1.95, w: 1.7, h: 2.5 });
+    for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "stendardo", lato, x: lato * 1.4, y: 2.35, w: 0.5, h: 1.24 });
+    sopra({ muro: "fondo", cosa: "rosone", x: 0, w: 3.4, h: 3.4 }, soffitto - 2.4);
+  }
+  return out;
+}
+
 // TOCCARE UNA PORTA: chi spinge contro il muro dell'ingresso davanti a una
 // porta (al piano terra) la attraversa
 export function portaToccata(pos, p, raggio = RAGGIO) {
@@ -573,16 +640,16 @@ export function pianta(libri = [], modo = "genere", stanza = STANZA.biblioteca) 
   });
 }
 
-// LA STANZA DI WARHAMMER: un piano solo; con 40K e Fantasy, il 40K negli
-// scaffali di sinistra e il Fantasy in quelli di destra, ognuno coi suoi
-// moduli di fila; con uno solo dei due, tutti gli scaffali per lui
+// LA STANZA DI WARHAMMER: un piano solo, il 40K negli scaffali di sinistra
+// e il Fantasy in quelli di destra, ognuno coi suoi moduli di fila. LA META'
+// FANTASY C'E' ANCHE VUOTA (scelto dal lettore, che i libri Fantasy non li
+// ha ancora: «la metà è pronta»), col suo tema e i suoi scaffali
 function piantaWarhammer(libri) {
   const reparti = repartiWarhammer(libri);
   const riempiti = riempi(reparti);
   const sx = riempiti.filter((m) => m.tipo === LATI_WARHAMMER[0].id);
   const dx = riempiti.filter((m) => m.tipo === LATI_WARHAMMER[1].id);
-  const divisa = sx.length > 0 && dx.length > 0;
-  const piu = Math.max(1, divisa ? Math.max(sx.length, dx.length) : Math.ceil(riempiti.length / 2));
+  const piu = Math.max(1, sx.length, dx.length);
   const perFaccia = tra(Math.ceil(Math.sqrt(piu / 2)), 2, 6);
   const perLato = Math.max(1, Math.ceil(piu / (2 * perFaccia)));
   const corto = (id) => LATI_WARHAMMER.find((l) => l.id === id)?.corto;
@@ -594,13 +661,12 @@ function piantaWarhammer(libri) {
     perFaccia,
     perLato,
     assegna: (q, posti) => {
-      if (!divisa) return posti.map((_, i) => riempiti[i]);
       let i = 0;
       let j = 0;
       return posti.map((x) => (x.lato < 0 ? sx[i++] : dx[j++]));
     },
-    zonaDi: (m) => (divisa && m?.tipo ? corto(m.tipo) : null),
-    sezioni: LATI_WARHAMMER.filter((l) => riempiti.some((m) => m.tipo === l.id)).map((l) => ({ id: l.id, nome: l.nome, dove: divisa ? l.dove : null })),
+    zonaDi: (m) => (m?.tipo ? corto(m.tipo) : null),
+    sezioni: LATI_WARHAMMER.map((l) => ({ id: l.id, nome: l.nome, dove: l.dove, vuota: !riempiti.some((m) => m.tipo === l.id) })),
     porte: [porta(STANZA.biblioteca, "La biblioteca")],
   });
 }
@@ -739,8 +805,11 @@ function edificio({ stanza, reparti, riempiti, piani, perFaccia, perLato, assegn
   }
 
   const partenza = { x: 0, z: SALA_LETTURA - 1.1, y: 0, verso: 0 };
+  const soffitto = piani.length * ALTEZZA_PIANO + VOLTA;
   return {
     stanza,
+    decori: decoriDeiMuri({ stanza, porte, soffitto, ingombri: ingombriDeiMuri({ moduli, confini }) }),
+    ingombri: ingombriDeiMuri({ moduli, confini }),
     sezioni,
     porte,
     // chi arriva da una porta comincia davanti a lei, voltato verso la sala
@@ -756,7 +825,7 @@ function edificio({ stanza, reparti, riempiti, piani, perFaccia, perLato, assegn
     indice,
     piani: piani.map(({ indice: i, tipo, nome, y }) => ({ indice: i, tipo, nome, y })),
     zone: piani.length > 1 || riempiti.length ? piani.map((q) => q.nome) : [],
-    soffitto: piani.length * ALTEZZA_PIANO + VOLTA,
+    soffitto,
     zScale: scale ? zScale : null,
     perFaccia,
     perLato,
