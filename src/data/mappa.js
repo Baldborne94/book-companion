@@ -283,7 +283,7 @@ export const MAPPA = [
   {
     luogo: "libreria",
     nome: "La sala: la biblioteca in cui si cammina",
-    cosa: "Una stanza in 3D coi tuoi libri sugli scaffali, disposti come scegli: per genere (una targa per autore), per autore dalla A alla Z, o per saga: libri, fumetti e manga ognuno nelle sue corsie, e in ognuno prima le saghe grandi (Warhammer, One Piece…) divise come in Libreria, poi le altre saghe, poi i volumi singoli. Cammini fra le corsie (le frecce di lato ti girano), con M apri la mappa e salti a un reparto o a una serie, ti abbassi con C per i ripiani bassi, avvicini lo sguardo con la rotella, punti un dorso, lo prendi, lo apri e sei nel lettore; chiuso il libro ti ritrovi davanti al suo scaffale. Per ora solo con tastiera e mouse.",
+    cosa: "Una biblioteca gotica in 3D coi tuoi libri: un piano per tipo (libri a terra, fumetti al primo, manga al secondo) attorno a un atrio con lampadari, vetrate e volte stellate, ballatoi e scaloni veri in fondo alla sala; all'ingresso la sala di lettura con le statistiche della tua biblioteca sui leggii. Gli scaffali si dispongono come scegli: per genere (una targa per sottogenere), per autore dalla A alla Z, o per saga, con le grandi saghe divise come in Libreria. Cammini (le frecce di lato ti girano), sali le scale, con M apri la mappa e salti a un reparto, una serie o un sottogenere, ti abbassi con C, avvicini lo sguardo con la rotella, prendi un dorso, lo apri e sei nel lettore. Per ora solo con tastiera e mouse.",
     dove: "Il tasto «🚪 Entra nella sala» accanto a «Scaffale · Raccolte», sul computer.",
   },
   {

@@ -5286,7 +5286,7 @@ const SCENE = [
         { id: "ro", title: "Il nome della rosa", author: "Umberto Eco", genre: "", saga: "", fileType: "epub", addedAt: 5 },
         // già completa: non si cerca. Di un altro autore, o l'app metterebbe
         // da sola Blood Song nella sua saga (la deduzione dai fratelli)
-        { id: "tl", title: "Tower Lord", author: "Qualcun Altro", genre: "Fantasy", saga: "Altra saga", sagaOrder: 2, fileType: "epub", addedAt: 6 },
+        { id: "tl", title: "Tower Lord", author: "Qualcun Altro", genre: "Fantasy · Epico", saga: "Altra saga", sagaOrder: 2, fileType: "epub", addedAt: 6 },
       ];
       const autore = (name, contribution = "Author") => ({ author: { name }, contribution });
       const RISPOSTE = {
@@ -5325,7 +5325,8 @@ const SCENE = [
       await finche(() => pannello.getByText("Fantasy · Raven's Shadow n. 1").count(), 5000, "il pannello non propone la saga di Blood Song").catch(async (e) => {
         throw new Error(`${e.message}: ${(await pannello.innerText()).replace(/\s+/g, " ").slice(0, 600)}`);
       });
-      await finche(() => pannello.getByText("Dune n. 1", { exact: true }).count(), 5000, "Dune non è proposto come primo della sua serie");
+      // e il genere scritto senza sottogenere si completa nella sua famiglia
+      await finche(() => pannello.getByText("Fantascienza · Space opera · Dune n. 1", { exact: true }).count(), 5000, "Dune non è proposto come primo della sua serie, col sottogenere");
       // Dune si lascia stare
       await pannello.getByRole("button", { name: /^☑\s*Dune/ }).click();
       await pannello.getByRole("button", { name: /^Completa/ }).click();

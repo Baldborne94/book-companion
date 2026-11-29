@@ -15,17 +15,25 @@
 // una domanda sola (il primo volume) e l'autore e il genere vanno a tutti.
 // Un libro senza saga è una domanda sua: lì Hardcover dice anche se è parte
 // di una serie, e a che numero, o se è un libro singolo.
-import { SEP } from "../data/generi.js";
+import { SEP, famigliaDi } from "../data/generi.js";
 import { autoreDi, ChiaveRifiutata } from "./hardcover.js";
 import { inAltroAlfabeto } from "./alfabeto.js";
 import { chiaveAutore, nucleoSerie, nomeInBiblioteca, riconosci } from "./sagaBooks.js";
 import { senzaEtichette } from "./titoli.js";
 
 export const MEMORIA = "bc_completa";
+// chi cambia cosa manca a una scheda alza la versione: i gruppi gia' visti si riguardano
+export const VERSIONE = 2;
 
 const vuoto = (s) => !String(s ?? "").trim();
 const sciolta = (b) => vuoto(b?.saga) && !b?.sagaTolta;
-const manca = (b) => vuoto(b?.author) || vuoto(b?.genre) || sciolta(b);
+// IL SOTTOGENERE (chiesto dal lettore: «catalogati non solo come genere ma
+// anche con sottogeneri»): un genere scritto senza sottogenere («Fantasy») si
+// completa nella stessa famiglia («Fantasy · Grimdark»), mai cambiandola
+const senzaSotto = (b) => !vuoto(b?.genre) && !String(b.genre).includes(SEP.trim());
+const raffina = (scritto, proposto) =>
+  !String(scritto || "").includes(SEP.trim()) && String(proposto || "").includes(SEP.trim()) && famigliaDi(scritto).toLowerCase() === famigliaDi(proposto).toLowerCase();
+const manca = (b) => vuoto(b?.author) || vuoto(b?.genre) || senzaSotto(b) || sciolta(b);
 
 const parole = (s) =>
   String(s || "")
@@ -56,7 +64,9 @@ export function daCompletare(libri = [], visti = {}) {
     if (!b?.id || vuoto(b.title) || !manca(b)) continue;
     const saga = String(b.saga || "").trim();
     const k = saga ? `saga:${nucleoSerie(saga) || saga.toLowerCase()}` : `libro:${b.id}`;
-    if (visti[k]) continue;
+    // un libro gia' cercato non si ricerca perche' ha cambiato gruppo (la
+    // saga che il giro stesso gli ha dato)
+    if (visti[k] || visti[`libro:${b.id}`]) continue;
     if (!gruppi.has(k)) gruppi.set(k, { chiave: k, saga, libri: [] });
     gruppi.get(k).libri.push(b);
   }
@@ -199,7 +209,7 @@ export function propostaDa(gruppo, doc, libri = []) {
   for (const b of gruppo.libri) {
     const dopo = {};
     if (vuoto(b.author) && autore && !inAltroAlfabeto(autore)) dopo.author = autore;
-    if (vuoto(b.genre) && genere) dopo.genre = genere;
+    if (genere && (vuoto(b.genre) || raffina(b.genre, genere))) dopo.genre = genere;
     // la guida dell'app sa la saga meglio di Hardcover: lì non si propone
     if (sciolta(b) && serie && !riconosci({ title: b.title, author: b.author || autore })) {
       dopo.saga = serie;
@@ -251,7 +261,7 @@ export function applica(libri = [], proposte = [], scelte = new Set()) {
     if (!d) return b;
     const n = { ...b };
     if (d.author && vuoto(b.author)) n.author = d.author;
-    if (d.genre && vuoto(b.genre)) n.genre = d.genre;
+    if (d.genre && (vuoto(b.genre) || raffina(b.genre, d.genre))) n.genre = d.genre;
     if (d.saga && sciolta(b)) {
       n.saga = d.saga;
       if (b.sagaOrder == null && d.sagaOrder != null) n.sagaOrder = d.sagaOrder;
@@ -269,14 +279,15 @@ export function applica(libri = [], proposte = [], scelte = new Set()) {
 export function leggiMemoria(st = globalThis.localStorage) {
   try {
     const m = JSON.parse(st?.getItem(MEMORIA) || "{}") || {};
-    return { visti: m.visti || {}, proposte: Array.isArray(m.proposte) ? m.proposte : [] };
+    // i gruppi guardati prima dei sottogeneri si riguardano una volta
+    return { visti: m.versione === VERSIONE ? m.visti || {} : {}, proposte: Array.isArray(m.proposte) ? m.proposte : [] };
   } catch {
     return { visti: {}, proposte: [] };
   }
 }
 export function scriviMemoria(m, st = globalThis.localStorage) {
   try {
-    st?.setItem(MEMORIA, JSON.stringify({ visti: m.visti || {}, proposte: m.proposte || [] }));
+    st?.setItem(MEMORIA, JSON.stringify({ versione: VERSIONE, visti: m.visti || {}, proposte: m.proposte || [] }));
   } catch {
     /* memoria piena: il giro riparte dai gruppi non segnati */
   }
@@ -291,7 +302,7 @@ export function proposteVive(proposte = [], libri = []) {
       righe: p.righe.filter((r) => {
         const b = perId.get(r.id);
         if (!b) return false;
-        return (r.dopo.author && vuoto(b.author)) || (r.dopo.genre && vuoto(b.genre)) || (r.dopo.saga && sciolta(b));
+        return (r.dopo.author && vuoto(b.author)) || (r.dopo.genre && (vuoto(b.genre) || raffina(b.genre, r.dopo.genre))) || (r.dopo.saga && sciolta(b));
       }),
     }))
     .filter((p) => p.righe.length);
@@ -324,7 +335,7 @@ export async function completaSchede(libri, { chiedi, memoria, salva, aspetta = 
       else nonTrovati += 1;
       if (p.singolo) singoli += 1;
       if (p.righe.length) m.proposte = [...m.proposte.filter((x) => x.chiave !== p.chiave), p];
-      m.visti = { ...m.visti, [g.chiave]: Date.now() };
+      m.visti = { ...m.visti, [g.chiave]: Date.now(), ...Object.fromEntries(g.libri.map((b) => [`libro:${b.id}`, Date.now()])) };
       salva?.(m);
     } catch (e) {
       if (e instanceof ChiaveRifiutata) throw e;

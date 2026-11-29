@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import { pianta, MODI, ZONE, modoDellaSala, ricordaModo } from "../lib/sala.js";
 import { creaSala } from "../lib/sala3d.js";
-import { getProgress } from "../lib/library.js";
+import { getProgress, getStatus, getFinished } from "../lib/library.js";
+import { statisticheSala } from "../lib/statisticheSala.js";
 import { miniaturaDi } from "./BookCover.jsx";
 
 // LA SALA: la biblioteca in cui si cammina. La pianta la decide
@@ -11,7 +12,7 @@ import { miniaturaDi } from "./BookCover.jsx";
 // aperto da qui si legge sopra la sala, che intanto si ferma (`ferma`), e
 // chiuso il libro ci si ritrova davanti allo scaffale da cui lo si è preso.
 const COMANDI = [
-  ["W S o ↑ ↓", "avanti e indietro"],
+  ["W S o ↑ ↓", "avanti e indietro (anche su per gli scaloni in fondo)"],
   ["← →", "girati"],
   ["A D", "un passo di lato"],
   ["M", "la mappa: vai dritto a un reparto o a una serie"],
@@ -24,10 +25,13 @@ const COMANDI = [
   ["Esc", "fermati"],
 ];
 
+// i piani, come li dice una biblioteca: «piano terra», «primo piano»…
+const NOMI_PIANI = ["piano terra", "primo piano", "secondo piano", "terzo piano"];
+
 const COME = {
   genere: "per genere, e dentro per autore",
   autore: "per autore, dalla A alla Z",
-  saga: "libri, fumetti e manga ognuno nelle sue corsie: prima le grandi saghe con le loro serie, poi le altre saghe, poi i volumi singoli",
+  saga: "prima le grandi saghe con le loro serie, poi le altre saghe, poi i volumi singoli",
 };
 
 export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook }) {
@@ -80,6 +84,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
         if (!viva || !tela.current) return;
         try {
           scena = creaSala(tela.current, p, {
+            // le statistiche sui leggii della sala di lettura
+            statistiche: statisticheSala(libri.current, { statoDi: getStatus, finitoIl: getFinished }),
             colori: { fondo: C.bg, accento: C.accent, arcano: C.arcane },
             carattere: FONT_TITLE,
             calmo: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
@@ -201,11 +207,16 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
       {ZONE.map((z) => {
         const suoi = p.indice.filter((r) => r.tipo === z.id);
         if (!suoi.length) return null;
+        const piano = p.piani.find((q) => q.tipo === z.id);
         const grandi = suoi.filter((r) => r.serie.length);
         const altri = suoi.filter((r) => !r.serie.length);
         return (
           <section key={z.id} style={{ marginBottom: 14 }}>
-            {p.zone.length > 1 && <h3 style={{ fontFamily: FONT_TITLE, fontSize: F.titoletto, fontWeight: 600, color: C.accent, margin: "0 0 8px" }}>{z.nome}</h3>}
+            {p.zone.length > 1 && (
+              <h3 style={{ fontFamily: FONT_TITLE, fontSize: F.titoletto, fontWeight: 600, color: C.accent, margin: "0 0 8px" }}>
+                {z.nome} <span style={{ fontSize: F.nota, color: C.muted, fontWeight: 400 }}>· {NOMI_PIANI[piano?.indice ?? 0]}</span>
+              </h3>
+            )}
             {grandi.map((r) => (
               <div key={r.modulo} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 8 }}>
                 <button style={{ ...voce, fontWeight: 600 }} onClick={() => vaiA(r.modulo)}>
@@ -330,7 +341,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               <>
                 <p style={{ color: C.muted, fontSize: F.nota, margin: "0 0 18px" }}>
                   {p.libri > 0
-                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, ${COME[modo]}.`
+                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, ${COME[modo]}.${p.piani.length > 1 ? ` ${p.piani.map((q) => `${q.nome} al ${NOMI_PIANI[q.indice]}`).join(", ")}: in fondo alla sala gli scaloni, e la mappa (M) ci porta dritta.` : ""}`
                     : "Gli scaffali sono vuoti: i libri che aggiungi in Libreria li trovi qui."}
                 </p>
                 <div role="group" aria-label="Come stanno gli scaffali" style={{ display: "inline-flex", flexWrap: "wrap", justifyContent: "center", borderRadius: R.tondo, border: `1px solid ${C.border}`, overflow: "hidden", marginBottom: 18 }}>

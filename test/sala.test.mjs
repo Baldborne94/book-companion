@@ -34,6 +34,11 @@ import {
   SENZA_GENERE,
   SENZA_AUTORE,
   CORPO_MIN_DORSO,
+  ALTEZZA_PIANO,
+  NAVATA,
+  BALCONE,
+  quotaSotto,
+  SENZA_SOTTOGENERE,
 } from "../src/lib/sala.js";
 import { salaPossibile } from "../src/lib/salaPossibile.js";
 import { disponi } from "../src/lib/ripiani.js";
@@ -190,7 +195,7 @@ export default async function (t) {
     const inizi = p.zone.map((z) => p.moduli.find((m) => m.tipo === ZONE.find((x) => x.nome === z).id)?.indice);
     t.eq("tre tipi, nell'ordine", p.zone.join(), "Libri,Fumetti,Manga");
     t.c("ogni tipo comincia all'inizio di una corsia", inizi.every((i) => i % giro === 0), inizi.join());
-    t.c("e una corsia non mescola i tipi", p.insegne.every((ins) => new Set(p.moduli.filter((m) => m.corsia === ins.corsia && m.tipo).map((m) => m.tipo)).size === 1), "");
+    t.c("e una corsia non mescola i tipi", p.insegne.every((ins) => new Set(p.moduli.filter((m) => m.piano === ins.piano && m.corsia === ins.corsia && m.tipo).map((m) => m.tipo)).size === 1), "");
     t.c("l'insegna dice il tipo", p.insegne.map((i) => i.zona).includes("Manga"), p.insegne.map((i) => i.zona).join());
     const kingdom = p.indice.find((r) => r.nome === "Kingdom");
     t.eq("una grande saga porta alle sue serie", kingdom?.serie.map((x) => x.nome).join(), "Prima parte,Seconda parte");
@@ -351,7 +356,7 @@ export default async function (t) {
     t.eq("la pianta porta tutti i libri", p.libri, libri.length);
     t.eq("la stessa biblioteca dà la stessa sala", JSON.stringify(pianta(libri).moduli.map((m) => [m.x, m.z, m.giro, m.libri.map((b) => [b.id, b.ripiano, b.x])])), JSON.stringify(p.moduli.map((m) => [m.x, m.z, m.giro, m.libri.map((b) => [b.id, b.ripiano, b.x])])));
 
-    const posti = new Set(p.moduli.map((m) => `${m.x}|${m.z}|${m.giro}`));
+    const posti = new Set(p.moduli.map((m) => `${m.piano}|${m.x}|${m.z}|${m.giro}`));
     t.eq("due moduli non stanno nello stesso posto", posti.size, p.moduli.length);
 
     // ogni libro sta dentro una fila di scaffali, e dentro la stanza
@@ -360,7 +365,7 @@ export default async function (t) {
       for (const b of m.libri) {
         const q = postoDelLibro(m, b);
         const dentro = p.ostacoli.some((o) => q.x > o.x0 && q.x < o.x1 && q.z > o.z0 && q.z < o.z1);
-        if (!dentro || q.y < quotaRipiano(b.ripiano) || q.y > SCAFFALE.alto) persi += 1;
+        if (!dentro || q.y - m.y < quotaRipiano(b.ripiano) || q.y - m.y > SCAFFALE.alto) persi += 1;
       }
     }
     t.eq("ogni libro sta dentro il suo scaffale", persi, 0);
@@ -371,7 +376,7 @@ export default async function (t) {
     t.vicino(
       "dove non c'è uno scaffale si passa",
       p.ostacoli.filter((o) => !o.arredo).reduce((n, o) => n + pianta2(o), 0),
-      p.moduli.length * SCAFFALE.largo * SCAFFALE.fondo,
+      p.moduli.filter((m) => m.piano === 0).length * SCAFFALE.largo * SCAFFALE.fondo,
       1e-6
     );
     // gli arredi dell'ingresso non si attraversano, e non chiudono niente:
@@ -453,6 +458,102 @@ export default async function (t) {
     for (let i = 0; i < 2000; i++) angolo = muovi(angolo, 0.04, 0.04, p);
     t.vicino("in un angolo ci si ferma al muro di lato", angolo.x, p.confini.x1 - RAGGIO, 0.05);
     t.vicino("e a quello di fronte", angolo.z, p.confini.z1 - RAGGIO, 0.05);
+  }
+
+  // ---- la biblioteca a piani ------------------------------------------------
+  {
+    const tre = [];
+    for (let i = 1; i <= 40; i++) tre.push(libro(`Romanzo ${i}`, `Autore ${i}`, "Fantasy", {}));
+    for (let i = 1; i <= 10; i++) tre.push(libro(`Hellboy ${i}`, "Mike Mignola", "", { saga: "Hellboy", sagaOrder: i, fileType: "cbz" }));
+    for (let i = 1; i <= 12; i++) tre.push(libro(`Kingdom v${i}`, "Yasuhisa Hara", "", { saga: "Kingdom", sagaOrder: i, tipo: "manga", fileType: "cbz" }));
+    const p = pianta(tre, "saga");
+    t.eq("un piano per tipo, uno sopra l'altro", p.piani.map((q) => `${q.nome}@${q.y}`).join(" "), `Libri@0 Fumetti@${ALTEZZA_PIANO} Manga@${2 * ALTEZZA_PIANO}`);
+    const pianoDelTipo = (tipo) => new Set(p.moduli.filter((m) => m.libri.length && m.tipo === tipo).map((m) => m.piano));
+    t.eq("i manga al loro piano, e solo li'", [...pianoDelTipo("manga")].join(), "2");
+    t.eq("e i fumetti al primo", [...pianoDelTipo("fumetti")].join(), "1");
+    t.c("ogni libro a quota del suo piano", p.moduli.every((m) => m.libri.every((b) => postoDelLibro(m, b).y >= m.piano * ALTEZZA_PIANO)), "");
+    t.c("le colonne cadono una sull'altra: le stesse file a ogni piano", p.moduli.filter((m) => m.piano === 0).length === p.moduli.filter((m) => m.piano === 2).length, "");
+    t.c("l'indice sa il piano", p.indice.filter((r) => r.tipo === "manga").every((r) => r.piano === 2) && p.indice.some((r) => r.tipo === "manga"), "");
+    t.c("e le volte stanno sopra l'ultimo piano", p.soffitto > 3 * ALTEZZA_PIANO, String(p.soffitto));
+
+    // SALIRE: dalla sala di lettura in fondo alla navata, su per la prima
+    // rampa (a sinistra) fino al pianerottolo, poi su per la seconda (a destra)
+    const passi = (pos, dx, dz, n) => {
+      for (let i = 0; i < n; i++) pos = muovi(pos, dx, dz, p);
+      return pos;
+    };
+    // in fondo alla navata, poi a sinistra, e su
+    const aiPiedi = (z) => {
+      let q = { ...p.partenza };
+      while (q.z > z) q = muovi(q, 0, -0.04, p);
+      return passi(q, -0.02, 0, 60);
+    };
+    let pos = aiPiedi(p.zScale + 1);
+    t.c("si parte a terra", pos.y === 0, String(pos.y));
+    pos = passi(pos, 0, -0.04, 1200);
+    t.vicino("in fondo alla prima rampa si è al primo piano", pos.y, ALTEZZA_PIANO, 1e-9);
+    pos = passi(pos, 0.04, 0, 60);
+    t.vicino("e sul pianerottolo si resta lì", pos.y, ALTEZZA_PIANO, 1e-9);
+    pos = passi(pos, 0, 0.04, 400);
+    t.vicino("in cima alla seconda si è al secondo", pos.y, 2 * ALTEZZA_PIANO, 1e-9);
+    // dal ponte sull'atrio al ballatoio di destra, fra l'atrio e gli scaffali
+    while (pos.x < 1.9) pos = muovi(pos, 0.04, 0, p);
+    pos = passi(pos, 0, 0.04, 300);
+    t.vicino("e lungo il ballatoio si arriva in fondo alla sala, sempre al secondo piano", pos.y, 2 * ALTEZZA_PIANO, 1e-9);
+    t.c("davanti alla prima fila", pos.z > 0, String(pos.z));
+    const sulVuoto = passi(pos, -0.04, 0, 200);
+    t.c("dal ballatoio non si cade nell'atrio", sulVuoto.x >= NAVATA / 2 - BALCONE + RAGGIO - 1e-9 && sulVuoto.y === pos.y, `${sulVuoto.x} ${sulVuoto.y}`);
+    const giu = aiPiedi(p.zScale + 1);
+    const lato = passi({ ...giu, x: 2.2 }, 0.04, 0, 120);
+    t.c("da terra il ballatoio non si raggiunge saltando", lato.y === 0, String(lato.y));
+    t.c("e a mezza rampa non si scende di lato", (() => {
+      const meta = passi({ ...giu }, 0, -0.04, 80);
+      const fuori = passi(meta, -0.04, 0, 80);
+      return meta.y > 0.5 && fuori.y === meta.y;
+    })(), "");
+    t.eq("il pavimento più alto che si raggiunge con un passo", quotaSotto(-1.0, p.zScale - 0.05, 0, p) > 0, true);
+
+    // davanti a ogni scaffale di ogni piano ci si può stare
+    let murati = 0;
+    for (const m of p.moduli) {
+      const passo = muovi(m.sosta, 0.01, 0.01, p);
+      if (passo.x === m.sosta.x || passo.z === m.sosta.z || passo.y !== m.sosta.y) murati += 1;
+    }
+    t.eq("davanti a ogni scaffale, a ogni piano, c'è posto", murati, 0);
+    const unSolo = pianta(tre.filter((b) => b.fileType === "epub"));
+    t.eq("con un tipo solo niente scale", `${unSolo.piani.length} ${unSolo.rampe.length} ${unSolo.zScale}`, "1 0 null");
+    t.eq("e la sala finisce alla sua ultima fila", unSolo.confini.z0, unSolo.file.at(-1));
+
+    // DAL PIANEROTTOLO DEL PRIMO PIANO AI SUOI BALLATOI: di lato alle rampe,
+    // nel corridoio dietro l'ultima fila, e lungo il ballatoio fino davanti
+    let primo = aiPiedi(p.zScale + 1);
+    primo = passi(primo, 0, -0.04, 1200);
+    primo = passi(primo, 0.04, 0, 200);
+    primo = passi(primo, 0, 0.04, 400);
+    t.vicino("lungo i ballatoi di lato alle rampe si arriva al corridoio dietro l'ultima fila", primo.y, ALTEZZA_PIANO, 1e-9);
+    t.c("e ci si entra", primo.z > p.zScale, `${primo.x} ${primo.z}`);
+    for (let i = 0; i < 200 && primo.x > 1.9; i++) primo = muovi(primo, -0.04, 0, p);
+    primo = passi(primo, 0, 0.04, 600);
+    t.c("dal corridoio al ballatoio, fino davanti alla prima fila, sempre al primo piano", primo.z > 0 && primo.y === ALTEZZA_PIANO, `${primo.x} ${primo.z} ${primo.y}`);
+  }
+
+  // ---- i sottogeneri -------------------------------------------------------------
+  {
+    const g = [
+      libro("The Blade Itself", "Joe Abercrombie", "Fantasy · Grimdark"),
+      libro("Prince of Thorns", "Mark Lawrence", "Fantasy · Grimdark"),
+      libro("The Name of the Wind", "Patrick Rothfuss", "Fantasy · Epico"),
+      libro("Elric", "Michael Moorcock", "Fantasy"),
+      libro("Dune", "Frank Herbert", "Fantascienza"),
+    ];
+    const r = repartiDi(g, "genere");
+    const fantasy = r.find((x) => x.nome === "Fantasy");
+    t.eq("dentro la famiglia una targa per sottogenere, chi non ce l'ha in fondo", fantasy.gruppi.map((x) => x.nome).join(" > "), `Epico > Grimdark > ${SENZA_SOTTOGENERE}`);
+    t.eq("e dentro, per autore", fantasy.gruppi[1].libri.map((v) => v.libro.author).join(), "Joe Abercrombie,Mark Lawrence");
+    t.eq("una famiglia senza sottogeneri resta per autore", r.find((x) => x.nome === "Fantascienza").gruppi.map((x) => x.nome).join(), "Frank Herbert");
+    const p = pianta(g, "genere");
+    t.eq("e la mappa porta a ogni sottogenere", p.indice.find((x) => x.nome === "Fantasy")?.serie.map((x) => x.nome).join(), `Epico,Grimdark,${SENZA_SOTTOGENERE}`);
+    t.eq("ma non dove non ce ne sono", p.indice.find((x) => x.nome === "Fantascienza")?.serie.length, 0);
   }
 
   // ---- il titolo sul dorso -----------------------------------------------
