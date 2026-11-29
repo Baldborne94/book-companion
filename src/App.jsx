@@ -2625,6 +2625,7 @@ export default function App() {
             onDiary={() => setDiaryOpen(true)}
             onQuaderno={() => setQuadernoOpen(true)}
             onDaPrendere={() => setPrendereOpen(true)}
+            onSala={puoLaSala ? () => setSalaOpen(true) : null}
             notify={notify}
           />
         )}

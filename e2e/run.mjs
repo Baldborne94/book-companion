@@ -5174,12 +5174,32 @@ const SCENE = [
       if (avvio.saltato) throw new Error(avvio.saltato);
       const guasti = [];
       try {
+        // a dito nella sala non si cammina ancora: sul tablet la porta
+        // dell'Ingresso non c'e', come il tasto in Libreria
+        {
+          const tab = await dispositivo(avvio.browser, { misura: TABLET });
+          await importa(tab.p, "La nebbia.epub", await epub(), "application/epub+zip");
+          await tab.p.goto(URL_APP);
+          await finche(() => tab.p.getByRole("button", { name: /Il giardino/ }).count(), 10000, "l'Ingresso del tablet non si vede");
+          const porte = await tab.p.getByRole("button", { name: /Visita la biblioteca/ }).count();
+          await tab.ctx.close();
+          if (porte) throw new Error("sul tablet l'Ingresso offre la sala, dove non si cammina");
+        }
         for (const blocca of [true, false]) {
           const come = blocca ? "a mouse bloccato" : "senza blocco del mouse";
           const d = await dispositivo(avvio.browser, { misura: { viewport: { width: 900, height: 560 } }, prima: blocca ? null : "delete Element.prototype.requestPointerLock;" });
           const { p } = d;
           await importa(p, "La nebbia.epub", await epub(), "application/epub+zip");
-          await p.getByRole("button", { name: /Entra nella sala/ }).click();
+          // si entra dalla Libreria e, la seconda volta, dalla porta
+          // dell'Ingresso (chiesta dal lettore: «visita la biblioteca»)
+          if (blocca) await p.getByRole("button", { name: /Entra nella sala/ }).click();
+          else {
+            await p.goto(URL_APP);
+            await finche(() => p.getByRole("button", { name: /Visita la biblioteca/ }).count(), 10000, "nell'Ingresso la porta della sala non c'e'");
+            const riga = await p.getByRole("button", { name: /Visita la biblioteca/ }).innerText();
+            if (!riga.includes("Cammina fra gli scaffali: 1 libro")) throw new Error(`la porta della sala non conta i libri: ${riga}`);
+            await p.getByRole("button", { name: /Visita la biblioteca/ }).click();
+          }
           const sala = p.locator("canvas[aria-label='La sala della biblioteca']").locator("..");
           await finche(() => sala.getByRole("button", { name: "Entra", exact: true }).count(), 30000, `${come}: la sala non si apre`);
           // la seconda volta per autore (chiesto dal lettore: «scegli se vedere

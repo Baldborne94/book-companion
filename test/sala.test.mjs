@@ -42,7 +42,7 @@ import {
   quotaSotto,
   SENZA_SOTTOGENERE,
 } from "../src/lib/sala.js";
-import { salaPossibile } from "../src/lib/salaPossibile.js";
+import { salaPossibile, rigaSala } from "../src/lib/salaPossibile.js";
 import { disponi } from "../src/lib/ripiani.js";
 
 let conto = 0;
@@ -627,5 +627,12 @@ export default async function (t) {
     t.eq("a dito non ancora", salaPossibile({ puntatoreFine: false, webgl: true }), false);
     t.eq("senza 3D no", salaPossibile({ puntatoreFine: true, webgl: false }), false);
     t.eq("e senza saperlo no", salaPossibile(), false);
+    // la porta nell'Ingresso dice quanti libri stanno sugli scaffali: tutti
+    // quelli che la pianta mette, anche le schede senza file
+    const schede = [{ id: "a" }, { id: "b", fileTolto: true, fileType: "nessuno" }, { id: "c" }];
+    t.eq("la porta conta i libri degli scaffali", rigaSala(schede), "Cammina fra gli scaffali: 3 libri");
+    t.eq("quanti ne mette la pianta", pianta(schede).libri, 3);
+    t.eq("uno al singolare", rigaSala([{ id: "a" }]), "Cammina fra gli scaffali: 1 libro");
+    t.eq("e niente zeri", rigaSala([]), "Gli scaffali ti aspettano");
   }
 }
