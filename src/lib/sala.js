@@ -352,7 +352,10 @@ function misurato(r, tipi) {
 // SERIE (scelto dal lettore): ogni serie un reparto con la sua targa grande
 // («THE HORUS HERESY»), le sue parti o i suoi cicli sulle targhette, i
 // romanzi a sé in fondo; il 40K a sinistra, il Fantasy a destra.
-export const STANZA = { biblioteca: "biblioteca", warhammer: "warhammer", manga: "manga" };
+// LE STANZE: la rotonda d'ingresso (`biblioteca`) e le quattro sale delle
+// sue porte (il lettore: «una grossa sala circolare dove entrare, e poi 4
+// porte per Warhammer, Manga, Libri, Fumetti»)
+export const STANZA = { biblioteca: "biblioteca", libri: "libri", fumetti: "fumetti", warhammer: "warhammer", manga: "manga" };
 export const LATI_WARHAMMER = [
   { id: "40k", nome: "Warhammer 40K", corto: "40K", dove: "a sinistra" },
   { id: "fantasy", nome: "Warhammer Fantasy", corto: "Fantasy", dove: "a destra" },
@@ -616,6 +619,11 @@ export const FILE_DEI_QUADRI = [2.4, 4.2];
 // immagini?»: alti quanto una porta, la trave passava davanti alla fila
 // bassa dei quadri e li tagliava)
 export const ALTO_SHOJI = 1.45;
+// IL CAMINO della sala dei Libri, contro il muro di fondo: `fondo` e' quanto
+// sporge (il focolare non si attraversa)
+export const CAMINO = { largo: 2.0, alto: 2.1, fondo: 0.6 };
+// LA BOISERIE della sala dei Libri: i pannelli di legno lungo i muri, sotto i quadri
+export const ALTO_BOISERIE = 1.45;
 export const TRAVE_SHOJI = 0.12;
 function quadriDiLato({ file, confini }) {
   const out = [];
@@ -648,9 +656,6 @@ function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [], file = [], conf
     if (y + d.h / 2 <= soffitto - 0.3) out.push({ ...d, y });
   };
   for (const x of porte) metti({ muro: "ingresso", cosa: "porta", x: x.x, y: 1.33, w: x.largo + 0.3, h: 2.66, verso: x.verso });
-  // l'icona dell'app, viola e pergamena, e' della biblioteca: nelle stanze
-  // a tema stonava
-  if (stanza === STANZA.biblioteca) metti({ muro: "ingresso", cosa: "ritratto", x: 0, y: 2.15, w: 1.24, h: 1.24 });
   for (const lato of [-1, 1]) metti({ muro: "ingresso", cosa: "stendardo", lato, x: lato * 1.34, y: 2.15, w: 0.8, h: 2 });
   // i quadri delle stanze a tema: in fondo sopra gli scaffali, all'ingresso
   // sopra la porta e di fronte, e lungo i muri di lato
@@ -671,11 +676,15 @@ function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [], file = [], conf
     for (const lato of [-1, 1]) sopra({ muro: "fondo", cosa: "emblema", lato, x: lato * 1.1, w: 1.3, h: 1.3 });
     quadri();
   } else {
-    // la finestra sulla notte (nella stanza dei Manga tonda, di carta, con la luna)
-    metti({ muro: "fondo", cosa: "finestra", x: 0, y: 1.95, w: 1.7, h: 2.5 });
+    // in fondo alla navata: nella sala dei Libri il camino del vecchio mago,
+    // nella fumetteria l'insegna al neon, se no la finestra sulla notte
+    // (nella stanza dei Manga tonda, di carta, con la luna)
+    if (stanza === STANZA.libri) metti({ muro: "fondo", cosa: "camino", x: 0, y: CAMINO.alto / 2, w: CAMINO.largo, h: CAMINO.alto });
+    else if (stanza === STANZA.fumetti) metti({ muro: "fondo", cosa: "neon", x: 0, y: 2.0, w: 1.8, h: 0.6 });
+    else metti({ muro: "fondo", cosa: "finestra", x: 0, y: 1.95, w: 1.7, h: 2.5 });
     for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "stendardo", lato, x: lato * 1.4, y: 2.35, w: 0.5, h: 1.24 });
-    if (stanza === STANZA.manga) {
-      // l'emblema scelto dal lettore sopra la finestra
+    if (stanza !== STANZA.biblioteca) {
+      // l'emblema scelto dal lettore sopra la finestra (sopra il camino, l'insegna)
       sopra({ muro: "fondo", cosa: "emblema", lato: 0, x: 0, w: 1.3, h: 1.3 });
       quadri();
     }
@@ -683,10 +692,20 @@ function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [], file = [], conf
   return out;
 }
 
-// TOCCARE UNA PORTA: chi spinge contro il muro dell'ingresso davanti a una
-// porta (al piano terra) la attraversa
+// TOCCARE UNA PORTA: chi spinge contro il muro davanti a una porta la
+// attraversa. Ogni porta guarda fuori lungo (`nx`, `nz`): nel muro
+// dell'ingresso di una sala verso +z, nella rotonda verso il suo punto
+// cardinale
 export function portaToccata(pos, p, raggio = RAGGIO) {
-  return (p.porte || []).find((x) => Math.abs(pos.x - x.x) < x.largo / 2 - 0.1 && pos.z >= x.z - raggio - PORTA.soglia) || null;
+  return (
+    (p.porte || []).find((x) => {
+      const dx = pos.x - x.x;
+      const dz = pos.z - x.z;
+      const lungo = dx * x.nx + dz * x.nz;
+      const accanto = Math.abs(dx * x.nz - dz * x.nx);
+      return accanto < x.largo / 2 - 0.1 && lungo >= -raggio - PORTA.soglia;
+    }) || null
+  );
 }
 
 // l'altezza del piano su cui poggiano i libri; il ripiano 0 è quello in alto
@@ -748,73 +767,163 @@ function postiDelPiano(perFaccia, perLato, mezza) {
 // nell'altra davanti alla sua porta); lontane dai mappamondi, dai bracieri e
 // dai ciliegi, che stanno piu' in la' sul muro
 export const PORTA = { largo: 1, scosta: 0.2, soglia: 0.12, davanti: 0.8 };
-export const LATO_DELLA_PORTA = { [STANZA.warhammer]: -1, [STANZA.manga]: 1 };
-const porta = (verso, nome, lato) => ({ verso, nome, x: lato * (NAVATA / 2 + PORTA.scosta), z: SALA_LETTURA, largo: PORTA.largo });
+export const LATO_DELLA_PORTA = { [STANZA.warhammer]: -1, [STANZA.manga]: 1, [STANZA.libri]: -1, [STANZA.fumetti]: 1 };
+const porta = (verso, nome, lato) => ({ verso, nome, x: lato * (NAVATA / 2 + PORTA.scosta), z: SALA_LETTURA, largo: PORTA.largo, nx: 0, nz: 1 });
+// chi arriva da una porta le sta davanti, voltato verso la stanza
+const davantiAllaPorta = (x) => ({ x: x.x - x.nx * PORTA.davanti, z: x.z - x.nz * PORTA.davanti, verso: Math.atan2(x.nx, x.nz) });
+export const NOMI_DELLE_STANZE = {
+  [STANZA.biblioteca]: "La biblioteca",
+  [STANZA.libri]: "La sala dei Libri",
+  [STANZA.fumetti]: "La fumetteria",
+  [STANZA.warhammer]: "La stanza di Warhammer",
+  [STANZA.manga]: "La stanza dei Manga",
+};
 
 export function pianta(libri = [], modo = "genere", stanza = STANZA.biblioteca) {
   const lati = new Map(libri.map((b) => [b, latoWarhammer(b)]));
   const diWarhammer = libri.filter((b) => lati.get(b));
-  if (stanza === STANZA.warhammer) return piantaWarhammer(diWarhammer);
   const fuoriWarhammer = libri.filter((b) => !lati.get(b));
   const tipi = tipiDi(fuoriWarhammer);
-  const manga = fuoriWarhammer.filter((b) => tipoDi(b, tipi) === "manga");
-  if (stanza === STANZA.manga) return piantaManga(manga);
-  const resto = fuoriWarhammer.filter((b) => tipoDi(b, tipi) !== "manga");
-  const reparti = repartiDi(resto, modo);
-  const riempiti = riempi(reparti);
-  const perFaccia = tra(Math.ceil(Math.sqrt(riempiti.length / 2)), LARGA_MINIMA, 6);
-  // OGNI TIPO COMINCIA IN UNA CORSIA SUA: prima dei Fumetti gli scaffali
-  // vuoti che finiscono la corsia dei Libri
-  const perCorsia = 2 * perFaccia;
-  const inFila = [];
-  for (const m of riempiti) {
-    if (inFila.length && inFila[inFila.length - 1]?.tipo !== m.tipo) while (inFila.length % perCorsia) inFila.push(null);
-    inFila.push(m);
-  }
-  const perLato = Math.max(1, Math.ceil(inFila.length / (2 * perFaccia)));
-  const tipiQui = ZONE.filter((z) => riempiti.some((m) => m.tipo === z.id));
-  const porte = [];
-  if (diWarhammer.length) porte.push(porta(STANZA.warhammer, "La stanza di Warhammer", LATO_DELLA_PORTA[STANZA.warhammer]));
-  if (manga.length) porte.push(porta(STANZA.manga, "La stanza dei Manga", LATO_DELLA_PORTA[STANZA.manga]));
-  return edificio({
-    stanza: STANZA.biblioteca,
-    reparti,
-    riempiti,
-    perFaccia,
-    perLato,
-    assegna: (posti) => posti.map((_, i) => inFila[i] || null),
-    // con due tipi la pastiglia in alto dice anche il tipo: «Warhammer 40K»
-    // puo' essere un reparto di romanzi e uno di fumetti
-    zonaDi: (m) => (tipiQui.length > 1 ? ZONE.find((z) => z.id === m.tipo)?.nome || null : null),
-    sezioni: tipiQui.map((z) => ({ id: z.id, nome: z.nome })),
-    porte,
-  });
+  const delTipo = (id) => fuoriWarhammer.filter((b) => tipoDi(b, tipi) === id);
+  if (stanza === STANZA.warhammer) return piantaWarhammer(diWarhammer);
+  if (stanza === STANZA.manga) return piantaAlfabetica(delTipo("manga"), STANZA.manga, "Manga");
+  if (stanza === STANZA.fumetti) return piantaAlfabetica(delTipo("fumetti"), STANZA.fumetti, "Fumetti");
+  if (stanza === STANZA.libri) return piantaLibri(delTipo("libri"), modo);
+  return rotonda(libri.length);
 }
 
-// OGNI STANZA E' LARGA ALMENO TRE SCAFFALI PER FACCIA anche con pochi libri:
-// la sala di lettura coi suoi arredi ci sta intera («belle curate e ricche di
-// arredamento a tema»), che in una stanza da due restava ai soli leggii
-export const LARGA_MINIMA = 3;
-
-// LA STANZA DEI MANGA (scelta del lettore: «biblioteca giapponese», «per
-// serie»): un piano solo coi soli manga, le serie lunghe con uno scaffale
-// loro e le altre dalla A alla Z, come per saga nella sala grande (le parti
-// di JoJo come capitoli); la porta riporta alla biblioteca
-function piantaManga(libri) {
-  const reparti = repartiDi(libri, "saga", { alfabetica: true });
+// LA SALA DEI LIBRI: i soli romanzi, nelle tre disposizioni (`MODI`); la
+// porta riporta alla rotonda
+function piantaLibri(libri, modo) {
+  const reparti = repartiDi(libri, modo);
   const riempiti = riempi(reparti);
   const perFaccia = tra(Math.ceil(Math.sqrt(riempiti.length / 2)), LARGA_MINIMA, 6);
   const perLato = Math.max(1, Math.ceil(riempiti.length / (2 * perFaccia)));
   return edificio({
-    stanza: STANZA.manga,
+    stanza: STANZA.libri,
     reparti,
     riempiti,
     perFaccia,
     perLato,
     assegna: (posti) => posti.map((_, i) => riempiti[i] || null),
     zonaDi: () => null,
-    sezioni: [{ id: "manga", nome: "Manga" }],
-    porte: [porta(STANZA.biblioteca, "La biblioteca", LATO_DELLA_PORTA[STANZA.manga])],
+    sezioni: [{ id: "libri", nome: "Libri" }],
+    porte: [porta(STANZA.biblioteca, NOMI_DELLE_STANZE[STANZA.biblioteca], LATO_DELLA_PORTA[STANZA.libri])],
+  });
+}
+
+// LA ROTONDA D'INGRESSO (il lettore: «una grossa sala circolare dove
+// entrare con lo stile di adesso e poi 4 porte»; al centro «scala e albero
+// di libri»): un muro tondo con quattro porte ai punti cardinali (i Libri di
+// fronte a chi entra, i Fumetti alle spalle, Warhammer a sinistra e i Manga
+// a destra, come le porte di prima), al centro l'albero dei libri con la
+// scala a chiocciola attorno al tronco, e fra l'uno e le porte la sala di
+// lettura coi leggii della biblioteca intera. Niente scaffali.
+export const RAGGIO_ROTONDA = 8;
+export const ALBERO = { raggio: 2.0 };
+const PORTE_DELLA_ROTONDA = [
+  { verso: STANZA.libri, nx: 0, nz: -1 },
+  { verso: STANZA.manga, nx: 1, nz: 0 },
+  { verso: STANZA.fumetti, nx: 0, nz: 1 },
+  { verso: STANZA.warhammer, nx: -1, nz: 0 },
+];
+// un punto del muro tondo per il suo arco, da 0 a un giro intero, misurato
+// verso est da un punto fra la porta dei Fumetti e la prima vetrata: dove
+// l'arco ricomincia non sta nessun decoro
+const CUCITURA = 0.4;
+export const arcoDi = (x, z) => {
+  const a = Math.atan2(x, z) - CUCITURA;
+  return (a < 0 ? a + 2 * Math.PI : a) * RAGGIO_ROTONDA;
+};
+// e il contrario: dove sta sul pavimento il punto dell'arco `s`, `scosta`
+// dentro dal muro, e come si volta per guardare il centro
+export function posaSullArco(s, scosta = 0) {
+  const a = s / RAGGIO_ROTONDA + CUCITURA;
+  const r = RAGGIO_ROTONDA - scosta;
+  return { x: Math.sin(a) * r, z: Math.cos(a) * r, ry: a + Math.PI };
+}
+function rotonda(quanti) {
+  const R = RAGGIO_ROTONDA;
+  const porte = PORTE_DELLA_ROTONDA.map((d) => ({ ...d, nome: NOMI_DELLE_STANZE[d.verso], x: d.nx * R, z: d.nz * R, largo: PORTA.largo }));
+  const diag = (5.2 / Math.SQRT2);
+  const arredi = [
+    { tipo: "albero", x: 0, z: 0, mezzo: ALBERO.raggio },
+    { tipo: "leggio", x: -diag, z: -diag, mezzo: 0.35, stat: 0 },
+    { tipo: "leggio", x: diag, z: -diag, mezzo: 0.35, stat: 1 },
+    { tipo: "leggio", x: -diag, z: diag, mezzo: 0.35, stat: 2 },
+    { tipo: "tavolo", x: diag, z: diag, mezzo: 0.6, lungo: 1.2 },
+    { tipo: "poltrona", x: diag, z: diag + 1.7, mezzo: 0.42, verso: 0 },
+    { tipo: "poltrona", x: diag, z: diag - 1.7, mezzo: 0.42, verso: Math.PI },
+  ];
+  const ostacoli = arredi.map((a) => ({ x0: a.x - a.mezzo, x1: a.x + a.mezzo, z0: a.z - (a.lungo || a.mezzo), z1: a.z + (a.lungo || a.mezzo), arredo: a.tipo }));
+  // sul muro tondo: le porte col loro nome, uno stendardo per parte, l'icona
+  // dell'app sopra la porta dei Libri e una vetrata fra una porta e l'altra
+  const decori = [];
+  for (const x of porte) {
+    const s = arcoDi(x.x, x.z);
+    decori.push({ muro: "giro", cosa: "porta", x: s, y: 1.33, w: x.largo + 0.3, h: 2.66, verso: x.verso });
+    for (const lato of [-1, 1]) decori.push({ muro: "giro", cosa: "stendardo", lato, x: s + lato * 1.45, y: 2.15, w: 0.8, h: 2 });
+    // sopra la porta il nome della stanza, da leggere dal centro
+    decori.push({ muro: "giro", cosa: "insegna", nome: NOMI_DELLE_STANZE[x.verso], x: s, y: 3.1, w: 1.7, h: 0.5 });
+  }
+  decori.push({ muro: "giro", cosa: "ritratto", x: arcoDi(0, -R), y: 4.1, w: 1.1, h: 1.1 });
+  for (const [vx, vz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) decori.push({ muro: "giro", cosa: "vetrata", x: arcoDi(vx, vz), y: 2.9, w: 1.1, h: 3.2 });
+  return {
+    stanza: STANZA.biblioteca,
+    cerchio: { x: 0, z: 0, r: R },
+    decori,
+    ingombri: [],
+    sezioni: [],
+    porte,
+    arrivi: Object.fromEntries(porte.map((x) => [x.verso, davantiAllaPorta(x)])),
+    moduli: [],
+    ostacoli,
+    confini: { x0: -R, x1: R, z0: -R, z1: R },
+    insegne: [],
+    tabelle: [],
+    arredi,
+    indice: [],
+    soffitto: ALTEZZA_PIANO + VOLTA + 2,
+    perFaccia: 0,
+    perLato: 0,
+    file: [],
+    partenza: { x: 0, z: R - 1.6, verso: 0 },
+    libri: quanti,
+  };
+}
+
+export const ARREDI = {
+  [STANZA.libri]: { tavolo: "scrittoio", seduta: "poltrona", accanto: "mappamondo", angolo: "pila" },
+  [STANZA.fumetti]: { tavolo: "bancone", seduta: "pouf", accanto: "espositore", angolo: "scatoloni" },
+  [STANZA.manga]: { tavolo: "tavolino", seduta: "cuscino", accanto: "ciliegio", angolo: "bonsai" },
+  [STANZA.warhammer]: { tavolo: "tavolo", seduta: "poltrona", accanto: "braciere", angolo: null },
+};
+
+// OGNI STANZA E' LARGA ALMENO TRE SCAFFALI PER FACCIA anche con pochi libri:
+// la sala di lettura coi suoi arredi ci sta intera («belle curate e ricche di
+// arredamento a tema»), che in una stanza da due restava ai soli leggii
+export const LARGA_MINIMA = 3;
+
+// LE STANZE IN ORDINE ALFABETICO: i Manga (scelta del lettore: «biblioteca
+// giapponese», «per serie») e i Fumetti (la fumetteria), coi soli volumi del
+// loro tipo, le serie lunghe con uno scaffale loro al loro posto
+// nell'alfabeto e le corte fra l'una e l'altra; la porta riporta alla
+// rotonda
+function piantaAlfabetica(libri, stanza, nome) {
+  const reparti = repartiDi(libri, "saga", { alfabetica: true });
+  const riempiti = riempi(reparti);
+  const perFaccia = tra(Math.ceil(Math.sqrt(riempiti.length / 2)), LARGA_MINIMA, 6);
+  const perLato = Math.max(1, Math.ceil(riempiti.length / (2 * perFaccia)));
+  return edificio({
+    stanza,
+    reparti,
+    riempiti,
+    perFaccia,
+    perLato,
+    assegna: (posti) => posti.map((_, i) => riempiti[i] || null),
+    zonaDi: () => null,
+    sezioni: [{ id: stanza, nome }],
+    porte: [porta(STANZA.biblioteca, NOMI_DELLE_STANZE[STANZA.biblioteca], LATO_DELLA_PORTA[stanza])],
     alfabetica: true,
   });
 }
@@ -845,7 +954,7 @@ function piantaWarhammer(libri) {
     },
     zonaDi: (m) => (m?.tipo ? corto(m.tipo) : null),
     sezioni: LATI_WARHAMMER.map((l) => ({ id: l.id, nome: l.nome, dove: l.dove, vuota: !riempiti.some((m) => m.tipo === l.id) })),
-    porte: [porta(STANZA.biblioteca, "La biblioteca", LATO_DELLA_PORTA[STANZA.warhammer])],
+    porte: [porta(STANZA.biblioteca, NOMI_DELLE_STANZE[STANZA.biblioteca], LATO_DELLA_PORTA[STANZA.warhammer])],
   });
 }
 
@@ -886,31 +995,33 @@ function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zona
   // bassi e cuscini, ciliegi in vaso), coi bonsai negli angoli e il portale
   // di legno con le lanterne di pietra alla porta (scelti dal lettore). Gli
   // arredi stanno nella pianta perche' non si attraversano.
+  // GLI ARREDI DI OGNI STANZA (`ARREDI`): la biblioteca del vecchio mago
+  // nella sala dei Libri (il lettore: «una libreria antica dove Gandalf si
+  // metterebbe a leggere le sue opere preferite»: scrittoi, pile di tomi,
+  // mappamondi, poltrone), la fumetteria americana coi Fumetti (bancone,
+  // espositori girevoli, pouf, scatoloni), la sala da tè dei Manga, i
+  // bracieri di Warhammer
   const mg = stanza === STANZA.manga;
+  const tema = ARREDI[stanza] || ARREDI[STANZA.libri];
   const mezzo = (zFila(0) + 1.4 + SALA_LETTURA) / 2;
-  const accanto = stanza === STANZA.warhammer ? "braciere" : mg ? "ciliegio" : "mappamondo";
+  const seduta = (lato, verso, dz) => ({ tipo: tema.seduta, x: lato * (mezza + 1.6), z: mezzo + dz, mezzo: tema.seduta === "cuscino" ? 0.32 : tema.seduta === "pouf" ? 0.36 : 0.42, verso });
   const arredi = [
-    { tipo: mg ? "tavolino" : "tavolo", x: -(mezza + 1.6), z: mezzo, mezzo: 0.6, lungo: 1.2 },
-    { tipo: mg ? "tavolino" : "tavolo", x: mezza + 1.6, z: mezzo, mezzo: 0.6, lungo: 1.2 },
+    { tipo: tema.tavolo, x: -(mezza + 1.6), z: mezzo, mezzo: 0.6, lungo: 1.2 },
+    { tipo: tema.tavolo, x: mezza + 1.6, z: mezzo, mezzo: 0.6, lungo: 1.2 },
     { tipo: "leggio", x: -1.4, z: SALA_LETTURA - 2.4, mezzo: 0.35, stat: 0 },
     { tipo: "leggio", x: 1.4, z: SALA_LETTURA - 2.4, mezzo: 0.35, stat: 1 },
     { tipo: "leggio", x: -1.4, z: mezzo - 0.6, mezzo: 0.35, stat: 2 },
-    { tipo: accanto, x: -(fuori - 0.8), z: SALA_LETTURA - 1.6, mezzo: 0.4 },
-    { tipo: accanto, x: fuori - 0.8, z: SALA_LETTURA - 1.6, mezzo: 0.4 },
-    ...[-1, 1].flatMap((lato) => [
-      { tipo: mg ? "cuscino" : "poltrona", x: lato * (mezza + 1.6), z: mezzo + 1.7, mezzo: mg ? 0.32 : 0.42, verso: 0 },
-      { tipo: mg ? "cuscino" : "poltrona", x: lato * (mezza + 1.6), z: mezzo - 1.7, mezzo: mg ? 0.32 : 0.42, verso: Math.PI },
-    ]),
+    { tipo: tema.accanto, x: -(fuori - 0.8), z: SALA_LETTURA - 1.6, mezzo: 0.4 },
+    { tipo: tema.accanto, x: fuori - 0.8, z: SALA_LETTURA - 1.6, mezzo: 0.4 },
+    ...[-1, 1].flatMap((lato) => [seduta(lato, 0, 1.7), seduta(lato, Math.PI, -1.7)]),
+    ...(tema.angolo ? [-1, 1].map((lato) => ({ tipo: tema.angolo, x: lato * (fuori - 0.6), z: zFila(0) + 1.1, mezzo: 0.28 })) : []),
     ...(mg
-      ? [
-          ...[-1, 1].map((lato) => ({ tipo: "bonsai", x: lato * (fuori - 0.6), z: zFila(0) + 1.1, mezzo: 0.28 })),
-          ...porte.flatMap((x) =>
-            [-1, 1].flatMap((d) => [
-              { tipo: "pilastro", x: x.x + d * (x.largo / 2 + 0.2), z: SALA_LETTURA - 0.12, mezzo: 0.1 },
-              { tipo: "lanterna", x: x.x + d * (x.largo / 2 + 0.75), z: SALA_LETTURA - 0.35, mezzo: 0.2 },
-            ])
-          ),
-        ]
+      ? porte.flatMap((x) =>
+          [-1, 1].flatMap((d) => [
+            { tipo: "pilastro", x: x.x + d * (x.largo / 2 + 0.2), z: SALA_LETTURA - 0.12, mezzo: 0.1 },
+            { tipo: "lanterna", x: x.x + d * (x.largo / 2 + 0.75), z: SALA_LETTURA - 0.35, mezzo: 0.2 },
+          ])
+        )
       : []),
   ].filter((a) => Math.abs(a.x) + a.mezzo < fuori - 0.2);
   for (const a of arredi) ostacoli.push({ x0: a.x - a.mezzo, x1: a.x + a.mezzo, z0: a.z - (a.lungo || a.mezzo), z1: a.z + (a.lungo || a.mezzo), arredo: a.tipo });
@@ -970,14 +1081,17 @@ function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zona
 
   const partenza = { x: 0, z: SALA_LETTURA - 1.1, verso: 0 };
   const soffitto = ALTEZZA_PIANO + VOLTA;
+  const decori = decoriDeiMuri({ stanza, porte, soffitto, ingombri: ingombriDeiMuri({ moduli, confini }), file: [...Array(perLato + 1).keys()].map(zFila), confini });
+  // il focolare del camino sporge dal muro: non si attraversa
+  for (const d of decori) if (d.cosa === "camino") ostacoli.push({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, z0: confini.z0, z1: confini.z0 + CAMINO.fondo, arredo: "camino" });
   return {
     stanza,
-    decori: decoriDeiMuri({ stanza, porte, soffitto, ingombri: ingombriDeiMuri({ moduli, confini }), file: [...Array(perLato + 1).keys()].map(zFila), confini }),
+    decori,
     ingombri: ingombriDeiMuri({ moduli, confini }),
     sezioni,
     porte,
     // chi arriva da una stanza comincia davanti alla porta che ci porta, voltato verso la sala
-    arrivi: Object.fromEntries(porte.map((x) => [x.verso, { x: x.x, z: SALA_LETTURA - PORTA.davanti, verso: 0 }])),
+    arrivi: Object.fromEntries(porte.map((x) => [x.verso, davantiAllaPorta(x)])),
     moduli,
     ostacoli,
     confini,
@@ -997,6 +1111,7 @@ function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zona
 // DOVE SI PUO' STARE: dentro i muri, lontano dagli scaffali e dagli arredi
 function libero(x, z, p, raggio) {
   if (x < p.confini.x0 + raggio || x > p.confini.x1 - raggio || z < p.confini.z0 + raggio || z > p.confini.z1 - raggio) return false;
+  if (p.cerchio && Math.hypot(x - p.cerchio.x, z - p.cerchio.z) > p.cerchio.r - raggio) return false;
   return !p.ostacoli.some((o) => x > o.x0 - raggio && x < o.x1 + raggio && z > o.z0 - raggio && z < o.z1 + raggio);
 }
 

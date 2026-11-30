@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
-import { pianta, MODI, modoDellaSala, ricordaModo, STANZA, latoWarhammer } from "../lib/sala.js";
+import { pianta, MODI, modoDellaSala, ricordaModo, STANZA, NOMI_DELLE_STANZE, latoWarhammer } from "../lib/sala.js";
 import { posterDellaStanza } from "../lib/posterSala.js";
 import { POSTI_IMMAGINE, postiDellaStanza, LATO_IMMAGINE_STANZA, immaginiDellaStanza, aggiungiImmagini, togliImmagine } from "../lib/immaginiStanza.js";
 import { preparaCopertina } from "../lib/copertina.js";
 import { retroDelLibro } from "../lib/retroSala.js";
 import { getFile } from "../lib/bookStore.js";
-import { creaSala } from "../lib/sala3d.js";
+import { creaSala, webglPossibile } from "../lib/sala3d.js";
+import { annotaErrore } from "../lib/registro.js";
 import { getProgress, getStatus, getFinished } from "../lib/library.js";
-import { statisticheSala, statisticheWarhammer, statisticheManga } from "../lib/statisticheSala.js";
+import { statisticheSala, statisticheWarhammer, statisticheManga, FUMETTI_SINGOLI } from "../lib/statisticheSala.js";
 import { miniaturaDi } from "./BookCover.jsx";
 
 // LA SALA: la biblioteca in cui si cammina. La pianta la decide
@@ -33,13 +34,19 @@ const COMANDI = [
 
 // LE STANZE, come le dicono i tasti e il pannello: il nome, e il tasto della
 // mappa che ci porta
+// chi trova una stanza senza libri: cosa ci arrivera'
+const VUOTA = { [STANZA.libri]: "i libri", [STANZA.fumetti]: "i fumetti", [STANZA.manga]: "i manga", [STANZA.warhammer]: "i libri di Warhammer" };
 const STANZE = {
-  [STANZA.biblioteca]: { nome: "La sala", vai: "🏛 Torna nella biblioteca" },
-  [STANZA.warhammer]: { nome: "La stanza di Warhammer", vai: "⚔ Vai nella stanza di Warhammer" },
-  [STANZA.manga]: { nome: "La stanza dei Manga", vai: "🏮 Vai nella stanza dei Manga" },
+  [STANZA.biblioteca]: { nome: NOMI_DELLE_STANZE[STANZA.biblioteca], vai: "🏛 Torna nella rotonda" },
+  [STANZA.libri]: { nome: NOMI_DELLE_STANZE[STANZA.libri], vai: "📚 Vai nella sala dei Libri" },
+  [STANZA.fumetti]: { nome: NOMI_DELLE_STANZE[STANZA.fumetti], vai: "💥 Vai nella fumetteria" },
+  [STANZA.warhammer]: { nome: NOMI_DELLE_STANZE[STANZA.warhammer], vai: "⚔ Vai nella stanza di Warhammer" },
+  [STANZA.manga]: { nome: NOMI_DELLE_STANZE[STANZA.manga], vai: "🏮 Vai nella stanza dei Manga" },
 };
 
 // un'immagine scelta, pronta per la tela della scena (o niente)
+// gli emblemi di tutte le stanze (uno per posto `uno`), per la scena
+const EMBLEMI = POSTI_IMMAGINE.filter((x) => x.uno).map((x) => x.id);
 const caricaImmagine = (url) =>
   new Promise((ok) => {
     if (!url) return ok(null);
@@ -93,7 +100,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   libri.current = books;
   const p = useMemo(() => pianta(libri.current, modo, stanza), [modo, stanza]);
   const warhammer = p.stanza === STANZA.warhammer;
-  const aTema = p.stanza !== STANZA.biblioteca;
+  // le stanze con le immagini scelte dal lettore
+  const aTema = postiDellaStanza(p.stanza).length > 0;
   // UNA TELA NUOVA PER OGNI SALA: chi se ne va rende il contesto 3D
   // (`forceContextLoss`), e una sala ricostruita sulla stessa tela (cambio di
   // disposizione) lo trovava perso e diceva che il browser non sa disegnare
@@ -155,11 +163,9 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     // le scritte dei dorsi si disegnano col carattere dei titoli: prima deve esserci
     Promise.all([
       Promise.resolve(document.fonts?.load?.(`600 20px ${FONT_TITLE}`)).catch(() => null),
-      caricaImmagine(urlDi("em40k")[0]),
-      caricaImmagine(urlDi("emfan")[0]),
-      caricaImmagine(urlDi("emmanga")[0]),
+      ...EMBLEMI.map((id) => caricaImmagine(urlDi(id)[0])),
     ])
-      .then(([, em40k, emfan, emmanga]) => {
+      .then(([, ...caricate]) => {
         if (!viva || !tela.current) return;
         try {
           const suoi = p.moduli.flatMap((m) => m.libri.map((b) => perId.get(b.id))).filter(Boolean);
@@ -169,8 +175,12 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             // a tema solo i loro libri, per serie)
             statistiche: warhammer
               ? statisticheWarhammer(libri.current, { lato: latoWarhammer, statoDi: getStatus, finitoIl: getFinished })
-              : aTema
+              : p.stanza === STANZA.manga
               ? statisticheManga(libri.current, { manga: (b) => qui.has(b.id), statoDi: getStatus, finitoIl: getFinished })
+              : p.stanza === STANZA.fumetti
+              ? statisticheManga(libri.current, { manga: (b) => qui.has(b.id), statoDi: getStatus, finitoIl: getFinished, titolo: "I tuoi fumetti", senza: FUMETTI_SINGOLI })
+              : p.stanza === STANZA.libri
+              ? statisticheSala(libri.current.filter((b) => qui.has(b.id)), { statoDi: getStatus, finitoIl: getFinished })
               : statisticheSala(libri.current, { statoDi: getStatus, finitoIl: getFinished }),
             colori: { fondo: C.bg, accento: C.accent, arcano: C.arcane },
             carattere: FONT_TITLE,
@@ -185,7 +195,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                 salva: (patch) => azioni.current.onSaveMeta?.(patch),
               }),
             // gli emblemi scelti dal lettore, uno per meta' (uno nei Manga)
-            immagini: { em40k, emfan, emmanga },
+            immagini: Object.fromEntries(EMBLEMI.map((id, i) => [id, caricate[i]])),
             // i poster delle stanze a tema (`lib/posterSala.js`): le
             // immagini scelte, poi le copertine della meta' (della stanza)
             poster: !aTema
@@ -200,7 +210,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                     libriFantasy: suoi.filter((b) => latoWarhammer(b) === "fantasy"),
                     copertina: (libro) => miniaturaDi(libro),
                   })
-              : (lati) => posterDellaStanza({ lati, tutta: { scelte: urlDi("pmanga"), libri: suoi }, copertina: (libro) => miniaturaDi(libro) }),
+              : (lati) => posterDellaStanza({ lati, tutta: { scelte: postiDellaStanza(p.stanza).filter((x) => !x.uno).flatMap((x) => urlDi(x.id)), libri: suoi }, copertina: (libro) => miniaturaDi(libro) }),
             su: {
               stato: (s) => {
                 if (!s.bloccato) sbloccatoAlle.current = Date.now();
@@ -237,7 +247,11 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
           sala.current = scena;
           if (!fermaRef.current) scena.riprendi();
           setPronta(true);
-        } catch {
+        } catch (e) {
+          // una scena che non si costruisce si annota: il lettore vede solo
+          // «non riesce a disegnare in 3D», e dietro puo' esserci un difetto
+          // nostro (una fusione di geometrie vuota nella rotonda)
+          if (webglPossibile()) annotaErrore(e, { dove: `sala ${p.stanza}`, pila: e?.stack || "" });
           setGuasto("webgl");
         }
       });
@@ -518,17 +532,17 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             ) : (
               <>
                 <p style={{ color: C.muted, fontSize: F.nota, margin: "0 0 18px" }}>
-                  {warhammer
-                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} di Warhammer, per serie: il 40K a sinistra, il Fantasy a destra${p.sezioni.some((z) => z.vuota) ? ` (${p.sezioni.filter((z) => z.vuota).map((z) => z.nome.replace("Warhammer ", "il ")).join(" e ")} ancora senza libri)` : ""}. La porta accanto all'ingresso riporta alla biblioteca.`
-                    : aTema
-                    ? `${p.libri} manga in ordine alfabetico: le serie lunghe con uno scaffale loro, le corte insieme fra l'una e l'altra, e le insegne dicono le lettere di ogni corsia. La porta accanto all'ingresso riporta alla biblioteca.`
-                    : p.libri > 0
-                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, ${COME[modo]}.${p.sezioni.length > 1 ? " Ogni tipo comincia in una corsia sua, e la mappa (M) ci porta dritta." : ""}`
-                    : "Gli scaffali sono vuoti: i libri che aggiungi in Libreria li trovi qui."}
-                  {!aTema && p.porte.some((x) => x.verso === STANZA.warhammer) && " I libri di Warhammer hanno una stanza loro: la porta a sinistra dell'ingresso."}
-                  {!aTema && p.porte.some((x) => x.verso === STANZA.manga) && " I manga hanno la loro: la porta a destra."}
+                  {p.stanza !== STANZA.biblioteca && !p.libri
+                    ? `Gli scaffali sono vuoti: ${VUOTA[p.stanza]} che aggiungi in Libreria li trovi qui. La porta accanto all'ingresso riporta alla rotonda.`
+                    : warhammer
+                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} di Warhammer, per serie: il 40K a sinistra, il Fantasy a destra${p.sezioni.some((z) => z.vuota) ? ` (${p.sezioni.filter((z) => z.vuota).map((z) => z.nome.replace("Warhammer ", "il ")).join(" e ")} ancora senza libri)` : ""}. La porta accanto all'ingresso riporta alla rotonda.`
+                    : p.stanza === STANZA.manga || p.stanza === STANZA.fumetti
+                    ? `${p.libri} ${p.stanza === STANZA.manga ? "manga" : p.libri === 1 ? "fumetto" : "fumetti"} in ordine alfabetico: le serie lunghe con uno scaffale loro, le corte insieme fra l'una e l'altra, e le insegne dicono le lettere di ogni corsia. La porta accanto all'ingresso riporta alla rotonda.`
+                    : p.stanza === STANZA.libri
+                    ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, ${COME[modo]}. La porta accanto all'ingresso riporta alla rotonda.`
+                    : `${p.libri} ${p.libri === 1 ? "volume" : "volumi"} nella biblioteca. Al centro l'albero dei libri con la sua scala; di fronte la porta dei Libri, a destra i Manga, alle spalle la fumetteria, a sinistra Warhammer.`}
                 </p>
-                {!aTema && (
+                {p.stanza === STANZA.libri && (
                 <div role="group" aria-label="Come stanno gli scaffali" style={{ display: "inline-flex", flexWrap: "wrap", justifyContent: "center", borderRadius: R.tondo, border: `1px solid ${C.border}`, overflow: "hidden", marginBottom: 18 }}>
                   {MODI.map((m) => {
                     const attivo = m.id === modo;

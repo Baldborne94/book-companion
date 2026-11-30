@@ -14,7 +14,13 @@ import {
   letteraDi,
   SOGLIA_LETTERE,
   cartelliDelleCorsie,
+  ALBERO,
+  RAGGIO_ROTONDA,
+  arcoDi,
+  posaSullArco,
+  ARREDI,
   ALTO_SHOJI,
+  CAMINO,
   TRAVE_SHOJI,
   LIBRI_SINGOLI,
   ZONE,
@@ -32,6 +38,7 @@ import {
   COSA_TARGA,
   STANZA,
   decoriSovrapposti,
+  NOMI_DELLE_STANZE,
   CORSIA,
   LATI_WARHAMMER,
   ROMANZI_A_SE,
@@ -61,6 +68,12 @@ import {
 import { salaPossibile, rigaSala } from "../src/lib/salaPossibile.js";
 import { disponi } from "../src/lib/ripiani.js";
 import { nucleoSerie } from "../src/lib/sagaBooks.js";
+import { tipiDi, tipoDi } from "../src/lib/library.js";
+// i soli romanzi: la sala dei Libri non tiene fumetti né manga
+const soloRomanzi = (libri) => {
+  const tipi = tipiDi(libri);
+  return libri.filter((b) => tipoDi(b, tipi) === "libri");
+};
 
 let conto = 0;
 const libro = (title, author, genre = "", altro = {}) => ({ id: `l${++conto}`, title, author, genre, fileType: "epub", ...altro });
@@ -198,7 +211,7 @@ export default async function (t) {
     t.c("e chi un capitolo non ce l'ha sta «fuori dal percorso», in fondo", targhe[targhe.length - 1] === FUORI_PERCORSO, targhe.join(" > "));
     const parti = r[0]?.gruppi.map((g) => g.nome).filter((x) => /^Part/.test(x)).map((x) => Number(x.match(/\d+/)[0]));
     t.eq("i capitoli nell'ordine della guida", parti.join(), [...parti].sort((a, b) => a - b).join());
-    t.c("l'indice tiene le serie, non i capitoli", (pianta(eresia, "saga").indice[0]?.serie || []).every((x) => !/^Part/.test(x.nome)), "");
+    t.c("l'indice tiene le serie, non i capitoli", (pianta(eresia, "saga", STANZA.libri).indice[0]?.serie || []).every((x) => !/^Part/.test(x.nome)), "");
   }
 
   // ---- ogni tipo nelle sue corsie, e la mappa ------------------------------------
@@ -209,28 +222,20 @@ export default async function (t) {
     for (let i = 1; i <= 120; i++) molti.push(libro(`Kingdom v${i}`, "Yasuhisa Hara", "", { saga: "Kingdom", sagaOrder: i, series: i <= 60 ? "Prima parte" : "Seconda parte", tipo: "manga", fileType: "cbz" }));
     for (let i = 1; i <= 16; i++) molti.push(libro(`One Piece v${i}`, "Eiichiro Oda", "", { saga: "One Piece", sagaOrder: i, tipo: "manga", fileType: "cbz" }));
     molti.push(libro("Watchmen", "Alan Moore", "", { fileType: "cbz" }));
-    const p = pianta(molti, "saga");
+    const p = pianta(molti, "saga", STANZA.libri);
     const pm = pianta(molti, "saga", STANZA.manga);
-    const giro = 2 * p.perFaccia;
-    const inizi = p.sezioni.map((z) => p.moduli.find((m) => m.tipo === z.id)?.indice);
-    t.eq("nella sala due tipi, nell'ordine (i Manga hanno la stanza loro)", p.sezioni.map((z) => z.nome).join(), "Libri,Fumetti");
-    t.c("ogni tipo comincia all'inizio di una corsia", inizi.every((i) => i % giro === 0), inizi.join());
-    t.c("e una corsia non mescola i tipi", p.insegne.every((ins) => new Set(p.moduli.filter((m) => m.corsia === ins.corsia && m.tipo).map((m) => m.tipo)).size === 1), "");
-    t.c("l'insegna dice il tipo", p.insegne.map((i) => i.zona).includes("Fumetti"), p.insegne.map((i) => i.zona).join());
+    const pf = pianta(molti, "saga", STANZA.fumetti);
+    t.eq("ogni tipo nella sua stanza: i Libri, i Fumetti, i Manga", [p, pf, pm].map((q) => q.sezioni.map((z) => z.nome).join()).join(" / "), "Libri / Fumetti / Manga");
+    t.c("e una stanza tiene il suo tipo solo", [[p, "libri"], [pf, "fumetti"], [pm, "manga"]].every(([q, tipo]) => q.moduli.every((m) => !m.tipo || m.tipo === tipo)), "");
     const kingdom = pm.indice.find((r) => r.nome === "Kingdom");
     t.eq("una grande saga porta alle sue serie", kingdom?.serie.map((x) => x.nome).join(), "Prima parte,Seconda parte");
     t.eq("una grande saga senza serie è una voce sola", pm.indice.find((r) => r.nome === "One Piece")?.serie.length, 0);
     t.c("e le altre voci non hanno serie", pm.indice.filter((r) => r.nome !== "Kingdom").every((r) => !r.serie.length), "");
     t.c("ognuna al modulo della sua prima targa", kingdom?.serie.every((x) => pm.moduli[x.modulo].targhe.some((g) => g.serie === x.nome)), "");
     t.c("nella stanza dei Manga la pastiglia non ripete il tipo", !pm.moduli[kingdom.modulo].dove.startsWith("Manga · "), pm.moduli[kingdom.modulo].dove);
-    const deiLibri = p.moduli.find((m) => m.tipo === "libri" && m.reparto);
-    t.c("nella sala la pastiglia dice anche il tipo", deiLibri.dove.startsWith("Libri · "), deiLibri.dove);
-    const singoli = p.moduli.find((m) => m.reparti.some((r) => r.nome === "Fumetti singoli"));
-    t.c("ma non due volte", singoli && !singoli.dove.startsWith("Fumetti · "), singoli?.dove);
-    const soloLibri = pianta(molti.filter((b) => b.fileType === "epub"), "saga");
-    t.c("né sulla pastiglia", soloLibri.moduli.filter((m) => m.reparto).every((m) => m.dove === m.reparto), "");
-    t.c("con un tipo solo niente tipo sulle insegne", soloLibri.insegne.length > 0 && soloLibri.insegne.every((i) => i.zona === null), "");
-    t.eq("i conti tornano, sala e stanza", p.indice.reduce((n, r) => n + r.quanti, 0) + pm.indice.reduce((n, r) => n + r.quanti, 0), molti.length);
+    t.c("né sulla pastiglia della sala dei Libri", p.moduli.filter((m) => m.reparto).every((m) => m.dove === m.reparto), "");
+    t.c("né sulle insegne", p.insegne.length > 0 && p.insegne.every((i) => i.zona === null), "");
+    t.eq("i conti tornano, stanza per stanza", [p, pf, pm].reduce((n, q) => n + q.indice.reduce((k, r) => k + r.quanti, 0), 0), molti.length);
   }
 
   // ---- il cartiglio: i reparti dello scaffale, su una riga o su due ---------
@@ -256,7 +261,7 @@ export default async function (t) {
     for (let i = 1; i <= 150; i++) libri.push({ id: `h${i}`, title: `Hellboy ${i}`, author: "Mike Mignola", saga: "Hellboy", sagaOrder: i, fileType: "cbz" });
     for (let i = 1; i <= 150; i++) libri.push({ id: `b${i}`, title: `Bprd ${i}`, author: "Mike Mignola", saga: "B.P.R.D.", sagaOrder: i, fileType: "cbz" });
     for (let i = 1; i <= 30; i++) libri.push({ id: `m${i}`, title: `Malazan ${i}`, author: "Steven Erikson", saga: "Malazan", sagaOrder: i });
-    const p = pianta(libri, "saga");
+    const p = pianta(libri, "saga", STANZA.fumetti);
     const pieni = p.moduli.filter((m) => m.reparti.length);
     const targhe = pieni.flatMap((m) => targheDelleSaghe(m).map((t) => ({ m, t })));
     t.eq("una targa per ogni reparto di ogni scaffale", targhe.length, pieni.reduce((n, m) => n + m.reparti.length, 0));
@@ -291,7 +296,7 @@ export default async function (t) {
     t.eq("mai addosso alla targa del ripiano di sotto", addosso.length, 0);
     t.c("e appena sopra l'asse, davanti al piede dei dorsi", targhette.every(({ x }) => x.y1 > quotaRipiano(x.ripiano) && x.y1 - quotaRipiano(x.ripiano) < 0.01), "");
     t.c("le serie non sono autori", targhette.every(({ x }) => !x.autore), "");
-    const perAutore = pianta(libri, "autore").moduli.flatMap((m) => targhetteDi(m));
+    const perAutore = pianta(libri, "autore", STANZA.libri).moduli.flatMap((m) => targhetteDi(m));
     t.c("per autore la targhetta sa che è un autore (il cognome vale solo per lui)", perAutore.some((x) => x.autore && x.nome === "Steven Erikson"), "");
     t.c("una serie larga meno di un dito resta senza", targhetteDi({ targhe: [{ ripiano: 0, x: 0, largo: 0.05, nome: "x" }] }).length === 0, "");
 
@@ -336,12 +341,37 @@ export default async function (t) {
     t.eq("un libro qualunque no", latoWarhammer(altro), null);
 
     const kingdom = { id: "kg1", title: "Kingdom v1", author: "Yasuhisa Hara", saga: "Kingdom", tipo: "manga", fileType: "cbz" };
-    const grande = pianta([...tutti, kingdom], "saga");
+    const grande = pianta([...tutti, kingdom], "saga", STANZA.libri);
     const mangaQui = pianta([...tutti, kingdom], "saga", STANZA.manga);
     t.eq("nella sala grande i libri di Warhammer non ci sono più", grande.moduli.flatMap((m) => m.libri.map((b) => b.id)).join(), "x1");
-    t.eq("e c'è la porta per la loro stanza (e per quella dei Manga)", grande.porte.map((x) => x.verso).join(), `${STANZA.warhammer},${STANZA.manga}`);
-    t.eq("senza libri di Warhammer niente porta", pianta([altro], "saga").porte.length, 0);
-    t.eq("e la sala grande li tiene tutti", pianta([altro], "saga").libri, 1);
+    // LA ROTONDA D'INGRESSO (il lettore: «una grossa sala circolare e poi 4
+    // porte per Warhammer, Manga, Libri, Fumetti»)
+    const ro = pianta([...tutti, kingdom], "saga");
+    t.eq("la rotonda ha le quattro porte: i Libri di fronte, i Manga a destra, i Fumetti alle spalle, Warhammer a sinistra", ro.porte.map((x) => `${x.verso}${Math.sign(x.x)}${Math.sign(x.z)}`).join(), "libri0-1,manga10,fumetti01,warhammer-10");
+    t.eq("e le ha sempre, anche senza libri", pianta([], "saga").porte.length, 4);
+    t.c("nessuno scaffale nella rotonda, e tutti i libri contati", ro.moduli.length === 0 && ro.libri === tutti.length + 1, `${ro.libri}`);
+    t.c("al centro l'albero dei libri, e attorno i leggii della biblioteca", ro.arredi[0].tipo === "albero" && ro.arredi[0].x === 0 && ro.arredi[0].z === 0 && ro.arredi.filter((a) => a.tipo === "leggio").length === 3, "");
+    t.c("si parte di fronte all'albero, voltati verso la porta dei Libri", ro.partenza.z > ALBERO.raggio && ro.partenza.x === 0 && ro.partenza.verso === 0, JSON.stringify(ro.partenza));
+    // il muro tondo non si passa, e l'albero nemmeno
+    let fuoriDalTondo = { ...ro.partenza };
+    for (let i = 0; i < 400; i++) fuoriDalTondo = muovi(fuoriDalTondo, 0.04, 0.04, ro);
+    t.c("il muro tondo non si attraversa", Math.hypot(fuoriDalTondo.x, fuoriDalTondo.z) <= RAGGIO_ROTONDA - RAGGIO + 1e-9, JSON.stringify(fuoriDalTondo));
+    let versoAlbero = { ...ro.partenza };
+    for (let i = 0; i < 400; i++) versoAlbero = muovi(versoAlbero, 0, -0.04, ro);
+    t.c("e l'albero nemmeno", versoAlbero.z >= ALBERO.raggio + RAGGIO - 1e-9, JSON.stringify(versoAlbero));
+    t.c("gli arredi della rotonda stanno dentro il muro tondo", ro.arredi.every((a) => Math.hypot(a.x, a.z) + Math.hypot(a.mezzo, a.lungo || a.mezzo) < RAGGIO_ROTONDA - 0.5), "");
+    const tocchi = ro.ostacoli.filter((a, i) => ro.ostacoli.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1));
+    t.eq("e non si toccano fra loro", tocchi.map((a) => a.arredo).join(), "");
+    for (const x of ro.porte) {
+      const davanti = ro.arredi.filter((a) => {
+        // la distanza dell'arredo dal passaggio della porta, due metri verso il centro
+        const lungo = -((a.x - x.x) * x.nx + (a.z - x.z) * x.nz);
+        const accanto = Math.abs((a.x - x.x) * x.nz - (a.z - x.z) * x.nx);
+        return lungo > -a.mezzo && lungo < 2 + a.mezzo && accanto < x.largo / 2 + (a.lungo || a.mezzo);
+      });
+      t.eq(`nella rotonda davanti alla porta ${x.verso}, per due metri, niente arredi`, davanti.map((a) => a.tipo).join(), "");
+    }
+    t.eq("e la sala grande li tiene tutti", pianta([altro], "saga", STANZA.libri).libri, 1);
 
     const wh = pianta(tutti, "saga", STANZA.warhammer);
     const messi = wh.moduli.flatMap((m) => m.libri.map((b) => b.id));
@@ -361,7 +391,7 @@ export default async function (t) {
     const arrivo = wh.arrivi.biblioteca;
     t.c("chi arriva sta davanti alla porta, voltato verso la stanza", arrivo.x === wh.porte[0].x && arrivo.z < wh.porte[0].z - 0.5 && arrivo.verso === 0, JSON.stringify(arrivo));
     t.c("e non la tocca appena entrato", portaToccata(arrivo, wh) === null, "");
-    for (const [chi, q] of [["nella stanza", wh], ["nella sala grande", grande], ["nella stanza dei Manga", mangaQui]]) {
+    for (const [chi, q] of [["nella stanza", wh], ["nella sala dei Libri", grande], ["nella stanza dei Manga", mangaQui]]) {
       for (const x of q.porte) {
         const davanti = q.arredi.filter((a) => Math.abs(a.x - x.x) < x.largo / 2 + a.mezzo && a.z + (a.lungo || a.mezzo) > x.z - 2);
         t.eq(`${chi} davanti alla porta ${x.verso}, per due metri, niente arredi`, davanti.map((a) => a.tipo).join(), "");
@@ -379,10 +409,13 @@ export default async function (t) {
     t.eq("e ci si arriva camminando", portaToccata({ x, z }, wh)?.verso, STANZA.biblioteca);
     // anche nella sala grande, dove accanto c'è il mappamondo, e dalla
     // stanza dei Manga, fra le lanterne di pietra e il portale
-    for (const [q, verso, torna] of [[grande, STANZA.warhammer, STANZA.warhammer], [grande, STANZA.manga, STANZA.manga], [mangaQui, STANZA.biblioteca, STANZA.biblioteca]]) {
+    const cammini = [...ro.porte.map((x) => [ro, x.verso, x.verso]), [grande, STANZA.biblioteca, STANZA.biblioteca], [mangaQui, STANZA.biblioteca, STANZA.biblioteca]];
+    for (const [q, verso, torna] of cammini) {
       let a = { ...q.arrivi[verso] };
+      const x = q.porte.find((d) => d.verso === verso);
       t.c(`${q.stanza} da ${verso}: chi arriva non tocca la porta`, portaToccata(a, q) === null, "");
-      for (let i = 0; i < 40; i++) a = { ...a, ...muovi(a, 0, 0.05, q) };
+      t.vicino(`${q.stanza} da ${verso}: e guarda dentro la stanza`, Math.cos(a.verso) * -x.nz + Math.sin(a.verso) * -x.nx, -1, 1e-9);
+      for (let i = 0; i < 40; i++) a = { ...a, ...muovi(a, x.nx * 0.05, x.nz * 0.05, q) };
       t.eq(`${q.stanza} da ${verso}: e ci torna camminando`, portaToccata(a, q)?.verso, torna);
     }
 
@@ -401,7 +434,7 @@ export default async function (t) {
     const W = (id, title, extra = {}) => ({ id, title, author: "Dan Abnett", fileType: "epub", saga: "Warhammer 40K", ...extra });
     const libri = [W("a", "Horus Rising"), { id: "x", title: "Mort", author: "Terry Pratchett", fileType: "epub" }];
     const stanze = [
-      ["la sala grande", pianta([...libri, { id: "c", title: "Hellboy 1", saga: "Hellboy", fileType: "cbz" }, { id: "m", title: "Kingdom v1", saga: "Kingdom", tipo: "manga", fileType: "cbz" }], "saga")],
+      ["la sala grande", pianta([...libri, { id: "c", title: "Hellboy 1", saga: "Hellboy", fileType: "cbz" }, { id: "m", title: "Kingdom v1", saga: "Kingdom", tipo: "manga", fileType: "cbz" }], "saga", STANZA.libri)],
       ["la stanza di Warhammer", pianta(libri, "saga", STANZA.warhammer)],
       ["la stanza dei Manga", pianta([...libri, { id: "m", title: "Kingdom v1", saga: "Kingdom", tipo: "manga", fileType: "cbz" }], "saga", STANZA.manga)],
     ];
@@ -424,14 +457,33 @@ export default async function (t) {
     t.c("e niente icona dell'app", !mg.decori.some((d) => d.cosa === "ritratto"), "");
     t.c("nella stanza di Warhammer il divisorio in fondo, con l'insegna e l'emblema di ogni metà", wh.decori.some((d) => d.cosa === "divisorio") && [-1, 1].every((l) => wh.decori.some((d) => d.cosa === "insegna" && d.lato === l) && wh.decori.some((d) => d.cosa === "emblema" && d.lato === l)), wh.decori.map((d) => d.cosa).join());
     t.c("e l'emblema sopra l'insegna", [-1, 1].every((l) => wh.decori.find((d) => d.cosa === "emblema" && d.lato === l).y > wh.decori.find((d) => d.cosa === "insegna" && d.lato === l).y), "");
-    t.c("l'icona dell'app sta nella biblioteca, non nella stanza di Warhammer", grande3.decori.some((d) => d.cosa === "ritratto") && !wh.decori.some((d) => d.cosa === "ritratto"), "");
+    const ro = pianta(libri, "saga");
+    t.c("l'icona dell'app sta nella rotonda, non nelle stanze", ro.decori.some((d) => d.cosa === "ritratto") && [grande3, wh, mg].every((q) => !q.decori.some((d) => d.cosa === "ritratto")), "");
+    t.eq("nella rotonda nessun decoro ne tocca un altro", decoriSovrapposti(ro.decori).map(([a, b]) => `${a.cosa}/${b.cosa}`).join(), "");
+    t.c("dall'arco si torna al punto del muro, voltati verso il centro", ro.porte.every((x) => {
+      const q = posaSullArco(arcoDi(x.x, x.z), 0);
+      return Math.abs(q.x - x.x) < 1e-9 && Math.abs(q.z - x.z) < 1e-9 && Math.abs(Math.sin(q.ry) + x.nx) < 1e-9 && Math.abs(Math.cos(q.ry) + x.nz) < 1e-9;
+    }), "");
+    t.eq("sopra ogni porta il nome della sua stanza", ro.porte.map((x) => ro.decori.find((d) => d.cosa === "insegna" && Math.abs(d.x - arcoDi(x.x, x.z)) < 1e-9 && d.y > ro.decori.find((e) => e.cosa === "porta" && e.verso === x.verso).y)?.nome).join(), ro.porte.map((x) => NOMI_DELLE_STANZE[x.verso]).join());
+    t.c("e ogni porta ha il suo arco sul muro tondo", ro.porte.every((x) => ro.decori.some((d) => d.cosa === "porta" && d.muro === "giro" && d.verso === x.verso && Math.abs(d.x - arcoDi(x.x, x.z)) < 1e-9)), "");
+    t.c("tutti dentro il muro tondo, sotto la cupola, e nessuno a cavallo di dove l'arco ricomincia", ro.decori.every((d) => d.y - d.h / 2 >= 0 && d.y + d.h / 2 <= ro.soffitto && d.x - d.w / 2 >= 0 && d.x + d.w / 2 <= 2 * Math.PI * RAGGIO_ROTONDA), ro.decori.map((d) => `${d.cosa} ${d.x.toFixed(2)}`).join(" | "));
     t.c("niente finestra dietro il divisorio", !wh.decori.some((d) => d.cosa === "finestra"), "");
     // i quadri della stanza (il lettore: «io tappezzerei le pareti»)
     const quadri = (muro) => wh.decori.filter((d) => d.cosa === "poster" && d.muro === muro);
     t.c("quadri su ogni muro della stanza di Warhammer, e uguali per le due metà", ["sinistra", "destra", "fondo", "ingresso"].every((m) => quadri(m).length) && quadri("sinistra").length === quadri("destra").length && quadri("sinistra").length >= 3, wh.decori.filter((d) => d.cosa === "poster").map((d) => d.muro).join());
     t.c("ogni quadro è della metà del suo muro", wh.decori.filter((d) => d.cosa === "poster").every((d) => (d.muro === "sinistra" ? d.lato < 0 : d.muro === "destra" ? d.lato > 0 : Math.sign(d.x) === d.lato)), "");
     t.c("due file di quadri sui muri lunghi (le pareti tappezzate)", new Set(quadri("sinistra").map((d) => d.y)).size === 2, quadri("sinistra").map((d) => d.y).join());
-    t.c("nella biblioteca niente quadri", !grande3.decori.some((d) => d.cosa === "poster"), "");
+    t.c("anche la sala dei Libri ha le pareti tappezzate", ["sinistra", "destra", "fondo", "ingresso"].every((m) => grande3.decori.some((d) => d.cosa === "poster" && d.muro === m)), "");
+    // in fondo alla navata il camino del vecchio mago, e sopra l'emblema
+    const camino = grande3.decori.find((d) => d.cosa === "camino");
+    t.c("in fondo alla sala dei Libri il camino al posto della finestra", camino && camino.muro === "fondo" && camino.x === 0 && camino.y - camino.h / 2 === 0 && !grande3.decori.some((d) => d.cosa === "finestra"), grande3.decori.filter((d) => d.muro === "fondo").map((d) => d.cosa).join());
+    t.c("e l'emblema sopra il camino", !!camino && grande3.decori.find((d) => d.cosa === "emblema")?.y - 0.65 > camino.y + camino.h / 2, "");
+    // nella fumetteria l'insegna al neon, e i quadri anche lì
+    const fu = pianta(Array.from({ length: 30 }, (_, i) => ({ id: `hb${i}`, title: `Hellboy ${i + 1}`, author: "Mike Mignola", saga: "Hellboy", sagaOrder: i + 1, tipo: "fumetti", fileType: "cbz" })), "saga", STANZA.fumetti);
+    const neon = fu.decori.find((d) => d.cosa === "neon");
+    t.c("in fondo alla fumetteria l'insegna al neon, sotto l'emblema", neon?.muro === "fondo" && fu.decori.find((d) => d.cosa === "emblema")?.y > neon.y && !fu.decori.some((d) => d.cosa === "finestra" || d.cosa === "camino"), fu.decori.filter((d) => d.muro === "fondo").map((d) => d.cosa).join());
+    t.c("e le pareti tappezzate", ["sinistra", "destra", "fondo", "ingresso"].every((m) => fu.decori.some((d) => d.cosa === "poster" && d.muro === m)), "");
+    t.eq("e i decori della fumetteria non si toccano", decoriSovrapposti([...fu.ingombri, ...fu.decori]).filter(([a, b]) => !(fu.ingombri.includes(a) && fu.ingombri.includes(b))).map(([a, b]) => `${a.cosa}/${b.cosa}`).join(), "");
     // un quadro largo quanto la corsia toccherebbe i fianchi delle file, da tutt'e due i lati
     const largo = (muro) => ({ muro, cosa: "prova", x: (wh.file[0] + wh.file[1]) / 2, y: 2.4, w: CORSIA, h: 1.6 });
     t.c("i fianchi delle file contro i muri di lato sono ingombri", ["sinistra", "destra"].every((m) => decoriSovrapposti([...wh.ingombri, largo(m)]).filter(([, b]) => b.cosa === "prova").length === 2), "");
@@ -607,18 +659,18 @@ export default async function (t) {
 
   // ---- la stanza, in ogni disposizione --------------------------------------
   for (const modo of ["autore", "saga"]) {
-    const libri = biblioteca();
-    const p = pianta(libri, modo);
+    const libri = soloRomanzi(biblioteca());
+    const p = pianta(libri, modo, STANZA.libri);
     t.eq(`${modo}: tutti i libri sugli scaffali`, p.libri, libri.length);
     t.eq(`${modo}: una volta sola`, new Set(p.moduli.flatMap((m) => m.libri.map((b) => b.id))).size, libri.length);
     t.c(`${modo}: i reparti sono quelli della disposizione`, p.indice[0]?.nome.startsWith(modo === "saga" ? "Saghe" : "Autori"), p.indice[0]?.nome);
-    t.c(`${modo}: ogni reparto è nell'indice e su un'insegna`, p.indice.length > 1 && new Set(p.insegne.flatMap((i) => i.nomi)).size === p.indice.length, `${p.indice.length}`);
+    t.c(`${modo}: ogni reparto è nell'indice e su un'insegna`, p.indice.length >= 1 && new Set(p.insegne.flatMap((i) => i.nomi)).size === p.indice.length, `${p.indice.length}`);
   }
   {
-    const libri = biblioteca();
-    const p = pianta(libri);
+    const libri = soloRomanzi(biblioteca());
+    const p = pianta(libri, "genere", STANZA.libri);
     t.eq("la pianta porta tutti i libri", p.libri, libri.length);
-    t.eq("la stessa biblioteca dà la stessa sala", JSON.stringify(pianta(libri).moduli.map((m) => [m.x, m.z, m.giro, m.libri.map((b) => [b.id, b.ripiano, b.x])])), JSON.stringify(p.moduli.map((m) => [m.x, m.z, m.giro, m.libri.map((b) => [b.id, b.ripiano, b.x])])));
+    t.eq("la stessa biblioteca dà la stessa sala", JSON.stringify(pianta(libri, "genere", STANZA.libri).moduli.map((m) => [m.x, m.z, m.giro, m.libri.map((b) => [b.id, b.ripiano, b.x])])), JSON.stringify(p.moduli.map((m) => [m.x, m.z, m.giro, m.libri.map((b) => [b.id, b.ripiano, b.x])])));
 
     const posti = new Set(p.moduli.map((m) => `${m.x}|${m.z}|${m.giro}`));
     t.eq("due moduli non stanno nello stesso posto", posti.size, p.moduli.length);
@@ -645,12 +697,15 @@ export default async function (t) {
     );
     // gli arredi dell'ingresso non si attraversano, e non chiudono niente:
     // stanno nella stanza, fuori dalla navata e lontano dagli scaffali
-    t.eq("ogni arredo è un ostacolo", p.ostacoli.filter((o) => o.arredo).length, p.arredi.length);
+    t.eq("ogni arredo è un ostacolo", p.ostacoli.filter((o) => o.arredo && o.arredo !== "camino").length, p.arredi.length);
+    // il focolare del camino non si attraversa: la navata finisce davanti a lui
+    const focolare = p.ostacoli.filter((o) => o.arredo === "camino");
+    t.eq("il camino è un ostacolo, contro il muro di fondo in mezzo alla navata", focolare.map((o) => [o.x0, o.x1, o.z0 === p.confini.z0, +(o.z1 - o.z0).toFixed(2)].join()).join(" | "), `${-CAMINO.largo / 2},${CAMINO.largo / 2},true,${CAMINO.fondo}`);
     t.c("e ce ne sono", p.arredi.length > 0, "");
     // e nella stanza dei Manga (sala da tè, bonsai, il portale alla porta)
     const sm = pianta([...libri.slice(0, 40), ...Array.from({ length: 30 }, (_, i) => ({ id: `km${i}`, title: `Kingdom v${i + 1}`, author: "Yasuhisa Hara", saga: "Kingdom", sagaOrder: i + 1, tipo: "manga", fileType: "cbz" }))], "genere", STANZA.manga);
     for (const q of [p, sm]) {
-      for (const o of q.ostacoli.filter((x) => x.arredo)) {
+      for (const o of q.ostacoli.filter((x) => x.arredo && x.arredo !== "camino")) {
         // il portale e le lanterne di pietra stanno contro il muro dell'ingresso, ai lati della porta
         const allaPorta = o.arredo === "pilastro" || o.arredo === "lanterna";
         t.c(`${q.stanza}: il ${o.arredo} sta dentro la stanza`, o.x0 > q.confini.x0 && o.x1 < q.confini.x1 && (allaPorta || o.z1 < q.confini.z1 - 2 * RAGGIO), JSON.stringify(o));
@@ -700,22 +755,30 @@ export default async function (t) {
     t.eq("e su una tabella all'ingresso", new Set(p.tabelle.flatMap((x) => x.nomi)).size, p.indice.length);
   }
   {
-    const p = pianta([]);
+    const p = pianta([], "genere", STANZA.libri);
     t.eq("senza libri la sala c'è lo stesso", p.moduli.length >= 4 && p.libri === 0, true);
     t.eq("e non ha insegne da appendere", p.insegne.length + p.tabelle.length + p.indice.length, 0);
-    const uno = pianta([libro("Solo", "Unico", "Fantasy")]);
+    const uno = pianta([libro("Solo", "Unico", "Fantasy")], "genere", STANZA.libri);
     t.eq("un libro solo ha il suo scaffale", uno.indice.length === 1 && uno.moduli[0].libri.length === 1, true);
   }
 
   // ---- camminare ---------------------------------------------------------
   {
-    const p = pianta(biblioteca());
+    const p = pianta(biblioteca(), "genere", STANZA.libri);
     const o = p.ostacoli[0];
     // dalla partenza si arriva in fondo alla navata
     let pos = { ...p.partenza };
     for (let i = 0; i < 2000; i++) pos = muovi(pos, 0, -0.04, p);
-    t.vicino("la navata è libera fino in fondo", pos.z, p.confini.z0 + RAGGIO, 0.05);
-    t.eq("e non si esce dal muro", pos.z >= p.confini.z0 + RAGGIO - 1e-9, true);
+    t.vicino("la navata è libera fino al camino", pos.z, p.confini.z0 + CAMINO.fondo + RAGGIO, 0.05);
+    t.eq("e non si entra nel fuoco", pos.z >= p.confini.z0 + CAMINO.fondo + RAGGIO - 1e-9, true);
+    // dove non c'è il camino (nella fumetteria) fino al muro, e non oltre
+    {
+      const q = pianta(Array.from({ length: 30 }, (_, i) => ({ id: `hb${i}`, title: `Hellboy ${i + 1}`, author: "Mike Mignola", saga: "Hellboy", sagaOrder: i + 1, tipo: "fumetti", fileType: "cbz" })), "genere", STANZA.fumetti);
+      let a = { ...q.partenza };
+      for (let i = 0; i < 2000; i++) a = muovi(a, 0, -0.04, q);
+      t.vicino("senza camino la navata è libera fino in fondo", a.z, q.confini.z0 + RAGGIO, 0.05);
+      t.eq("e non si esce dal muro", a.z >= q.confini.z0 + RAGGIO - 1e-9, true);
+    }
 
     // contro uno scaffale ci si ferma
     let contro = { x: (o.x0 + o.x1) / 2, z: o.z1 + RAGGIO + 0.5 };
@@ -741,15 +804,13 @@ export default async function (t) {
     for (let i = 1; i <= 10; i++) tre.push(libro(`Hellboy ${i}`, "Mike Mignola", "", { saga: "Hellboy", sagaOrder: i, fileType: "cbz" }));
     for (let i = 1; i <= 12; i++) tre.push(libro(`Kingdom v${i}`, "Yasuhisa Hara", "", { saga: "Kingdom", sagaOrder: i, tipo: "manga", fileType: "cbz" }));
     tre.push(libro("Horus Rising", "Dan Abnett", "", { saga: "Warhammer 40K" }));
-    const p = pianta(tre, "saga");
-    const tipiQui = new Set(p.moduli.filter((m) => m.libri.length).map((m) => m.tipo));
-    t.eq("nella sala grande Libri e Fumetti, i Manga no", [...tipiQui].join(), "libri,fumetti");
+    const p = pianta(tre, "saga", STANZA.libri);
+    t.eq("nella sala dei Libri i soli romanzi", [...new Set(p.moduli.filter((m) => m.libri.length).map((m) => m.tipo))].join(), "libri");
     t.c("un piano solo: ogni libro a terra, sotto la volta", p.moduli.every((m) => m.libri.every((b) => postoDelLibro(m, b).y < ALTEZZA_PIANO)) && p.soffitto < 2 * ALTEZZA_PIANO, String(p.soffitto));
-    // ogni tipo comincia in una corsia sua
-    const corsieDi = (tipo) => new Set(p.moduli.filter((m) => m.libri.length && m.tipo === tipo).map((m) => m.corsia));
-    t.c("i Fumetti cominciano in una corsia loro", [...corsieDi("fumetti")].every((c) => !corsieDi("libri").has(c)), "");
-    t.eq("le sezioni dicono i tipi", p.sezioni.map((x) => x.nome).join(), "Libri,Fumetti");
-    t.eq("una porta per stanza: Warhammer a sinistra, i Manga a destra", p.porte.map((x) => `${x.verso}${Math.sign(x.x)}`).join(), "warhammer-1,manga1");
+    t.eq("e la sua porta torna alla rotonda", p.porte.map((x) => x.verso).join(), "biblioteca");
+    const fumetti = pianta(tre, "saga", STANZA.fumetti);
+    t.eq("la fumetteria tiene i soli fumetti, in ordine alfabetico", `${fumetti.libri} ${fumetti.indice.map((r) => r.nome).join()} ${fumetti.insegne.map((x) => x.nomi.join()).join()}`, "10 Hellboy H");
+    t.eq("e la sua porta torna alla rotonda", fumetti.porte.map((x) => x.verso).join(), "biblioteca");
     const manga = pianta(tre, "saga", STANZA.manga);
     t.eq("la stanza dei Manga tiene solo i manga", `${manga.libri} ${[...new Set(manga.moduli.filter((m) => m.libri.length).map((m) => m.tipo))]}`, "12 manga");
     t.eq("per serie: una serie corta da sola ha il suo nome", manga.indice.map((r) => r.nome).join(), "Kingdom");
@@ -794,10 +855,11 @@ export default async function (t) {
       for (let k = 0; k < 9; k++) for (let i = 1; i <= 8; i++) corte.push(libro(`Serie ${String.fromCharCode(65 + k)} v${i}`, "X", "", { saga: `${String.fromCharCode(65 + k)}serie`, sagaOrder: i, tipo: "manga", fileType: "cbz" }));
       const tante = pianta(corte, "saga", STANZA.manga);
       t.c("le corte insieme al più fino alla soglia delle lettere", tante.indice.length > 1 && tante.indice.every((r) => r.quanti <= SOGLIA_LETTERE), tante.indice.map((r) => `${r.nome} ${r.quanti}`).join(" / "));
-      t.eq("nella sala grande per saga le insegne dicono ancora i reparti", pianta(tre, "saga").insegne.every((x) => x.nomi.every((n) => !/ – /.test(n) || /^(Saghe|Fumetti) /.test(n))), true);
+      t.eq("nella sala dei Libri per saga le insegne dicono ancora i reparti", pianta(tre, "saga", STANZA.libri).insegne.every((x) => x.nomi.every((n) => !/ – /.test(n) || /^Saghe /.test(n))), true);
     }
     // chi arriva da una porta comincia davanti alla porta di dove veniva
-    t.c("dalla stanza dei Manga si arriva davanti alla sua porta", p.arrivi.manga.x === p.porte.find((x) => x.verso === "manga").x && p.arrivi.warhammer.x < 0, JSON.stringify(p.arrivi));
+    const ro = pianta(tre, "saga");
+    t.c("dalla stanza dei Manga si arriva nella rotonda davanti alla sua porta", ro.arrivi.manga.x < ro.porte.find((x) => x.verso === "manga").x && ro.arrivi.manga.z === 0 && ro.arrivi.warhammer.x < 0, JSON.stringify(ro.arrivi));
     t.c("e nella stanza davanti alla porta della biblioteca", manga.arrivi.biblioteca.x === manga.porte[0].x, "");
     // LA SALA DA TE' (scelta del lettore): tavolini bassi, cuscini, ciliegi,
     // i bonsai negli angoli, il portale e le lanterne di pietra alla porta
@@ -807,11 +869,16 @@ export default async function (t) {
     // fila bassa (il lettore: «perché mi tagli a metà le immagini?»)
     const quadri = manga.decori.filter((d) => d.cosa === "poster");
     t.c("nessun quadro scende sulla trave degli shoji", quadri.length > 0 && quadri.every((d) => d.y - d.h / 2 >= ALTO_SHOJI + TRAVE_SHOJI), quadri.map((d) => (d.y - d.h / 2).toFixed(2)).join());
-    t.eq("nella biblioteca quelli di sempre", tipi(p), "leggio,mappamondo,poltrona,tavolo");
+    // LA BIBLIOTECA DEL MAGO coi Libri (il lettore: «una libreria antica
+    // dove Gandalf si metterebbe a leggere le sue opere preferite») e la
+    // fumetteria americana coi Fumetti (scelta del lettore)
+    t.eq("nella sala dei Libri scrittoi, pile di tomi, mappamondi e poltrone", tipi(p), "leggio,mappamondo,pila,poltrona,scrittoio");
+    t.eq("nella fumetteria bancone, espositori girevoli, pouf e scatoloni", tipi(fumetti), "bancone,espositore,leggio,pouf,scatoloni");
+    t.eq("e ogni stanza ha la sua tavola degli arredi", Object.keys(ARREDI).sort().join(), "fumetti,libri,manga,warhammer");
     t.c("una stanza a tema ha la sala di lettura intera anche con un libro solo", ["tavolino", "cuscino", "bonsai"].every((x) => pianta(tre.slice(-2), "saga", STANZA.manga).arredi.some((a) => a.tipo === x)) && pianta(tre.slice(-1), "saga", STANZA.warhammer).arredi.some((a) => a.tipo === "tavolo"), "");
     t.c("il portale sta ai lati della porta, mai davanti", manga.arredi.filter((a) => a.tipo === "pilastro").every((a) => Math.abs(a.x - manga.porte[0].x) - a.mezzo >= PORTA.largo / 2), "");
     // davanti a ogni scaffale ci si può stare, in ogni stanza
-    for (const [chi, q] of [["la sala", p], ["la stanza dei Manga", manga]]) {
+    for (const [chi, q] of [["la sala dei Libri", p], ["la fumetteria", fumetti], ["la stanza dei Manga", manga]]) {
       const murati = q.moduli.filter((m) => {
         const passo = muovi(m.sosta, 0.01, 0.01, q);
         return passo.x === m.sosta.x || passo.z === m.sosta.z;
@@ -835,7 +902,7 @@ export default async function (t) {
     t.eq("dentro la famiglia una targa per sottogenere, chi non ce l'ha in fondo", fantasy.gruppi.map((x) => x.nome).join(" > "), `Epico > Grimdark > ${SENZA_SOTTOGENERE}`);
     t.eq("e dentro, per autore", fantasy.gruppi[1].libri.map((v) => v.libro.author).join(), "Joe Abercrombie,Mark Lawrence");
     t.eq("una famiglia senza sottogeneri resta per autore", r.find((x) => x.nome === "Fantascienza").gruppi.map((x) => x.nome).join(), "Frank Herbert");
-    const p = pianta(g, "genere");
+    const p = pianta(g, "genere", STANZA.libri);
     t.eq("e la mappa porta a ogni sottogenere", p.indice.find((x) => x.nome === "Fantasy")?.serie.map((x) => x.nome).join(), `Epico,Grimdark,${SENZA_SOTTOGENERE}`);
     t.eq("ma non dove non ce ne sono", p.indice.find((x) => x.nome === "Fantascienza")?.serie.length, 0);
   }
@@ -895,7 +962,7 @@ export default async function (t) {
     // quelli che la pianta mette, anche le schede senza file
     const schede = [{ id: "a" }, { id: "b", fileTolto: true, fileType: "nessuno" }, { id: "c" }];
     t.eq("la porta conta i libri degli scaffali", rigaSala(schede), "Cammina fra gli scaffali: 3 libri");
-    t.eq("quanti ne mette la pianta", pianta(schede).libri, 3);
+    t.eq("quanti ne mette la pianta", pianta(schede, "genere", STANZA.libri).libri, 3);
     t.eq("uno al singolare", rigaSala([{ id: "a" }]), "Cammina fra gli scaffali: 1 libro");
     t.eq("e niente zeri", rigaSala([]), "Gli scaffali ti aspettano");
   }

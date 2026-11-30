@@ -19,6 +19,8 @@ export default async (t) => {
   const d = deposito();
   t.eq("i posti di Warhammer: un emblema e i poster per ogni metà", postiDellaStanza("warhammer").map((x) => x.id).join(), "em40k,emfan,p40k,pfan");
   t.eq("e quelli dei Manga: un emblema e i poster", postiDellaStanza("manga").map((x) => x.id).join(), "emmanga,pmanga");
+  t.eq("la sala dei Libri e la fumetteria anche", ["libri", "fumetti"].map((x) => postiDellaStanza(x).map((y) => y.id).join()).join(" | "), "emlibri,plibri | emfumetti,pfumetti");
+  t.eq("la rotonda no: non ha muri da tappezzare", postiDellaStanza("biblioteca").length, 0);
   t.eq("niente scelto, niente immagini", JSON.stringify(await immaginiDellaStanza(d)), JSON.stringify(Object.fromEntries(POSTI_IMMAGINE.map((x) => [x.id, []]))));
   await aggiungiImmagini("em40k", ["aquila1"], d);
   await aggiungiImmagini("em40k", ["aquila2"], d);
