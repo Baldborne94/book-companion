@@ -38,8 +38,19 @@ export function siAggiornaNascosta({ nascosta, pronta, leggendo, lavoroLungo }) 
 // tornava a ogni ricarica. Appena aperta non si legge niente, ma un file
 // arrivato da «Apri con» si perderebbe nella ricarica, e un lavoro lungo
 // (ripreso da solo) si fermerebbe.
-export function siAggiornaAllAvvio({ daPrima, leggendo, lavoroLungo, lancio }) {
-  return daPrima && !leggendo && !lavoroLungo && !lancio;
+// LA VERSIONE NUOVA SI METTE ALLA RICARICA, NON A PAGINA APERTA: dopo
+// SKIP_WAITING Chrome tiene il worker nuovo in attesa finche' il vecchio ha
+// da fare con la pagina, e il cambio di controllo che la libreria aspettava
+// per ricaricare non arrivava (provato su Chromium senza strumenti
+// attaccati: una volta su quattro restava in attesa anche dopo la ricarica,
+// perche' la pagina nuova parte prima che la vecchia lasci il worker). Si
+// ricarica dopo un'attesa che cresce a ogni tentativo, al piu'
+// `TENTATIVI_SW` di fila; poi resta il banner, mai una ricarica in tondo.
+export const TENTATIVI_SW = 3;
+export const ATTESE_SW = [600, 2000, 5000];
+export const attesaPrimaDiRicaricare = (n) => ATTESE_SW[Math.min(Math.max(n, 1), ATTESE_SW.length) - 1];
+export function siAggiornaAllAvvio({ daPrima, leggendo, lavoroLungo, lancio, tentativi = 0 }) {
+  return daPrima && !leggendo && !lavoroLungo && !lancio && tentativi < TENTATIVI_SW;
 }
 
 export async function cercaNuovaVersione(reg, { attesa = 8000, passo = 250, dormi } = {}) {

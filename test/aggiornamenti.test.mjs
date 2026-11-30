@@ -4,7 +4,7 @@
 // avviato, non finito, e il worker nuovo può comparire un attimo dopo.
 // Fidarsi del silenzio al primo giro direbbe «sei all'ultima» proprio
 // mentre la versione nuova sta scaricando.
-import { cercaNuovaVersione, cercaInSilenzio, ESITI_CONTROLLO, siAggiornaNascosta, siAggiornaAllAvvio } from "../src/lib/aggiornamenti.js";
+import { cercaNuovaVersione, cercaInSilenzio, ESITI_CONTROLLO, siAggiornaNascosta, siAggiornaAllAvvio, attesaPrimaDiRicaricare, TENTATIVI_SW } from "../src/lib/aggiornamenti.js";
 
 // una registrazione finta: `copione` è la sequenza degli stati che il
 // browser attraverserebbe, un passo per ogni giro d'attesa
@@ -106,4 +106,7 @@ export default async function (t) {
   t.eq("a libro aperto no", siAggiornaAllAvvio({ ...avvio, leggendo: true }), false);
   t.eq("sotto un lavoro lungo no", siAggiornaAllAvvio({ ...avvio, lavoroLungo: true }), false);
   t.eq("con un file arrivato da «Apri con» no", siAggiornaAllAvvio({ ...avvio, lancio: true }), false);
+  t.eq("ancora in attesa dopo un tentativo: si riprova", siAggiornaAllAvvio({ ...avvio, tentativi: 1 }), true);
+  t.eq("dopo i tentativi: il banner, mai una ricarica in tondo", siAggiornaAllAvvio({ ...avvio, tentativi: TENTATIVI_SW }), false);
+  t.c("e ogni tentativo aspetta di piu' prima di ricaricare", [1, 2, 3].map(attesaPrimaDiRicaricare).every((x, i, a) => !i || x > a[i - 1]), [1, 2, 3].map(attesaPrimaDiRicaricare).join());
 }

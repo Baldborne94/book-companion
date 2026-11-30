@@ -17,7 +17,7 @@ import { miniaturaDi } from "./BookCover.jsx";
 // aperto da qui si legge sopra la sala, che intanto si ferma (`ferma`), e
 // chiuso il libro ci si ritrova davanti allo scaffale da cui lo si è preso.
 const COMANDI = [
-  ["W S o ↑ ↓", "avanti e indietro (anche su per gli scaloni in fondo)"],
+  ["W S o ↑ ↓", "avanti e indietro"],
   ["← →", "girati"],
   ["A D", "un passo di lato"],
   ["M", "la mappa: vai dritto a un reparto o a una serie"],
@@ -580,9 +580,11 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                     </div>
                   )}
                 </div>
-                {p.indice.length > 0 && (
+                {/* anche senza reparti qui (una biblioteca di soli manga) le
+                    altre stanze si raggiungono dalla mappa */}
+                {(p.indice.length > 0 || p.porte.length > 0) && (
                   <>
-                    <div style={{ fontSize: F.piccolo, color: C.muted, margin: "20px 0 8px" }}>Vai dritto a un reparto (o premi M camminando)</div>
+                    <div style={{ fontSize: F.piccolo, color: C.muted, margin: "20px 0 8px" }}>{p.indice.length ? "Vai dritto a un reparto (o premi M camminando)" : "Vai in un'altra stanza"}</div>
                     {mappa}
                   </>
                 )}

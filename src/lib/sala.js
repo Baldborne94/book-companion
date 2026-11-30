@@ -585,6 +585,12 @@ export const QUADRO_CORSIA = { w: CORSIA - 0.3, h: 1.6 };
 export const QUADRO_MURO = { w: 1.2, h: 1.2 };
 // due file, quella bassa per prima: i quadri scelti vanno prima li'
 export const FILE_DEI_QUADRI = [2.4, 4.2];
+// GLI SHOJI DELLA STANZA DEI MANGA sono uno zoccolo sotto i quadri, con la
+// sua trave (il lettore, con la foto: «perché mi tagli a metà le
+// immagini?»: alti quanto una porta, la trave passava davanti alla fila
+// bassa dei quadri e li tagliava)
+export const ALTO_SHOJI = 1.45;
+export const TRAVE_SHOJI = 0.12;
 function quadriDiLato({ file, confini }) {
   const out = [];
   const fila0 = file[0] + SCAFFALE.fondo + MARGINE_DECORI;

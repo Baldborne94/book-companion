@@ -14,6 +14,8 @@ import {
   letteraDi,
   SOGLIA_LETTERE,
   lettereDa,
+  ALTO_SHOJI,
+  TRAVE_SHOJI,
   LIBRI_SINGOLI,
   ZONE,
   VOLUMI_A_SE,
@@ -791,6 +793,10 @@ export default async function (t) {
     // i bonsai negli angoli, il portale e le lanterne di pietra alla porta
     const tipi = (q) => [...new Set(q.arredi.map((x) => x.tipo))].sort().join();
     t.eq("gli arredi della stanza dei Manga", tipi(manga), "bonsai,ciliegio,cuscino,lanterna,leggio,pilastro,tavolino");
+    // gli shoji stanno sotto i quadri: la loro trave tagliava a meta' la
+    // fila bassa (il lettore: «perché mi tagli a metà le immagini?»)
+    const quadri = manga.decori.filter((d) => d.cosa === "poster");
+    t.c("nessun quadro scende sulla trave degli shoji", quadri.length > 0 && quadri.every((d) => d.y - d.h / 2 >= ALTO_SHOJI + TRAVE_SHOJI), quadri.map((d) => (d.y - d.h / 2).toFixed(2)).join());
     t.eq("nella biblioteca quelli di sempre", tipi(p), "leggio,mappamondo,poltrona,tavolo");
     t.c("una stanza a tema ha la sala di lettura intera anche con un libro solo", ["tavolino", "cuscino", "bonsai"].every((x) => pianta(tre.slice(-2), "saga", STANZA.manga).arredi.some((a) => a.tipo === x)) && pianta(tre.slice(-1), "saga", STANZA.warhammer).arredi.some((a) => a.tipo === "tavolo"), "");
     t.c("il portale sta ai lati della porta, mai davanti", manga.arredi.filter((a) => a.tipo === "pilastro").every((a) => Math.abs(a.x - manga.porte[0].x) - a.mezzo >= PORTA.largo / 2), "");

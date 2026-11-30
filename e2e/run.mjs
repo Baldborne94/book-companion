@@ -2032,6 +2032,18 @@ const SCENE = [
         await d.p.evaluate(() => navigator.serviceWorker.ready);
         await d.p.reload();
         await finche(() => d.p.evaluate(() => !!navigator.serviceWorker.controller), 10000, "il service worker non prende la pagina");
+        // la pagina si registra al suo «load», e controlla il sw.js in quel
+        // momento: la versione nuova si pubblica dopo, a pagina gia' registrata
+        await d.p.waitForLoadState("load");
+        // una seconda pagina dell'app aperta (la privacy: il service worker
+        // la tiene, ma non fa girare l'app, che in secondo piano metterebbe
+        // la versione da sola): senza, il browser a volte la mette da solo
+        // alla ricarica (dipende dai tempi), e la scena passerebbe anche
+        // senza la regola; con lei solo SKIP_WAITING la mette
+        const altra = await d.ctx.newPage();
+        await altra.goto(`${URL_APP}privacy.html`);
+        await finche(() => altra.evaluate(() => !!navigator.serviceWorker.controller), 10000, "la seconda scheda non e' del service worker");
+        await aspetta(1500);
         const nuova = originale.replace(/(url:"index\.html",revision:")([0-9a-f])/, (_, a, c) => a + (c === "0" ? "1" : "0"));
         if (nuova === originale || nuova.length !== originale.length) throw new Error("non trovo la revisione di index.html in sw.js");
         writeFileSync(file, nuova);
@@ -2047,6 +2059,17 @@ const SCENE = [
         await d.p.waitForLoadState("load");
         await aspetta(1500);
         if (await banner()) throw new Error("ricaricata la pagina, il banner «Aggiorna» torna");
+        // e il tasto: un'altra versione, «Aggiorna», e la pagina e' sua
+        await aspetta(1500);
+        writeFileSync(file, originale);
+        await d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+        await finche(banner, 15000, "la seconda versione non arriva");
+        await d.p.getByRole("button", { name: "Aggiorna" }).click();
+        await finche(
+          () => d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !r.waiting && !r.installing)).catch(() => false),
+          15000,
+          "premuto «Aggiorna», la versione nuova resta in attesa"
+        );
         return { guasti: d.guasti };
       } finally {
         writeFileSync(file, originale);
