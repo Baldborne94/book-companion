@@ -406,6 +406,23 @@ function perSottogenere(r) {
 // libro resta il suo autore vero, che l'etichetta dice quando lo punti: in
 // una saga la targa dice la saga.
 export const nomeDelloScaffale = (reparti = []) => reparti.map((r) => r.nome).join(" · ") || null;
+// quanti ripiani vuole un reparto, messo come lo mette `riempi`
+export function ripianiServono(reparto) {
+  let righe = 1;
+  let x = 0;
+  for (const gruppo of reparto.gruppi) {
+    if (x > 0) x += STACCO;
+    for (const v of gruppo.libri) {
+      if (x + v.spesso > UTILE + 1e-9) {
+        righe += 1;
+        x = 0;
+      }
+      x += v.spesso;
+    }
+  }
+  return righe;
+}
+
 export function riempi(reparti = []) {
   const moduli = [];
   let modulo = null;
@@ -421,7 +438,12 @@ export function riempi(reparti = []) {
   // prima e' un seguito
   const entra = (reparto, n, seguito) => modulo.reparti.push({ nome: reparto.nome, n, ripiano, seguito });
   reparti.forEach((reparto, n) => {
-    if (!modulo || modulo.tipo !== reparto.tipo || ripiano + 1 >= SCAFFALE.ripiani) nuovoModulo(reparto.tipo);
+    // UN REPARTO CHE STA IN UNO SCAFFALE NON SI SPEZZA FRA DUE (il lettore:
+    // «fai stare le stesse sullo stesso scaffale»): se nei ripiani rimasti
+    // non entra tutto, comincia da uno scaffale nuovo
+    const restano = modulo ? SCAFFALE.ripiani - ripiano - 1 : 0;
+    const servono = ripianiServono(reparto);
+    if (!modulo || modulo.tipo !== reparto.tipo || restano < 1 || (servono > restano && servono <= SCAFFALE.ripiani)) nuovoModulo(reparto.tipo);
     else if (modulo.libri.length) {
       ripiano += 1;
       x = 0;
@@ -995,14 +1017,14 @@ export function righeDelCartiglio(nomi = [], largo, misura) {
 // targa scritta figa»): una lastra d'ottone larga quanto lo scaffale, in
 // cima al ripiano dove il reparto comincia, sotto l'asse di sopra; il libro
 // piu' alto (un albo, `FORME`) ci passa sotto. Su uno scaffale che continua
-// il reparto di quello prima la targa lo dice.
+// il reparto di quello prima la targa porta lo stesso nome, senza «segue»
+// (il lettore: «non mettere il segue… mettici lo stesso nome»).
 export const TARGA_SAGA = 0.046;
 const SOTTO_L_ASSE = 0.002;
-export const SEGUE = "segue";
 export function targheDelleSaghe(modulo) {
   return (modulo?.reparti || []).map((r) => {
     const y1 = quotaRipiano(r.ripiano) + SCAFFALE.passo - SCAFFALE.asse - SOTTO_L_ASSE;
-    return { nome: r.nome, testo: r.seguito ? `${r.nome} · ${SEGUE}` : r.nome, ripiano: r.ripiano, y0: y1 - TARGA_SAGA, y1 };
+    return { nome: r.nome, ripiano: r.ripiano, y0: y1 - TARGA_SAGA, y1 };
   });
 }
 

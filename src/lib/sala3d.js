@@ -43,6 +43,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { impagina, FIRMA_DEL_RETRO } from "./retroSala.js";
 import {
   SCAFFALE,
   NAVATA,
@@ -538,7 +539,8 @@ function tramaStendardoSerie(nome, carattere, tema, emblema = null) {
   g.lineTo(230, 544);
   g.lineTo(230, 0);
   g.stroke();
-  if (emblema) dentro(g, emblema, 40, 40, 176, 200);
+  // senza nome l'emblema prende tutto il panno
+  if (emblema) dentro(g, emblema, 40, 40, 176, nome ? 200 : 480);
   const { righe, corpo } = righeDelNome(g, nome, carattere, 190);
   g.fillStyle = tema.metallo;
   g.textAlign = "center";
@@ -741,7 +743,7 @@ export function webglPossibile() {
   }
 }
 
-export function creaSala(telaScena, p, { colori, carattere, copertina, poster, immagini = {}, calmo = false, su = {}, statistiche = [] }) {
+export function creaSala(telaScena, p, { colori, carattere, copertina, poster, retro, immagini = {}, calmo = false, su = {}, statistiche = [] }) {
   // LA STANZA DI WARHAMMER ha i suoi colori: nero, rosso e oro, luce di forgia
   const wh = p.stanza === STANZA.warhammer;
   if (wh) colori = { ...colori, fondo: "#0c0605", accento: ORO, arcano: "#a3241a" };
@@ -1082,7 +1084,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
       g.lineWidth = 1;
       g.strokeStyle = "#8a8a8a";
       g.strokeRect(x0 + 10, su + 8, w - 20, h - 16);
-      const scritta = scrittaDellaTarga(t.testo, w - 90, h, (testo, corpo) => {
+      const scritta = scrittaDellaTarga(t.nome, w - 90, h, (testo, corpo) => {
         g.font = `${peso} ${corpo}px ${carattere}`;
         return g.measureText(testo).width + testo.length * corpo * 0.08;
       });
@@ -1454,7 +1456,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
   const nomeDelLato = (lato) => (p.sezioni || [])[lato < 0 ? 0 : 1]?.nome || "";
   const stendardoDi = (nome, lato, emblema = null) => tieni(new MeshLambertMaterial({ map: tieni(tramaStendardoSerie(nome, carattere, TEMI_WARHAMMER[lato], emblema)), transparent: true, alphaTest: 0.5 }));
   const delLato = {};
-  const stendardoDelLato = (lato) => (delLato[lato] ||= stendardoDi(nomeDelLato(lato), lato, emblemaDi(lato)));
+  // LE SCRITTE SUPERFLUE NO (il lettore: «visto che già l'immagine dice
+  // tutto»): con l'emblema scelto lo stendardo della metà porta solo lui, e
+  // l'insegna col nome non si mette
+  const stendardoDelLato = (lato) => (delLato[lato] ||= stendardoDi(emblemaDi(lato) ? "" : nomeDelLato(lato), lato, emblemaDi(lato)));
   // un'immagine scelta dal lettore, intera nella sua cornice
   const appendiImmagine = (d, img, metallo, scosta = 0.03) => {
     const { z, ry } = d.muro === "fondo" ? { z: p.confini.z0 + scosta, ry: 0 } : { z: p.confini.z1 - scosta, ry: Math.PI };
@@ -1513,6 +1518,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
       cappello.position.set(d.x, d.y + d.h / 2 + 0.08, p.confini.z0 + 0.25);
       scena.add(cappello);
     } else if (d.cosa === "insegna") {
+      if (emblemaDi(d.lato)) continue;
       sulMuro(d, d.w, d.h, tieni(new MeshBasicMaterial({ map: tieni(tramaInsegna(nomeDelLato(d.lato), carattere, TEMI_WARHAMMER[d.lato])), color: new Color(0.9, 0.9, 0.9), toneMapped: false })), 0.03);
     } else if (d.cosa === "poster") {
       cornice(d);
@@ -1932,6 +1938,50 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
     return trama(c, false);
   }
 
+  // LA QUARTA DI COPERTINA sul retro del libro in mano (`lib/retroSala.js`):
+  // il titolo in alto, la sinossi al corpo più grande che ci sta, la fonte
+  // sotto; mentre si cerca i puntini, e senza quarta lo si dice
+  const RETRO = { w: 512, h: 768 };
+  function quartaDisegnata(libro, stato) {
+    const c = tela(RETRO.w, RETRO.h);
+    const g = c.getContext("2d");
+    g.fillStyle = new Color(libro.colore).multiplyScalar(0.55).getStyle();
+    g.fillRect(0, 0, RETRO.w, RETRO.h);
+    g.strokeStyle = colori.accento;
+    g.lineWidth = 4;
+    g.strokeRect(22, 22, RETRO.w - 44, RETRO.h - 44);
+    g.lineWidth = 1.5;
+    g.strokeRect(32, 32, RETRO.w - 64, RETRO.h - 64);
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = colori.accento;
+    righeInLargo(g, libro.titolo, RETRO.w - 120, 28, peso).slice(0, 2).forEach((r, i) => g.fillText(r, RETRO.w / 2, 76 + i * 32));
+    g.fillStyle = "#efe6d0";
+    if (!stato || stato === "cerco" || !stato.testo) {
+      g.font = `italic ${peso} 26px ${carattere}`;
+      g.globalAlpha = 0.85;
+      g.fillText(stato === "cerco" ? "…" : "Nessuna quarta di copertina", RETRO.w / 2, RETRO.h / 2);
+      return c;
+    }
+    const misura = (t, corpo) => {
+      g.font = `${corpo}px ${carattere}`;
+      return g.measureText(t).width;
+    };
+    const { corpo, righe } = impagina(stato.testo, misura, { largo: RETRO.w - 110, alto: RETRO.h - 250, da: 30, a: 15 });
+    g.font = `${corpo}px ${carattere}`;
+    g.textAlign = "left";
+    g.textBaseline = "top";
+    righe.forEach((r, i) => g.fillText(r, 55, 150 + i * corpo * 1.3));
+    const firma = FIRMA_DEL_RETRO[stato.fonte];
+    if (firma) {
+      g.font = `italic ${peso} 18px ${carattere}`;
+      g.textAlign = "right";
+      g.globalAlpha = 0.75;
+      g.fillText(firma, RETRO.w - 55, RETRO.h - 80);
+    }
+    return c;
+  }
+
   function righeInLargo(g, testo, largo, corpo, grassetto) {
     g.font = `${grassetto} ${corpo}px ${carattere}`;
     const righe = [];
@@ -1963,8 +2013,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
     const c = SPESSORE_COPERTA;
     const pagine = new Mesh(mio(new BoxGeometry(libro.spesso - 2 * c, libro.alto - 0.006, libro.fondo - 0.004)), [prima, carta, carta, carta, carta, carta]);
     pagine.position.set(0, 0, -0.002);
-    const retro = new Mesh(mio(new BoxGeometry(c, libro.alto, libro.fondo)), cuoio);
-    retro.position.set(-libro.spesso / 2 + c / 2, 0, 0);
+    // il retro porta la quarta di copertina, sulla faccia di fuori
+    const quarta = mio(new MeshBasicMaterial({ color: new Color(0.94, 0.94, 0.94), toneMapped: false }));
+    const piattoDietro = new Mesh(mio(new BoxGeometry(c, libro.alto, libro.fondo)), [cuoio, quarta, cuoio, cuoio, cuoio, cuoio]);
+    piattoDietro.position.set(-libro.spesso / 2 + c / 2, 0, 0);
     const dorso = new Mesh(mio(new BoxGeometry(libro.spesso, libro.alto, c)), cuoio);
     dorso.position.set(0, 0, libro.fondo / 2 - c / 2);
     const cardine = new Group();
@@ -1972,7 +2024,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
     const piatto = new Mesh(mio(new BoxGeometry(c, libro.alto, libro.fondo)), [fuori, carta, cuoio, cuoio, cuoio, cuoio]);
     piatto.position.set(0, 0, -libro.fondo / 2);
     cardine.add(piatto);
-    g.add(pagine, retro, dorso, cardine);
+    g.add(pagine, piattoDietro, dorso, cardine);
     let vivo = true;
     Promise.resolve()
       .then(() => copertina?.(libro.id))
@@ -1991,10 +2043,30 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
         };
         img.src = url;
       });
+    // la quarta si cerca quando il libro si gira la prima volta
+    let cercata = false;
+    const scriviQuarta = (stato) => {
+      if (!vivo) return;
+      quarta.map?.dispose();
+      quarta.map = trama(quartaDisegnata(libro, stato), false);
+      quarta.map.anisotropy = anis;
+      quarta.needsUpdate = true;
+    };
     return {
       gruppo: g,
       cardine,
+      cercaQuarta() {
+        if (cercata) return;
+        cercata = true;
+        scriviQuarta("cerco");
+        Promise.resolve()
+          .then(() => retro?.(libro.id))
+          .catch(() => null)
+          .then((trovata) => scriviQuarta(trovata || null));
+      },
       butta() {
+        vivo = false;
+        quarta.map?.dispose();
         vivo = false;
         for (const x of suoi) x.dispose?.();
       },
@@ -2002,8 +2074,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
   }
 
   const TEMPI = calmo
-    ? { esce: 0.01, vola: 0.01, apre: 0.01, torna: 0.01, rientra: 0.01 }
-    : { esce: 0.26, vola: 0.5, apre: 0.8, torna: 0.45, rientra: 0.24 };
+    ? { esce: 0.01, vola: 0.01, apre: 0.01, torna: 0.01, rientra: 0.01, gira: 0.01 }
+    : { esce: 0.26, vola: 0.5, apre: 0.8, torna: 0.45, rientra: 0.24, gira: 0.55 };
+  const ASSE_Y = new Vector3(0, 1, 0);
+  const giroDelRetro = new Quaternion();
 
   const tmpPos = new Vector3();
   const tmpGiro = new Quaternion();
@@ -2026,7 +2100,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
     modello.gruppo.quaternion.copy(sulRipiano.giro);
     scena.add(modello.gruppo);
     pieno.salvati = nascondi(pieno, indice, true);
-    mano = { libro: scelto.libro, modulo: scelto.modulo, pieno, indice, modello, sulRipiano, fuori, fase: "esce", t: 0, da: { pos: new Vector3(), giro: new Quaternion() } };
+    mano = { libro: scelto.libro, modulo: scelto.modulo, pieno, indice, modello, sulRipiano, fuori, fase: "esce", t: 0, girato: false, verso: 0, da: { pos: new Vector3(), giro: new Quaternion() } };
     puntato = null;
     evidenza.visible = false;
     su.punta?.(null);
@@ -2041,8 +2115,19 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
     mano.t = 0;
   }
 
+  // GIRARE IL LIBRO IN MANO: mezzo giro attorno al dorso, e sul retro la
+  // sua quarta di copertina (chiesto dal lettore)
+  function gira() {
+    if (!mano || mano.fase !== "tenuto") return;
+    mano.girato = !mano.girato;
+    if (mano.girato) mano.modello.cercaQuarta();
+    su.mano?.({ fase: "tenuto", libro: mano.libro, girato: mano.girato });
+  }
+
   function apri() {
     if (!mano || mano.fase !== "tenuto") return;
+    mano.girato = false;
+    mano.verso = 0;
     passaA("apre");
     su.mano?.({ fase: "apre", libro: mano.libro });
   }
@@ -2083,6 +2168,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
       }
     } else if (mano.fase === "tenuto") {
       posaDaCamera(posaInMano, g.position, g.quaternion);
+      // verso il retro o di nuovo davanti, a mezzo giro per volta
+      mano.verso = tra(mano.verso + (mano.girato ? 1 : -1) * (dt / TEMPI.gira), 0, 1);
+      if (mano.verso > 0) g.quaternion.multiply(giroDelRetro.setFromAxisAngle(ASSE_Y, Math.PI * dolce(mano.verso)));
     } else if (mano.fase === "apre" || mano.fase === "aperto") {
       const a = mano.fase === "aperto" ? 1 : k(TEMPI.apre);
       posaDaCamera(posaInMano, tmpPos, tmpGiro);
@@ -2162,6 +2250,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
       su.chino?.(chino);
     }
     else if (e.code === "KeyI" && mano?.fase === "tenuto") su.scheda?.({ ...mano.libro });
+    else if (e.code === "KeyF") gira();
     else if (e.code === "KeyM") {
       e.preventDefault();
       su.mappa?.();
@@ -2427,6 +2516,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, i
     entra,
     rimetti,
     agisci,
+    gira,
     // sotto il pannello di sosta i tasti non camminano e non prendono libri
     comandi(si) {
       comandi = !!si;

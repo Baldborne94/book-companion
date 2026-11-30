@@ -4,6 +4,8 @@ import { pianta, MODI, modoDellaSala, ricordaModo, STANZA, latoWarhammer } from 
 import { posterDellaStanza } from "../lib/posterSala.js";
 import { POSTI_IMMAGINE, LATO_IMMAGINE_STANZA, immaginiDellaStanza, aggiungiImmagini, togliImmagine } from "../lib/immaginiStanza.js";
 import { preparaCopertina } from "../lib/copertina.js";
+import { retroDelLibro } from "../lib/retroSala.js";
+import { getFile } from "../lib/bookStore.js";
 import { creaSala } from "../lib/sala3d.js";
 import { getProgress, getStatus, getFinished } from "../lib/library.js";
 import { statisticheSala } from "../lib/statisticheSala.js";
@@ -21,6 +23,7 @@ const COMANDI = [
   ["M", "la mappa: vai dritto a un reparto o a una serie"],
   ["Mouse", "guardati intorno"],
   ["Clic", "prendi il libro che punti, poi aprilo"],
+  ["F", "gira il libro che hai in mano: sul retro la sua quarta di copertina"],
   ["Q o tasto destro", "rimettilo a posto"],
   ["Maiusc", "corri"],
   ["C", "abbassati per i ripiani bassi, e rialzati"],
@@ -47,7 +50,7 @@ const COME = {
   saga: "prima le grandi saghe con le loro serie, poi le altre saghe, poi i volumi singoli",
 };
 
-export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook }) {
+export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook, onSaveMeta }) {
   const tela = useRef(null);
   const sala = useRef(null);
   const fermaRef = useRef(ferma);
@@ -130,7 +133,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   const costruzioni = useRef(0);
   const versione = useMemo(() => ++costruzioni.current, [p, immaginiScena]);
   const azioni = useRef({});
-  azioni.current = { onRead, onOpenBook };
+  azioni.current = { onRead, onOpenBook, onSaveMeta };
 
   useEffect(() => {
     let viva = true;
@@ -158,6 +161,14 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             carattere: FONT_TITLE,
             calmo: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
             copertina: (id) => (perId.has(id) ? miniaturaDi(perId.get(id)) : null),
+            // la quarta di copertina del libro girato in mano (`lib/retroSala.js`),
+            // dal libro com'è adesso: la scheda può averla trovata nel frattempo
+            retro: (id) =>
+              retroDelLibro(libri.current.find((b) => b.id === id), {
+                leggiByte: getFile,
+                cercaRetro: (q) => import("../lib/retroInRete.js").then((m) => m.cercaRetro(q)),
+                salva: (patch) => azioni.current.onSaveMeta?.(patch),
+              }),
             // gli emblemi scelti dal lettore, uno per meta'
             immagini: { em40k, emfan },
             // i poster della stanza di Warhammer (`lib/posterSala.js`): le
@@ -421,11 +432,12 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                 {stato.libero ? (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
                     <button style={principale} onClick={() => sala.current?.agisci()}>Apri e leggi</button>
+                    <button style={tasto} aria-pressed={!!inMano.girato} onClick={() => sala.current?.gira()}>{inMano.girato ? "↻ Davanti" : "↻ Gira"}</button>
                     <button style={tasto} onClick={() => onOpenBook(inMano.libro.id)}>Scheda</button>
                     <button style={tasto} onClick={() => sala.current?.rimetti()}>Rimetti a posto</button>
                   </div>
                 ) : (
-                  <div style={{ fontSize: F.nota, color: C.accent }}>Clic: apri e leggi · Q o tasto destro: rimetti a posto · I: scheda</div>
+                  <div style={{ fontSize: F.nota, color: C.accent }}>Clic: apri e leggi · F: {inMano.girato ? "rimettilo davanti" : "giralo, sul retro la quarta"} · Q o tasto destro: rimetti a posto · I: scheda</div>
                 )}
               </div>
             ) : (

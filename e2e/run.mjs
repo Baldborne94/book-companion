@@ -5264,8 +5264,18 @@ const SCENE = [
             await finche(() => sala.getByRole("button", { name: "Riprendi", exact: true }).count(), 8000, "chiuso il libro, la sala non offre di riprendere");
             await sala.getByRole("button", { name: "Riprendi", exact: true }).click();
           }
-          // il libro è tornato al suo posto: si riprende e si rimette
+          // il libro è tornato al suo posto: si riprende, si gira (F: sul
+          // retro la quarta di copertina) e si rimette
           await prendi();
+          const girato = async () => (await sala.getByText(/rimettilo davanti/).count()) + (await sala.getByRole("button", { name: "↻ Davanti" }).count());
+          await finche(async () => {
+            if (await girato()) return true;
+            await p.keyboard.press("f");
+            await aspetta(400);
+            return false;
+          }, 10000, `${come}: F non gira il libro in mano`);
+          await p.keyboard.press("f");
+          await finche(async () => !(await girato()), 5000, `${come}: F non rimette il libro davanti`);
           await p.keyboard.press("q");
           await finche(async () => !(await sala.getByText(/rimetti a posto/i).count()), 10000, `${come}: il libro non torna sullo scaffale`);
           // LE FRECCE DI LATO GIRANO (il lettore: «trovo molta difficoltà a
