@@ -31,6 +31,17 @@ export function siAggiornaNascosta({ nascosta, pronta, leggendo, lavoroLungo }) 
   return nascosta && pronta && !leggendo && !lavoroLungo;
 }
 
+// ALL'APERTURA, UNA VERSIONE GIA' PRONTA DA PRIMA SI METTE SUBITO (segnalato
+// dal lettore: «anche se ricarico la pagina mi rimane l'aggiorna»). Il
+// browser non attiva un service worker in attesa finche' la pagina che lo
+// aspetta e' aperta, e una ricarica e' sempre una pagina aperta: il banner
+// tornava a ogni ricarica. Appena aperta non si legge niente, ma un file
+// arrivato da «Apri con» si perderebbe nella ricarica, e un lavoro lungo
+// (ripreso da solo) si fermerebbe.
+export function siAggiornaAllAvvio({ daPrima, leggendo, lavoroLungo, lancio }) {
+  return daPrima && !leggendo && !lavoroLungo && !lancio;
+}
+
 export async function cercaNuovaVersione(reg, { attesa = 8000, passo = 250, dormi } = {}) {
   if (!reg || typeof reg.update !== "function") return "niente-sw";
   // già in attesa da un giro precedente (la ronda, un altro tab): c'è

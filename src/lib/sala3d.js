@@ -1217,7 +1217,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       const riga = (c.height - 40 - sopra) / nomi.length;
       nomi.forEach((nome, i) => {
         const testo = sinistra ? `◂ ${nome}` : `${nome} ▸`;
-        let corpo = 58;
+        // grande quanto la riga lascia: le lettere di una corsia stanno sole
+        let corpo = Math.min(96, Math.round(riga * 0.7));
         g.font = `${peso} ${corpo}px ${carattere}`;
         while (corpo > 22 && g.measureText(testo).width > c.width - 50) {
           corpo -= 2;

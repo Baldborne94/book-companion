@@ -35,7 +35,7 @@ import { portaDelGuscio, annotaMessaggio, risposta, pezzi, misuraSchermo, copert
 import { ascoltaCopertine } from "./lib/miniature.js";
 import { copertinaGrande, dimenticaGrande } from "./lib/copertinaGrande.js";
 import { removeBookData, removeFileOnly, requestPersistence, listCoverIds, putCover, getFile } from "./lib/bookStore.js";
-import { cercaNuovaVersione, cercaInSilenzio, siAggiornaNascosta } from "./lib/aggiornamenti.js";
+import { cercaNuovaVersione, cercaInSilenzio, siAggiornaNascosta, siAggiornaAllAvvio } from "./lib/aggiornamenti.js";
 import Guasto from "./components/Guasto.jsx";
 import Home from "./components/Home.jsx";
 import MusicPlayer from "./components/MusicPlayer.jsx";
@@ -1207,7 +1207,7 @@ export default function App() {
   }, [verso, guscio]);
   const swUpdate = useRef(null);
   const [updateReady, setUpdateReady] = useState(false);
-  const flags = useRef({ reading: false, updateReady: false, lavoroLungo: false });
+  const flags = useRef({ reading: false, updateReady: false, lavoroLungo: false, registrata: false, lancio: false });
   const swReg = useRef(null);
 
   useEffect(() => {
@@ -1220,6 +1220,7 @@ export default function App() {
       window.launchQueue?.setConsumer?.((params) => {
         fileDaLancio(params).then((files) => {
           if (!files.length) return;
+          flags.current.lancio = true;
           daFuori(files);
         });
       });
@@ -1234,10 +1235,20 @@ export default function App() {
     try {
       swUpdate.current = registerSW({
         onNeedRefresh: () => {
-          flags.current.updateReady = true;
+          const f = flags.current;
+          // una versione gia' in attesa prima di questa pagina (la sua
+          // notizia arriva prima che la registrazione si chiuda): ricaricare
+          // non la mette, il browser la tiene finche' la pagina e' aperta,
+          // e il banner tornava a ogni ricarica. Si mette subito.
+          if (siAggiornaAllAvvio({ daPrima: !f.registrata, leggendo: f.reading, lavoroLungo: f.lavoroLungo, lancio: f.lancio })) {
+            swUpdate.current?.(true);
+            return;
+          }
+          f.updateReady = true;
           setUpdateReady(true);
         },
         onRegisteredSW: (_url, reg) => {
+          flags.current.registrata = true;
           swReg.current = reg || null;
         },
       });
