@@ -13,6 +13,9 @@ import {
   inLettere,
   letteraDi,
   SOGLIA_LETTERE,
+  lettereDa,
+  ALTO_SHOJI,
+  TRAVE_SHOJI,
   LIBRI_SINGOLI,
   ZONE,
   VOLUMI_A_SE,
@@ -57,6 +60,7 @@ import {
 } from "../src/lib/sala.js";
 import { salaPossibile, rigaSala } from "../src/lib/salaPossibile.js";
 import { disponi } from "../src/lib/ripiani.js";
+import { nucleoSerie } from "../src/lib/sagaBooks.js";
 
 let conto = 0;
 const libro = (title, author, genre = "", altro = {}) => ({ id: `l${++conto}`, title, author, genre, fileType: "epub", ...altro });
@@ -271,7 +275,14 @@ export default async function (t) {
     // le targhette delle serie: sotto i volumi del gruppo, larghe quanto
     // loro, e mai addosso alla targa della saga del ripiano di sotto
     const targhette = pieni.flatMap((m) => targhetteDi(m).map((x) => ({ m, x })));
-    t.c("una targhetta per serie e ripiano", targhette.length === pieni.reduce((n, m) => n + m.targhe.filter((g) => g.largo >= 0.07).length, 0) && targhette.length > 3, `${targhette.length}`);
+    // niente due volte lo stesso nome: dove la targa della saga lo dice gia',
+    // la targhetta uguale non c'e'; sui ripiani dopo resta, unica scritta
+    const stessoNome = (m, g) => m.reparti.some((r) => r.ripiano === g.ripiano && nucleoSerie(r.nome) === nucleoSerie(g.nome));
+    t.c("una targhetta per serie e ripiano", targhette.length === pieni.reduce((n, m) => n + m.targhe.filter((g) => g.largo >= 0.07 && !stessoNome(m, g)).length, 0) && targhette.length > 3, `${targhette.length}`);
+    t.eq("mai lo stesso nome sopra e sotto gli stessi volumi", targhette.filter(({ m, x }) => stessoNome(m, x)).length, 0);
+    t.c("sui ripiani dopo il primo la saga ha la sua targhetta", targhette.some(({ m, x }) => x.nome === "Hellboy" && !m.reparti.some((r) => r.ripiano === x.ripiano)), "");
+    const dueNomi = targhetteDi({ reparti: [{ nome: "Warhammer 40K", ripiano: 0, n: 0 }], targhe: [{ ripiano: 0, x: 0, largo: 0.3, nome: "Gaunt's Ghosts" }] });
+    t.eq("una serie con un altro nome sotto la sua saga resta", dueNomi.length, 1);
     t.c("larga quanto i volumi della serie", targhette.every(({ m, x }) => {
       const suoi = m.libri.filter((b) => b.ripiano === x.ripiano && b.gruppo === x.nome && SCAFFALE.fianco + b.x >= x.x0 - 1e-9 && SCAFFALE.fianco + b.x + b.spesso <= x.x1 + 1e-9);
       return suoi.length && Math.abs(SCAFFALE.fianco + suoi[0].x - x.x0) < 1e-9;
@@ -741,8 +752,40 @@ export default async function (t) {
     t.eq("una porta per stanza: Warhammer a sinistra, i Manga a destra", p.porte.map((x) => `${x.verso}${Math.sign(x.x)}`).join(), "warhammer-1,manga1");
     const manga = pianta(tre, "saga", STANZA.manga);
     t.eq("la stanza dei Manga tiene solo i manga", `${manga.libri} ${[...new Set(manga.moduli.filter((m) => m.libri.length).map((m) => m.tipo))]}`, "12 manga");
-    t.eq("per serie: le serie corte stanno nelle loro lettere", manga.indice.map((r) => r.nome).join(), "Manga K");
+    t.eq("per serie: una serie corta da sola ha il suo nome", manga.indice.map((r) => r.nome).join(), "Kingdom");
     t.eq("e la sua porta torna alla biblioteca, dallo stesso lato", manga.porte.map((x) => `${x.verso}${Math.sign(x.x)}`).join(), "biblioteca1");
+    // TUTTA LA STANZA IN ORDINE ALFABETICO (il lettore: «a sinistra i
+    // titoli e a destra solo le lettere: tutti i titoli o solo
+    // un'indicazione alfabetica»): le serie lunghe al loro posto
+    // nell'alfabeto, le corte fra l'una e l'altra insieme, e le insegne
+    // dicono le lettere della corsia
+    {
+      const abc = [];
+      const serie = (nome, quanti) => {
+        for (let i = 1; i <= quanti; i++) abc.push(libro(`${nome} v${i}`, "X", "", { saga: nome, sagaOrder: i, tipo: "manga", fileType: "cbz" }));
+      };
+      serie("Akira", 6);
+      serie("Bakuman", 500);
+      serie("Bleach", 8);
+      serie("Claymore", 9);
+      serie("Dorohedoro", 500);
+      serie("Hellsing", 10);
+      serie("One Piece", 700);
+      serie("Vagabond", 5);
+      const sm = pianta(abc, "saga", STANZA.manga);
+      t.eq("una fila sola dalla A alla Z: le lunghe al loro posto, le corte in mezzo", sm.indice.map((r) => r.nome).join(" | "), "Akira | Bakuman | Bleach – Claymore | Dorohedoro | Hellsing | One Piece | Vagabond");
+      const lettere = sm.insegne.map((x) => x.nomi.join());
+      t.c("ogni insegna dice solo le lettere della sua corsia", sm.insegne.length > 1 && lettere.every((x) => /^[A-Z0-9#]( – [A-Z0-9#])?$/.test(x)), lettere.join(" / "));
+      const prime = sm.insegne.slice().sort((a, b) => a.corsia - b.corsia).map((x) => x.nomi[0].charAt(0));
+      t.c("e le corsie vanno in ordine", prime.every((l, i) => !i || l >= prime[i - 1]), prime.join());
+      t.eq("le tabelle all'ingresso dicono le lettere delle corsie della loro parte", sm.tabelle.map((x) => x.nomi.join()).join(" / "), [-1, 1].map((l) => sm.insegne.filter((x) => x.lato === l).map((x) => x.nomi[0]).join()).filter(Boolean).join(" / "));
+      t.eq("una corsia di una lettera sola la dice una volta", `${lettereDa("Kagurabachi", "Kingdom")} / ${lettereDa("The Akira", "Claymore")} / ${lettereDa("20th Century Boys", "Vagabond")}`, "K / A – C / 2 – V");
+      const corte = [];
+      for (let k = 0; k < 9; k++) for (let i = 1; i <= 8; i++) corte.push(libro(`Serie ${String.fromCharCode(65 + k)} v${i}`, "X", "", { saga: `${String.fromCharCode(65 + k)}serie`, sagaOrder: i, tipo: "manga", fileType: "cbz" }));
+      const tante = pianta(corte, "saga", STANZA.manga);
+      t.c("le corte insieme al più fino alla soglia delle lettere", tante.indice.length > 1 && tante.indice.every((r) => r.quanti <= SOGLIA_LETTERE), tante.indice.map((r) => `${r.nome} ${r.quanti}`).join(" / "));
+      t.eq("nella sala grande per saga le insegne dicono ancora i reparti", pianta(tre, "saga").insegne.every((x) => x.nomi.every((n) => !/^[A-Z]( – [A-Z])?$/.test(n))), true);
+    }
     // chi arriva da una porta comincia davanti alla porta di dove veniva
     t.c("dalla stanza dei Manga si arriva davanti alla sua porta", p.arrivi.manga.x === p.porte.find((x) => x.verso === "manga").x && p.arrivi.warhammer.x < 0, JSON.stringify(p.arrivi));
     t.c("e nella stanza davanti alla porta della biblioteca", manga.arrivi.biblioteca.x === manga.porte[0].x, "");
@@ -750,6 +793,10 @@ export default async function (t) {
     // i bonsai negli angoli, il portale e le lanterne di pietra alla porta
     const tipi = (q) => [...new Set(q.arredi.map((x) => x.tipo))].sort().join();
     t.eq("gli arredi della stanza dei Manga", tipi(manga), "bonsai,ciliegio,cuscino,lanterna,leggio,pilastro,tavolino");
+    // gli shoji stanno sotto i quadri: la loro trave tagliava a meta' la
+    // fila bassa (il lettore: «perché mi tagli a metà le immagini?»)
+    const quadri = manga.decori.filter((d) => d.cosa === "poster");
+    t.c("nessun quadro scende sulla trave degli shoji", quadri.length > 0 && quadri.every((d) => d.y - d.h / 2 >= ALTO_SHOJI + TRAVE_SHOJI), quadri.map((d) => (d.y - d.h / 2).toFixed(2)).join());
     t.eq("nella biblioteca quelli di sempre", tipi(p), "leggio,mappamondo,poltrona,tavolo");
     t.c("una stanza a tema ha la sala di lettura intera anche con un libro solo", ["tavolino", "cuscino", "bonsai"].every((x) => pianta(tre.slice(-2), "saga", STANZA.manga).arredi.some((a) => a.tipo === x)) && pianta(tre.slice(-1), "saga", STANZA.warhammer).arredi.some((a) => a.tipo === "tavolo"), "");
     t.c("il portale sta ai lati della porta, mai davanti", manga.arredi.filter((a) => a.tipo === "pilastro").every((a) => Math.abs(a.x - manga.porte[0].x) - a.mezzo >= PORTA.largo / 2), "");

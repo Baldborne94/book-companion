@@ -35,7 +35,7 @@ import { portaDelGuscio, annotaMessaggio, risposta, pezzi, misuraSchermo, copert
 import { ascoltaCopertine } from "./lib/miniature.js";
 import { copertinaGrande, dimenticaGrande } from "./lib/copertinaGrande.js";
 import { removeBookData, removeFileOnly, requestPersistence, listCoverIds, putCover, getFile } from "./lib/bookStore.js";
-import { cercaNuovaVersione, cercaInSilenzio, siAggiornaNascosta } from "./lib/aggiornamenti.js";
+import { cercaNuovaVersione, cercaInSilenzio, siAggiornaNascosta, siAggiornaAllAvvio, attesaPrimaDiRicaricare } from "./lib/aggiornamenti.js";
 import Guasto from "./components/Guasto.jsx";
 import Home from "./components/Home.jsx";
 import MusicPlayer from "./components/MusicPlayer.jsx";
@@ -67,6 +67,10 @@ import SezioneNovita from "./components/SezioneNovita.jsx";
 import SezioneNas from "./components/SezioneNas.jsx";
 // quanto aspetta un libro preso dal NAS di essere entrato, prima di non aprirsi piu' da solo
 const APRI_DAL_NAS_ENTRO = 120_000;
+// la versione nuova: i tentativi di questa apertura (per non ricaricare in
+// tondo), e per quanto valgono
+const SW_PROVATO = "bc_sw_provato";
+const PROVATO_DA = 60_000;
 import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas } from "./lib/nas.js";
 import SezioneHardcover from "./components/SezioneHardcover.jsx";
 import { EVENTO as EVENTO_CHIAVI } from "./lib/chiaviInViaggio.js";
@@ -1205,9 +1209,8 @@ export default function App() {
     segnaInvio({ quando: Date.now(), esito: "togli" });
     setInvii((v) => v + 1);
   }, [verso, guscio]);
-  const swUpdate = useRef(null);
   const [updateReady, setUpdateReady] = useState(false);
-  const flags = useRef({ reading: false, updateReady: false, lavoroLungo: false });
+  const flags = useRef({ reading: false, updateReady: false, lavoroLungo: false, registrata: false, lancio: false, aggiornando: false });
   const swReg = useRef(null);
 
   useEffect(() => {
@@ -1220,6 +1223,7 @@ export default function App() {
       window.launchQueue?.setConsumer?.((params) => {
         fileDaLancio(params).then((files) => {
           if (!files.length) return;
+          flags.current.lancio = true;
           daFuori(files);
         });
       });
@@ -1228,17 +1232,61 @@ export default function App() {
     }
   }, []);
 
+  // METTERE LA VERSIONE NUOVA: SKIP_WAITING e poi ricaricare (perche' non
+  // basta aspettare il cambio di controllo: `siAggiornaAllAvvio`). I
+  // tentativi di questa apertura si contano, per non ricaricare in tondo.
+  function mettiLaVersioneNuova(worker) {
+    flags.current.aggiornando = true;
+    const prima = tentativiSw();
+    const n = prima.n + 1;
+    try {
+      sessionStorage.setItem(SW_PROVATO, JSON.stringify({ n, t: Date.now() }));
+    } catch {
+      /* senza sessionStorage si prova lo stesso, una volta */
+    }
+    let fatto = false;
+    const ricarica = () => {
+      if (fatto) return;
+      fatto = true;
+      window.location.reload();
+    };
+    navigator.serviceWorker?.addEventListener("controllerchange", ricarica, { once: true });
+    worker?.postMessage({ type: "SKIP_WAITING" });
+    setTimeout(ricarica, attesaPrimaDiRicaricare(n));
+  }
+  const tentativiSw = () => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(SW_PROVATO) || "null");
+      return v && Date.now() - v.t < PROVATO_DA ? v : { n: 0, t: 0 };
+    } catch {
+      return { n: 0, t: 0 };
+    }
+  };
+
   useEffect(() => {
     requestPersistence();
     precaricaStanze();
     try {
-      swUpdate.current = registerSW({
+      registerSW({
         onNeedRefresh: () => {
-          flags.current.updateReady = true;
+          const f = flags.current;
+          f.updateReady = true;
+          // prima che la registrazione si chiuda decide lei (sotto); e una
+          // versione che si sta gia' mettendo non chiede niente
+          if (!f.registrata || f.aggiornando) return;
           setUpdateReady(true);
         },
         onRegisteredSW: (_url, reg) => {
+          const f = flags.current;
+          f.registrata = true;
           swReg.current = reg || null;
+          // una versione gia' in attesa quando la pagina si apre si mette
+          // subito: si guarda la registrazione, non l'ordine delle notizie
+          if (siAggiornaAllAvvio({ daPrima: !!reg?.waiting, leggendo: f.reading, lavoroLungo: f.lavoroLungo, lancio: f.lancio, tentativi: tentativiSw().n })) {
+            mettiLaVersioneNuova(reg.waiting);
+            return;
+          }
+          if (f.updateReady) setUpdateReady(true);
         },
       });
     } catch {
@@ -1247,7 +1295,7 @@ export default function App() {
     const onVis = () => {
       const f = flags.current;
       if (siAggiornaNascosta({ nascosta: document.visibilityState === "hidden", pronta: f.updateReady, leggendo: f.reading, lavoroLungo: f.lavoroLungo })) {
-        swUpdate.current?.(true);
+        mettiLaVersioneNuova(swReg.current?.waiting);
       }
     };
     document.addEventListener("visibilitychange", onVis);
@@ -2681,7 +2729,7 @@ export default function App() {
             // e' l'unico posto dove il reload non costa niente
             aggiorna={{
               cerca: () => cercaNuovaVersione(swReg.current),
-              applica: () => swUpdate.current?.(true),
+              applica: () => mettiLaVersioneNuova(swReg.current?.waiting),
             }}
           />
           </Suspense>
@@ -2995,7 +3043,7 @@ export default function App() {
         >
           <span>✨ Una nuova versione della biblioteca è pronta</span>
           <button
-            onClick={() => swUpdate.current?.(true)}
+            onClick={() => mettiLaVersioneNuova(swReg.current?.waiting)}
             style={{
               padding: "6px 14px",
               borderRadius: R.tondo,

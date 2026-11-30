@@ -11,7 +11,7 @@
 //
 // Senza Playwright o senza un browser le scene si dichiarano SALTATE, come
 // `test/tema.test.mjs`; nella CI (`CI=true`) saltare e' un fallimento.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { build, preview } from "vite";
 import { avviaNas } from "./nasFinto.mjs";
 import { avviaNavidrome } from "./navidromeFinto.mjs";
@@ -2013,6 +2013,67 @@ const SCENE = [
       if (!["codice", "byte", "libro", "pagina"].every((k) => k in ap.f)) throw new Error(`apertura del PDF misurata male: ${JSON.stringify(ap)}`);
       const registro = await d.p.evaluate(() => JSON.parse(localStorage.getItem("bc_errori") || "[]"));
       return { guasti: [...d.guasti, ...registro.map((e) => `registro: ${e.m}`)], nota: Object.entries(ap.f).map(([k, ms]) => `${k} ${ms} ms`).join(" + ") };
+    },
+  },
+  {
+    // LA VERSIONE NUOVA E LA RICARICA (il lettore: «anche se ricarico la
+    // pagina mi rimane l'aggiorna»): il browser non attiva un service worker
+    // in attesa finche' la sua pagina e' aperta, e ricaricare non la chiude.
+    // A meta' scena si pubblica un sw.js diverso (una revisione cambiata,
+    // stessa lunghezza: il server delle prove ha i pesi dall'avvio); arriva
+    // il banner, e alla ricarica la versione si mette da sola
+    nome: "una versione nuova in attesa si mette alla ricarica, senza tornare a chiedere «Aggiorna»",
+    async fai({ browser }) {
+      const file = new URL("../dist-e2e/sw.js", import.meta.url);
+      const originale = readFileSync(file, "utf8");
+      try {
+        const d = await dispositivo(browser, { misura: TABLET });
+        await d.p.goto(URL_APP);
+        await d.p.evaluate(() => navigator.serviceWorker.ready);
+        await d.p.reload();
+        await finche(() => d.p.evaluate(() => !!navigator.serviceWorker.controller), 10000, "il service worker non prende la pagina");
+        // la pagina si registra al suo «load», e controlla il sw.js in quel
+        // momento: la versione nuova si pubblica dopo, a pagina gia' registrata
+        await d.p.waitForLoadState("load");
+        // una seconda pagina dell'app aperta (la privacy: il service worker
+        // la tiene, ma non fa girare l'app, che in secondo piano metterebbe
+        // la versione da sola): senza, il browser a volte la mette da solo
+        // alla ricarica (dipende dai tempi), e la scena passerebbe anche
+        // senza la regola; con lei solo SKIP_WAITING la mette
+        const altra = await d.ctx.newPage();
+        await altra.goto(`${URL_APP}privacy.html`);
+        await finche(() => altra.evaluate(() => !!navigator.serviceWorker.controller), 10000, "la seconda scheda non e' del service worker");
+        await aspetta(1500);
+        const nuova = originale.replace(/(url:"index\.html",revision:")([0-9a-f])/, (_, a, c) => a + (c === "0" ? "1" : "0"));
+        if (nuova === originale || nuova.length !== originale.length) throw new Error("non trovo la revisione di index.html in sw.js");
+        writeFileSync(file, nuova);
+        const banner = () => d.p.getByText("Una nuova versione della biblioteca è pronta").count();
+        await d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+        await finche(banner, 15000, "la versione nuova non arriva");
+        await d.p.reload();
+        await finche(
+          () => d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !r.waiting && !r.installing)),
+          15000,
+          "ricaricata la pagina, la versione nuova resta in attesa"
+        );
+        await d.p.waitForLoadState("load");
+        await aspetta(1500);
+        if (await banner()) throw new Error("ricaricata la pagina, il banner «Aggiorna» torna");
+        // e il tasto: un'altra versione, «Aggiorna», e la pagina e' sua
+        await aspetta(1500);
+        writeFileSync(file, originale);
+        await d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+        await finche(banner, 15000, "la seconda versione non arriva");
+        await d.p.getByRole("button", { name: "Aggiorna" }).click();
+        await finche(
+          () => d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !r.waiting && !r.installing)).catch(() => false),
+          15000,
+          "premuto «Aggiorna», la versione nuova resta in attesa"
+        );
+        return { guasti: d.guasti };
+      } finally {
+        writeFileSync(file, originale);
+      }
     },
   },
   {
@@ -5345,8 +5406,8 @@ const SCENE = [
         await finche(async () => (await sala.getByRole("button", { name: "Mappa" }).count()) && !(await sala.getByRole("button", { name: /Vai nella stanza dei Manga/ }).count()), 30000, "la mappa non porta nella stanza dei Manga");
         await sala.getByRole("button", { name: "Mappa" }).click();
         await finche(() => sala.getByRole("heading", { name: "La stanza dei Manga" }).count(), 10000, "la mappa non dice la stanza dei Manga");
-        // una serie corta sta nel reparto della sua lettera
-        if (!(await sala.getByRole("button", { name: /^Manga K/ }).count())) throw new Error("la mappa della stanza dei Manga non porta al reparto di Kingdom");
+        // la stanza va in ordine alfabetico: una serie corta da sola ha il suo nome
+        if (!(await sala.getByRole("button", { name: /^Kingdom/ }).count())) throw new Error("la mappa della stanza dei Manga non porta a Kingdom");
         if (!(await sala.getByRole("button", { name: /Torna nella biblioteca/ }).count())) throw new Error("dalla stanza dei Manga la mappa non riporta alla biblioteca");
         await sala.getByRole("button", { name: "Resta dove sei" }).click();
         await finche(async () => !(await sala.getByRole("heading", { name: "La stanza dei Manga" }).count()), 10000, "il pannello della stanza dei Manga non se ne va");

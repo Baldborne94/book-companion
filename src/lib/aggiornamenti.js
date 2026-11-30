@@ -31,6 +31,28 @@ export function siAggiornaNascosta({ nascosta, pronta, leggendo, lavoroLungo }) 
   return nascosta && pronta && !leggendo && !lavoroLungo;
 }
 
+// ALL'APERTURA, UNA VERSIONE GIA' PRONTA DA PRIMA SI METTE SUBITO (segnalato
+// dal lettore: «anche se ricarico la pagina mi rimane l'aggiorna»). Il
+// browser non attiva un service worker in attesa finche' la pagina che lo
+// aspetta e' aperta, e una ricarica e' sempre una pagina aperta: il banner
+// tornava a ogni ricarica. Appena aperta non si legge niente, ma un file
+// arrivato da «Apri con» si perderebbe nella ricarica, e un lavoro lungo
+// (ripreso da solo) si fermerebbe.
+// LA VERSIONE NUOVA SI METTE ALLA RICARICA, NON A PAGINA APERTA: dopo
+// SKIP_WAITING Chrome tiene il worker nuovo in attesa finche' il vecchio ha
+// da fare con la pagina, e il cambio di controllo che la libreria aspettava
+// per ricaricare non arrivava (provato su Chromium senza strumenti
+// attaccati: una volta su quattro restava in attesa anche dopo la ricarica,
+// perche' la pagina nuova parte prima che la vecchia lasci il worker). Si
+// ricarica dopo un'attesa che cresce a ogni tentativo, al piu'
+// `TENTATIVI_SW` di fila; poi resta il banner, mai una ricarica in tondo.
+export const TENTATIVI_SW = 3;
+export const ATTESE_SW = [600, 2000, 5000];
+export const attesaPrimaDiRicaricare = (n) => ATTESE_SW[Math.min(Math.max(n, 1), ATTESE_SW.length) - 1];
+export function siAggiornaAllAvvio({ daPrima, leggendo, lavoroLungo, lancio, tentativi = 0 }) {
+  return daPrima && !leggendo && !lavoroLungo && !lancio && tentativi < TENTATIVI_SW;
+}
+
 export async function cercaNuovaVersione(reg, { attesa = 8000, passo = 250, dormi } = {}) {
   if (!reg || typeof reg.update !== "function") return "niente-sw";
   // già in attesa da un giro precedente (la ronda, un altro tab): c'è

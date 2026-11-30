@@ -14,7 +14,7 @@
 import { disponi, SOLI } from "./ripiani.js";
 import { famigliaDi, SEP } from "../data/generi.js";
 import { tipiDi, tipoDi } from "./library.js";
-import { chiaveAutore, chiaveSaga, riconosci, capitoloDi } from "./sagaBooks.js";
+import { chiaveAutore, chiaveSaga, riconosci, capitoloDi, nucleoSerie } from "./sagaBooks.js";
 import { del40k } from "./lexicanum.js";
 
 export const SCAFFALE = {
@@ -242,7 +242,7 @@ function targheDelRipiano(r) {
   }
   return out;
 }
-function perSaga(libri, zona) {
+function perSaga(libri, zona, alfabetica = false) {
   // l'ordine d'arrivo decide i pari, come l'ordinamento in Libreria: qui è il titolo
   const inFila = [...libri].sort((a, b) => perNome(String(a.title || ""), String(b.title || "")));
   const ripiani = disponi(inFila, null, "saga", null, parteDi);
@@ -250,6 +250,7 @@ function perSaga(libri, zona) {
   const grandi = saghe.filter((r) => r.libri.length >= SAGA_GRANDE);
   const piccole = saghe.filter((r) => r.libri.length < SAGA_GRANDE).map((r) => ({ nome: r.nome, libri: r.libri }));
   const soli = ripiani.find((r) => r.id === SOLI)?.libri || [];
+  if (alfabetica) return [...inOrdineAlfabetico(saghe), ...(soli.length ? [{ nome: zona.soli, gruppi: autoriDi(soli) }] : [])];
   return [
     ...grandi.map((r) => ({ nome: r.nome, grande: true, gruppi: targheDelRipiano(r) })),
     ...inLettere(piccole, zona.saghe, (g) => chiaveSaga(g.nome)),
@@ -257,10 +258,57 @@ function perSaga(libri, zona) {
   ];
 }
 
+// TUTTA LA STANZA IN ORDINE ALFABETICO (il lettore, nella stanza dei Manga:
+// «perché a sinistra metti i titoli e a destra solo le lettere? vorrei tutti
+// i titoli delle serie dove trovarli, oppure solo un'indicazione
+// alfabetica»): le serie lunghe prima e le corte dopo erano due file
+// dalla A alla Z, e un'insegna di lettere non poteva dire dove cercare. Qui
+// una fila sola: la serie lunga ha il suo reparto al suo posto
+// nell'alfabeto, le corte fra una lunga e l'altra stanno insieme (al più
+// `SOGLIA_LETTERE` volumi), col nome della prima e dell'ultima. Ogni
+// reparto sa da che serie a che serie va (`da`, `a`): l'insegna ne dice le
+// lettere.
+function inOrdineAlfabetico(saghe) {
+  const fuori = [];
+  let corte = [];
+  const chiudi = () => {
+    if (!corte.length) return;
+    const nome = corte.length === 1 ? corte[0].nome : `${corte[0].nome} – ${corte.at(-1).nome}`;
+    fuori.push({ nome, da: corte[0].nome, a: corte.at(-1).nome, gruppi: corte.map((r) => ({ nome: r.nome, libri: r.libri })) });
+    corte = [];
+  };
+  for (const r of saghe) {
+    if (r.libri.length >= SAGA_GRANDE) {
+      chiudi();
+      fuori.push({ nome: r.nome, da: r.nome, a: r.nome, grande: true, gruppi: targheDelRipiano(r) });
+      continue;
+    }
+    if (corte.length && corte.reduce((n, x) => n + x.libri.length, 0) + r.libri.length > SOGLIA_LETTERE) chiudi();
+    corte.push(r);
+  }
+  chiudi();
+  return fuori;
+}
+
+// le lettere da cui a cui va un tratto di scaffali in ordine alfabetico:
+// «A – C», o una sola
+// (una serie che comincia con una cifra la dice: «20th Century Boys» sta al 2)
+const inizialeDi = (nome) => {
+  const c = String(chiaveSaga(nome) || "").trim().charAt(0);
+  return /\d/.test(c) ? c : letteraDi(chiaveSaga(nome));
+};
+export function lettereDa(da, a) {
+  const prima = inizialeDi(da);
+  const ultima = inizialeDi(a);
+  return prima === ultima ? prima : `${prima} – ${ultima}`;
+}
+
 // un reparto coi suoi volumi misurati, pronto per i ripiani
 function misurato(r, tipi) {
   return {
     nome: r.nome,
+    da: r.da,
+    a: r.a,
     tipo: r.tipo,
     grande: !!r.grande,
     conSotto: !!r.conSotto,
@@ -328,7 +376,7 @@ export function repartiWarhammer(libri = []) {
   return LATI_WARHAMMER.flatMap((lato) => perSerie(libri.filter((b) => latoWarhammer(b) === lato.id)).map((r) => misurato({ ...r, tipo: lato.id }, tipi))).filter((r) => r.gruppi.length);
 }
 
-export function repartiDi(libri = [], modo = "genere") {
+export function repartiDi(libri = [], modo = "genere", { alfabetica = false } = {}) {
   const tipi = tipiDi(libri);
   const conMisure = (r) => misurato(r, tipi);
   if (modo === "autore" || modo === "saga") {
@@ -339,7 +387,7 @@ export function repartiDi(libri = [], modo = "genere") {
       const suoi = perTipo[zona.id];
       if (!suoi.length) continue;
       const dellaZona = [];
-      if (modo === "saga") dellaZona.push(...perSaga(suoi, zona));
+      if (modo === "saga") dellaZona.push(...perSaga(suoi, zona, alfabetica));
       else if (zona.id === "libri") {
         const gruppi = autoriDi(suoi);
         dellaZona.push(...inLettere(gruppi.filter((g) => g.tipo === "autore"), "Autori"));
@@ -537,6 +585,12 @@ export const QUADRO_CORSIA = { w: CORSIA - 0.3, h: 1.6 };
 export const QUADRO_MURO = { w: 1.2, h: 1.2 };
 // due file, quella bassa per prima: i quadri scelti vanno prima li'
 export const FILE_DEI_QUADRI = [2.4, 4.2];
+// GLI SHOJI DELLA STANZA DEI MANGA sono uno zoccolo sotto i quadri, con la
+// sua trave (il lettore, con la foto: «perché mi tagli a metà le
+// immagini?»: alti quanto una porta, la trave passava davanti alla fila
+// bassa dei quadri e li tagliava)
+export const ALTO_SHOJI = 1.45;
+export const TRAVE_SHOJI = 0.12;
 function quadriDiLato({ file, confini }) {
   const out = [];
   const fila0 = file[0] + SCAFFALE.fondo + MARGINE_DECORI;
@@ -721,7 +775,7 @@ export const LARGA_MINIMA = 3;
 // loro e le altre dalla A alla Z, come per saga nella sala grande (le parti
 // di JoJo come capitoli); la porta riporta alla biblioteca
 function piantaManga(libri) {
-  const reparti = repartiDi(libri, "saga");
+  const reparti = repartiDi(libri, "saga", { alfabetica: true });
   const riempiti = riempi(reparti);
   const perFaccia = tra(Math.ceil(Math.sqrt(riempiti.length / 2)), LARGA_MINIMA, 6);
   const perLato = Math.max(1, Math.ceil(riempiti.length / (2 * perFaccia)));
@@ -735,6 +789,7 @@ function piantaManga(libri) {
     zonaDi: () => null,
     sezioni: [{ id: "manga", nome: "Manga" }],
     porte: [porta(STANZA.biblioteca, "La biblioteca", LATO_DELLA_PORTA[STANZA.manga])],
+    alfabetica: true,
   });
 }
 
@@ -771,7 +826,7 @@ function piantaWarhammer(libri) {
 // L'EDIFICIO: dati gli scaffali di una stanza, al loro posto, le file, dove
 // si cammina, la sala di lettura coi suoi arredi, insegne, tabelle e
 // l'indice. Lo stesso per la sala grande e per le stanze.
-function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zonaDi, sezioni, porte }) {
+function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zonaDi, sezioni, porte, alfabetica = false }) {
   const mezza = NAVATA / 2;
   const fuori = mezza + perFaccia;
   const posti = postiDelPiano(perFaccia, perLato, mezza);
@@ -834,20 +889,28 @@ function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zona
   ].filter((a) => Math.abs(a.x) + a.mezzo < fuori - 0.2);
   for (const a of arredi) ostacoli.push({ x0: a.x - a.mezzo, x1: a.x + a.mezzo, z0: a.z - (a.lungo || a.mezzo), z1: a.z + (a.lungo || a.mezzo), arredo: a.tipo });
 
-  // un'insegna per corsia, sulla navata: dice i reparti che ci trovi
+  // un'insegna per corsia, sulla navata: dice i reparti che ci trovi, o in
+  // una stanza in ordine alfabetico le lettere della corsia
+  const lettere = (della) => {
+    const ns = della.flatMap((m) => m.reparti.map((r) => r.n));
+    return lettereDa(reparti[Math.min(...ns)].da, reparti[Math.max(...ns)].a);
+  };
   const insegne = [];
   for (let c = 0; c < 2 * perLato; c++) {
     const della = moduli.filter((m) => m.corsia === c);
-    const nomi = [...new Set(della.flatMap((m) => m.reparti.map((r) => r.nome)))];
+    const nomi = alfabetica ? (della.some((m) => m.reparti.length) ? [lettere(della)] : []) : [...new Set(della.flatMap((m) => m.reparti.map((r) => r.nome)))];
     if (!nomi.length) continue;
     const j = Math.floor(c / 2);
     insegne.push({ corsia: c, lato: della[0].lato, x: della[0].lato * (mezza - 0.55), y: 2.62, z: (zFila(j) + zFila(j + 1)) / 2, nomi, zona: zonaDi(della.find((m) => m.reparto)) });
   }
 
-  // e sul retro della prima fila una tabella per parte
+  // e sul retro della prima fila una tabella per parte (in ordine
+  // alfabetico, le lettere di ogni sua corsia)
   const tabelle = [];
   for (const lato of [-1, 1]) {
-    const nomi = [...new Set(moduli.filter((m) => m.lato === lato).flatMap((m) => m.reparti.map((r) => r.nome)))];
+    const nomi = alfabetica
+      ? insegne.filter((x) => x.lato === lato).map((x) => x.nomi[0])
+      : [...new Set(moduli.filter((m) => m.lato === lato).flatMap((m) => m.reparti.map((r) => r.nome)))];
     if (nomi.length) tabelle.push({ lato, x: lato * (mezza + perFaccia / 2), y: 0, z: zFila(0) + 0.012, nomi });
   }
 
@@ -1018,8 +1081,14 @@ export function scrittaDellaTarga(testo, largo, alto, misura) {
 export const SU_DAI_DORSI = 0.008;
 export const TARGHETTA_MIN = 0.07;
 export function targhetteDi(modulo) {
+  // NON DUE VOLTE LO STESSO NOME (il lettore, davanti a «DOROHEDORO» sopra e
+  // sotto gli stessi volumi: «perché mettermi due volte il titolo se è lo
+  // stesso?»): sul ripiano dove la targa della saga lo dice gia', la
+  // targhetta col suo nome non si mette; sui ripiani dopo resta, ed e'
+  // l'unica scritta
+  const sopra = new Set((modulo?.reparti || []).map((r) => `${r.ripiano}|${nucleoSerie(r.nome)}`));
   return (modulo?.targhe || [])
-    .filter((t) => t.largo >= TARGHETTA_MIN)
+    .filter((t) => t.largo >= TARGHETTA_MIN && !sopra.has(`${t.ripiano}|${nucleoSerie(t.nome)}`))
     .map((t) => {
       const y = quotaRipiano(t.ripiano);
       return { nome: t.nome, autore: !!t.autore, ripiano: t.ripiano, x0: SCAFFALE.fianco + t.x, x1: SCAFFALE.fianco + t.x + t.largo, y0: y - SCAFFALE.asse + 0.001, y1: y + SU_DAI_DORSI };

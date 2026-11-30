@@ -67,6 +67,8 @@ import {
   COSA_TARGA,
   SU_DAI_DORSI,
   STANZA,
+  ALTO_SHOJI,
+  TRAVE_SHOJI,
   portaToccata,
 } from "./sala.js";
 
@@ -877,10 +879,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     if (lato <= 0) piano(lunga, SOFFITTO, mat, p.confini.x0, SOFFITTO / 2, zMezzo, 0, Math.PI / 2);
     if (lato >= 0) piano(lunga, SOFFITTO, mat, p.confini.x1, SOFFITTO / 2, zMezzo, 0, -Math.PI / 2);
   }
-  // GLI SHOJI lungo i muri della stanza dei Manga, alti quanto una porta, e
-  // sopra la trave di legno scuro
+  // GLI SHOJI lungo i muri della stanza dei Manga, uno zoccolo sotto i
+  // quadri (`ALTO_SHOJI` della pianta), e sopra la trave di legno scuro,
+  // sottile contro il muro: ogni decoro appeso le sta davanti
   if (mg) {
-    const ALTO_SHOJI = 2.4;
     const fascia = (lungo, x, z, ry) => {
       const t = tieni(tramaShoji());
       t.anisotropy = anis;
@@ -893,9 +895,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     fascia(lunga, p.confini.x0 + 0.01, zMezzo, Math.PI / 2);
     fascia(lunga, p.confini.x1 - 0.01, zMezzo, -Math.PI / 2);
     const trave = tieni(new MeshStandardMaterial({ map: legno, color: new Color(0.42, 0.28, 0.18), roughness: 0.7, metalness: 0 }));
-    for (const [w, d, x, z] of [[larga, 0.08, 0, p.confini.z0 + 0.04], [larga, 0.08, 0, p.confini.z1 - 0.04], [0.08, lunga, p.confini.x0 + 0.04, zMezzo], [0.08, lunga, p.confini.x1 - 0.04, zMezzo]]) {
-      const m = new Mesh(tieni(new BoxGeometry(w, 0.12, d)), trave);
-      m.position.set(x, ALTO_SHOJI + 0.06, z);
+    for (const [w, d, x, z] of [[larga, 0.012, 0, p.confini.z0 + 0.007], [larga, 0.012, 0, p.confini.z1 - 0.007], [0.012, lunga, p.confini.x0 + 0.007, zMezzo], [0.012, lunga, p.confini.x1 - 0.007, zMezzo]]) {
+      const m = new Mesh(tieni(new BoxGeometry(w, TRAVE_SHOJI, d)), trave);
+      m.position.set(x, ALTO_SHOJI + TRAVE_SHOJI / 2, z);
       scena.add(m);
     }
   }
@@ -1217,7 +1219,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       const riga = (c.height - 40 - sopra) / nomi.length;
       nomi.forEach((nome, i) => {
         const testo = sinistra ? `◂ ${nome}` : `${nome} ▸`;
-        let corpo = 58;
+        // grande quanto la riga lascia: le lettere di una corsia stanno sole
+        let corpo = Math.min(96, Math.round(riga * 0.7));
         g.font = `${peso} ${corpo}px ${carattere}`;
         while (corpo > 22 && g.measureText(testo).width > c.width - 50) {
           corpo -= 2;

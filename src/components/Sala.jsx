@@ -17,7 +17,7 @@ import { miniaturaDi } from "./BookCover.jsx";
 // aperto da qui si legge sopra la sala, che intanto si ferma (`ferma`), e
 // chiuso il libro ci si ritrova davanti allo scaffale da cui lo si è preso.
 const COMANDI = [
-  ["W S o ↑ ↓", "avanti e indietro (anche su per gli scaloni in fondo)"],
+  ["W S o ↑ ↓", "avanti e indietro"],
   ["← →", "girati"],
   ["A D", "un passo di lato"],
   ["M", "la mappa: vai dritto a un reparto o a una serie"],
@@ -521,7 +521,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                   {warhammer
                     ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} di Warhammer, per serie: il 40K a sinistra, il Fantasy a destra${p.sezioni.some((z) => z.vuota) ? ` (${p.sezioni.filter((z) => z.vuota).map((z) => z.nome.replace("Warhammer ", "il ")).join(" e ")} ancora senza libri)` : ""}. La porta accanto all'ingresso riporta alla biblioteca.`
                     : aTema
-                    ? `${p.libri} manga, per serie: le serie lunghe hanno uno scaffale loro, le altre in ordine dalla A alla Z. La porta accanto all'ingresso riporta alla biblioteca.`
+                    ? `${p.libri} manga in ordine alfabetico: le serie lunghe con uno scaffale loro, le corte insieme fra l'una e l'altra, e le insegne dicono le lettere di ogni corsia. La porta accanto all'ingresso riporta alla biblioteca.`
                     : p.libri > 0
                     ? `${p.libri} ${p.libri === 1 ? "libro" : "libri"} sugli scaffali, ${COME[modo]}.${p.sezioni.length > 1 ? " Ogni tipo comincia in una corsia sua, e la mappa (M) ci porta dritta." : ""}`
                     : "Gli scaffali sono vuoti: i libri che aggiungi in Libreria li trovi qui."}
@@ -580,9 +580,11 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                     </div>
                   )}
                 </div>
-                {p.indice.length > 0 && (
+                {/* anche senza reparti qui (una biblioteca di soli manga) le
+                    altre stanze si raggiungono dalla mappa */}
+                {(p.indice.length > 0 || p.porte.length > 0) && (
                   <>
-                    <div style={{ fontSize: F.piccolo, color: C.muted, margin: "20px 0 8px" }}>Vai dritto a un reparto (o premi M camminando)</div>
+                    <div style={{ fontSize: F.piccolo, color: C.muted, margin: "20px 0 8px" }}>{p.indice.length ? "Vai dritto a un reparto (o premi M camminando)" : "Vai in un'altra stanza"}</div>
                     {mappa}
                   </>
                 )}
