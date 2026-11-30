@@ -87,11 +87,18 @@ export function avviaSupabase(porta = 4599, { latenza = 0 } = {}) {
         // che chiede a pagine di cento non vede mai una pagina corta e
         // chiede per sempre)
         const { prefix = "", limit = 100, offset = 0 } = JSON.parse(corpo.toString() || "{}");
-        const dentro = [...oggetti.entries()]
-          .filter(([k]) => k.startsWith(`${lista[1]}/${prefix ? `${prefix}/` : ""}`))
-          .sort(([a], [b]) => (a < b ? -1 : 1))
-          .slice(offset, offset + limit)
-          .map(([k, v]) => ({ name: k.split("/").pop(), id: k, metadata: { size: v.length } }));
+        // e come lui una cartella sola: quel che sta in una sottocartella si
+        // vede come la cartella, senza metadati (`stanze/` dentro quella del lettore)
+        const base = `${lista[1]}/${prefix ? `${prefix}/` : ""}`;
+        const voci = new Map();
+        for (const [k, v] of oggetti.entries()) {
+          if (!k.startsWith(base)) continue;
+          const resto = k.slice(base.length);
+          const cartella = resto.includes("/") ? resto.split("/")[0] : null;
+          if (cartella) voci.set(cartella, { name: cartella, id: null, metadata: null });
+          else voci.set(resto, { name: resto, id: k, metadata: { size: v.length } });
+        }
+        const dentro = [...voci.values()].sort((a, b) => (a.name < b.name ? -1 : 1)).slice(offset, offset + limit);
         return json(dentro);
       }
       const ogg = /^\/storage\/v1\/object\/(?:public\/|authenticated\/)?(.+)$/.exec(u.pathname);
@@ -108,7 +115,11 @@ export function avviaSupabase(porta = 4599, { latenza = 0 } = {}) {
           for (const p of prefixes) oggetti.delete(`${secchio}/${p}`);
           return json([]);
         }
-        oggetti.set(chiave, corpo);
+        // supabase-js manda un Blob come multipart (il campo `cacheControl` e
+        // il file): il servizio vero si tiene solo il file, e cosi' il finto
+        const tipo = String(req.headers["content-type"] || "");
+        const confine = /multipart\/form-data;\s*boundary=(.+)$/.exec(tipo)?.[1];
+        oggetti.set(chiave, confine ? fileDelMultipart(corpo, confine) : corpo);
         return json({ Key: chiave });
       }
       return json([]);
@@ -127,6 +138,7 @@ export function avviaSupabase(porta = 4599, { latenza = 0 } = {}) {
         },
         // le copertine lassu', come le manda un altro dispositivo
         metti: (chiave, byte) => oggetti.set(chiave, byte),
+        oggetti: () => [...oggetti.keys()],
         link: () => [...link],
         password: () => [...password],
         chiudi: () =>
@@ -155,4 +167,20 @@ export function sessioneFinta() {
       user: { id: "u1", aud: "authenticated", role: "authenticated", email: "prova@esempio.it" },
     })
   );
+}
+
+// il file di un corpo multipart: la parte con `filename`, senza le sue righe
+// d'intestazione e senza l'a capo prima del confine dopo
+function fileDelMultipart(corpo, confine) {
+  const sep = Buffer.from(`--${confine}`);
+  let da = corpo.indexOf(sep);
+  while (da >= 0) {
+    const dopo = corpo.indexOf(sep, da + sep.length);
+    if (dopo < 0) break;
+    const parte = corpo.subarray(da + sep.length + 2, dopo - 2);
+    const fine = parte.indexOf("\r\n\r\n");
+    if (fine >= 0 && /filename=/.test(parte.subarray(0, fine).toString())) return Buffer.from(parte.subarray(fine + 4));
+    da = dopo;
+  }
+  return corpo;
 }

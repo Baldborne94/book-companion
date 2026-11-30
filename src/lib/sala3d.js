@@ -84,6 +84,7 @@ import {
   CAMINO,
   NOMI_DELLE_STANZE,
   portaToccata,
+  LATI_WARHAMMER,
 } from "./sala.js";
 
 // pixel per metro delle scritte: a un passo dallo scaffale uno schermo da
@@ -1014,45 +1015,45 @@ function tramaCampo(fantasy) {
   return trama(c, false);
 }
 
-// LA VETRINA DEL NEGOZIO vista da fuori, nella rotonda: dentro la luce
-// bianca, le mensole e le file di scatole dei colori delle due meta'
-function tramaVetrinaNegozio(seme) {
-  const c = tela(256, 384);
+// LA LIBRERIA MURATA ai lati della porta dei Libri, nella rotonda: i
+// ripiani pieni di dorsi di cuoio coi filetti d'oro, qualche tomo coricato
+function tramaLibreria(seme) {
+  const c = tela(256, 512);
   const g = c.getContext("2d");
-  const luce = g.createLinearGradient(0, 0, 0, 384);
-  luce.addColorStop(0, "#f4f1e8");
-  luce.addColorStop(1, "#b9b4a8");
-  g.fillStyle = luce;
-  g.fillRect(0, 0, 256, 384);
+  g.fillStyle = "#1c120b";
+  g.fillRect(0, 0, 256, 512);
   const r = caso(seme);
-  // le scatole: tinte spente, ognuna con l'ombra in basso e la fascia
-  // chiara dell'etichetta, non rettangoli di colore pieno
-  const tinte = ["#7a2a2e", "#2f4f3a", "#2f3f62", "#3a3a3e", "#7a6a3a", "#4f3a5a"];
-  for (let y = 60; y < 384; y += 78) {
-    g.fillStyle = "#1a1a1d";
-    g.fillRect(0, y + 44, 256, 8);
-    for (let x = 10; x < 246; ) {
-      const w = 26 + r() * 22;
-      const h = 30 + r() * 10;
-      const top = y + 44 - h;
-      const sc = g.createLinearGradient(0, top, 0, y + 44);
-      const t = tinte[Math.floor(r() * tinte.length)];
-      sc.addColorStop(0, t);
-      sc.addColorStop(1, "#141416");
+  const cuoi = ["#5a1f17", "#2f3d24", "#22304a", "#5a4120", "#3d2233", "#6a5a3a", "#2a2a2a"];
+  const passo = 512 / 5;
+  for (let k = 0; k < 5; k++) {
+    const fondo = (k + 1) * passo - 10;
+    g.fillStyle = "#3b2616";
+    g.fillRect(0, fondo, 256, 10);
+    for (let x = 4; x < 252; ) {
+      const w = 9 + r() * 12;
+      if (r() < 0.07 && x + 60 < 252) {
+        // un tomo coricato
+        g.fillStyle = cuoi[Math.floor(r() * cuoi.length)];
+        g.fillRect(x, fondo - 16, 58, 16);
+        g.fillStyle = "rgba(214,176,98,0.7)";
+        g.fillRect(x + 4, fondo - 9, 50, 2);
+        x += 62;
+        continue;
+      }
+      const h = passo - 26 - r() * 22;
+      const top = fondo - h;
+      const sc = g.createLinearGradient(x, 0, x + w, 0);
+      const t = cuoi[Math.floor(r() * cuoi.length)];
+      sc.addColorStop(0, "#0d0806");
+      sc.addColorStop(0.35, t);
+      sc.addColorStop(1, "#0d0806");
       g.fillStyle = sc;
       g.fillRect(x, top, w, h);
-      g.fillStyle = "rgba(235,230,215,0.55)";
-      g.fillRect(x + 3, top + 4, w - 6, 4);
-      x += w + 4;
+      g.fillStyle = "rgba(214,176,98,0.75)";
+      for (const f of [0.12, 0.2, 0.82]) g.fillRect(x + 1, top + h * f, w - 2, 2);
+      x += w + 1;
     }
   }
-  // il riflesso del vetro
-  g.fillStyle = "rgba(255,255,255,0.18)";
-  g.beginPath();
-  g.moveTo(0, 0);
-  g.lineTo(90, 0);
-  g.lineTo(0, 140);
-  g.fill();
   return trama(c, false);
 }
 
@@ -2083,7 +2084,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   // disegno). Nella stanza di Warhammer ogni decoro e' del tema della sua meta'.
   const stendardo = tieni(tramaStendardo(colori.accento, colori.arcano));
   const matStendardo = tieni(new MeshLambertMaterial({ map: stendardo, transparent: true, alphaTest: 0.5 }));
-  const matFacciata = tieni(new MeshLambertMaterial({ map: intonaco, color: new Color("#c4c4c8"), emissive: new Color("#2a2a2e") }));
+  const matScuroMuro = tieni(new MeshStandardMaterial({ map: legno, color: new Color(0.5, 0.38, 0.3), roughness: 0.7, metalness: 0 }));
   const sulMuro = (d, w, h, mat, scosta = 0.02) => {
     const m = new Mesh(tieni(new PlaneGeometry(w, h)), mat);
     const { x, z, ry } = posaSulMuro(d, scosta);
@@ -2094,7 +2095,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   };
   const latoDi = (x) => (x < 0 ? -1 : 1);
   const emblemaDi = (lato) => (tm ? immagini[tm.emblema] : lato < 0 ? immagini.em40k : immagini.emfan) || null;
-  const nomeDelLato = (lato) => (tm ? tm.nome : (p.sezioni || [])[lato < 0 ? 0 : 1]?.nome || "");
+  const nomeDelLato = (lato) => (tm ? tm.nome : (p.sezioni || [])[lato < 0 ? 0 : 1]?.nome || LATI_WARHAMMER[lato < 0 ? 0 : 1].nome);
   const stendardoDi = (nome, lato, emblema = null) => tieni(new MeshLambertMaterial({ map: tieni(tramaStendardoSerie(nome, carattere, temaQui(lato), emblema)), transparent: true, alphaTest: 0.5 }));
   const delLato = {};
   // LE SCRITTE SUPERFLUE NO (il lettore: «visto che già l'immagine dice
@@ -2128,7 +2129,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     } else if (d.cosa === "vetrata") {
       sulMuro(d, d.w, d.h, vetrate[Math.abs(Math.round(d.x)) % vetrate.length]);
     } else if (d.cosa === "stendardo") {
-      sulMuro(d, d.w, d.h, aTema ? stendardoDelLato(latoDi(d.x)) : matStendardo, 0.015);
+      sulMuro(d, d.w, d.h, d.porta === STANZA.warhammer ? stendardoDelLato(d.meta) : aTema ? stendardoDelLato(latoDi(d.x)) : matStendardo, 0.015);
     } else if (d.cosa === "ritratto") {
       // l'icona dell'app in cornice: lo scheletro che legge. È un file
       // dell'app, già nella cache del service worker; se non arriva resta la
@@ -2158,20 +2159,29 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       const cappello = new Mesh(tieni(new BoxGeometry(d.w + 0.16, 0.16, 0.5)), matPietra);
       cappello.position.set(d.x, d.y + d.h / 2 + 0.08, p.confini.z0 + 0.25);
       scena.add(cappello);
-    } else if (d.cosa === "vetrinaNegozio") {
-      // LA FACCIATA DI PIETRA del negozio di miniature, attorno alla sua porta
-      // nella rotonda (scelta dal lettore: «ingresso in pietra»): un blocco di
-      // pietra grigia per parte con la vetrina illuminata dentro
-      const { x, z, ry } = posaSulMuro(d, 0.14);
-      const g = new Group();
-      const sasso = new Mesh(tieni(new BoxGeometry(d.w, d.h, 0.22)), matFacciata);
-      g.add(sasso);
-      const vetro = new Mesh(tieni(new PlaneGeometry(d.w - 0.36, d.h - 0.9)), tieni(new MeshBasicMaterial({ map: tieni(tramaVetrinaNegozio(d.lato > 0 ? 5 : 9)), toneMapped: false })));
-      vetro.position.set(0, 0.15, 0.112);
-      g.add(vetro);
-      g.position.set(x, d.y, z);
-      g.rotation.y = ry;
-      scena.add(g);
+    } else if (d.cosa === "libreriaMuro") {
+      // LA LIBRERIA MURATA dell'entrata dei Libri: la cassa di noce coi
+      // ripiani pieni, la cornice in cima e tre candele sopra
+      const { x, z, ry } = posaSulMuro(d, 0.16);
+      const cassa = [];
+      const pezzo = (w, h, dd, lx, ly, lz) => cassa.push(new BoxGeometry(w, h, dd).translate(lx, ly, lz));
+      pezzo(0.08, d.h, 0.3, -d.w / 2 + 0.04, 0, 0);
+      pezzo(0.08, d.h, 0.3, d.w / 2 - 0.04, 0, 0);
+      pezzo(d.w + 0.16, 0.1, 0.36, 0, d.h / 2 + 0.05, 0.02);
+      pezzo(d.w + 0.08, 0.12, 0.34, 0, -d.h / 2 + 0.06, 0.01);
+      const geo = mergeGeometries(cassa);
+      for (const g of cassa) g.dispose();
+      geo.rotateY(ry);
+      geo.translate(x, d.y, z);
+      scena.add(new Mesh(tieni(geo), matScuroMuro));
+      const fondo = new Mesh(tieni(new PlaneGeometry(d.w - 0.16, d.h - 0.12)), tieni(new MeshLambertMaterial({ map: tieni(tramaLibreria(7 + d.n * 11)) })));
+      fondo.position.set(x - Math.sin(ry) * 0.1, d.y + 0.03, z - Math.cos(ry) * 0.1);
+      fondo.rotation.y = ry;
+      scena.add(fondo);
+      for (const k of [-1, 0, 1]) {
+        const lat = k * d.w * 0.3;
+        candela(x + Math.cos(ry) * lat, d.y + d.h / 2 + 0.11, z - Math.sin(ry) * lat);
+      }
     } else if (d.cosa === "boom") {
       sulMuro(d, d.w, d.h, tieni(new MeshBasicMaterial({ map: tieni(tramaBoom(PAROLE_BOOM[(d.n || 0) % PAROLE_BOOM.length], d.n || 0)), transparent: true, toneMapped: false })), 0.02);
     } else if (d.cosa === "neon") {
@@ -2289,6 +2299,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   const matVermiglio = tieni(new MeshStandardMaterial({ color: new Color("#b3261e"), roughness: 0.6, metalness: 0 }));
   const matPietraLanterna = tieni(new MeshStandardMaterial({ map: intonaco, color: new Color("#8a8a82"), roughness: 0.95, metalness: 0 }));
   const matLume = tieni(new MeshBasicMaterial({ color: new Color("#ffcf8a") }));
+  const matPortale = tieni(new MeshStandardMaterial({ map: intonaco, color: new Color("#4a4640"), roughness: 0.88, metalness: 0 }));
+  const matOroPortale = tieni(new MeshStandardMaterial({ color: new Color("#c9a24a"), roughness: 0.35, metalness: 0.8 }));
+  const matBraci = tieni(new MeshBasicMaterial({ color: new Color(1.4, 0.45, 0.1), toneMapped: false }));
   const matFiori = tieni(new MeshStandardMaterial({ color: new Color("#f4b3c6"), emissive: new Color("#5a2a36"), roughness: 0.9, metalness: 0 }));
   const matFoglie = tieni(new MeshStandardMaterial({ color: new Color("#3f6a3a"), roughness: 0.9, metalness: 0 }));
   const geoFiori = tieni(new SphereGeometry(0.16, 10, 8));
@@ -2717,7 +2730,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     } else if (a.tipo === "pilastro") {
       // un pilastro del portale di legno rosso, alla porta (le travi in alto
       // le mette la porta, che sa dove sono tutt'e due)
-      cilindro(a.mezzo, a.mezzo * 1.1, 2.95, matVermiglio, a.x, 1.475, a.z);
+      const alto = a.alto || 2.95;
+      cilindro(a.mezzo, a.mezzo * 1.1, alto, matVermiglio, a.x, alto / 2, a.z);
       cilindro(a.mezzo * 1.4, a.mezzo * 1.4, 0.12, matNero, a.x, 0.06, a.z);
     } else if (a.tipo === "lanterna") {
       // la lanterna di pietra: basamento, colonna, il lume acceso, il tetto
@@ -2727,11 +2741,32 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       cubo(0.2, 0.2, 0.2, matLume, a.x, 0.76, a.z);
       cilindro(0.04, 0.3, 0.16, matPietraLanterna, a.x, 0.94, a.z);
       cilindro(0.04, 0.05, 0.08, matPietraLanterna, a.x, 1.06, a.z);
-      const l = new PointLight(new Color(TEMA_MANGA.luce), 1.6, 3, 2);
-      l.position.set(a.x, 0.8, a.z - 0.2);
-      l.userData = { forza: 1.6, fase: a.x };
-      scena.add(l);
-      lumi.push(l);
+      // nella rotonda il lume brilla da se': niente luce in piu' (ogni luce
+      // la somma ogni pixel, e il tablet ne soffre)
+      if (!tondo) {
+        const l = new PointLight(new Color(TEMA_MANGA.luce), 1.6, 3, 2);
+        l.position.set(a.x, 0.8, a.z - 0.2);
+        l.userData = { forza: 1.6, fase: a.x };
+        scena.add(l);
+        lumi.push(l);
+      }
+    } else if (a.tipo === "braciere") {
+      // IL BRACIERE all'entrata di Warhammer: il treppiede di ferro, la
+      // coppa con l'orlo d'oro, le braci e la fiamma (niente luce: brilla
+      // da se')
+      for (let k = 0; k < 3; k++) {
+        const ang = (k / 3) * Math.PI * 2;
+        const gamba = cilindro(0.025, 0.03, 0.8, matNero, a.x + Math.cos(ang) * 0.12, 0.4, a.z + Math.sin(ang) * 0.12);
+        gamba.rotation.set(Math.sin(ang) * 0.18, 0, -Math.cos(ang) * 0.18);
+      }
+      cilindro(0.24, 0.12, 0.2, matNero, a.x, 0.9, a.z);
+      const orlo = new Mesh(tieni(new TorusGeometry(0.24, 0.022, 6, 24)), matOroPortale);
+      orlo.rotation.x = Math.PI / 2;
+      orlo.position.set(a.x, 1.0, a.z);
+      scena.add(orlo);
+      cilindro(0.21, 0.21, 0.03, matBraci, a.x, 0.98, a.z);
+      fiamma(a.x, 1.2, a.z, 0.9);
+      fiamma(a.x, 1.38, a.z, 0.55);
     } else if (a.tipo === "mappamondo") {
       // il mappamondo sul suo piedistallo, col meridiano d'ottone
       cilindro(0.26, 0.3, 0.05, matScuro, a.x, 0.025, a.z);
@@ -2876,14 +2911,78 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     chiave.rotation.set(0, ry, Math.PI / 4, "YXZ");
     // IL PORTALE di legno rosso attorno alla porta della stanza dei Manga:
     // sopra i suoi pilastri (nella pianta) la trave larga e quella sottile
-    const pilastri = p.arredi.filter((a) => a.tipo === "pilastro" && Math.abs(a.x - porta.x) < porta.largo);
+    // (anche nella rotonda, all'entrata dei Manga: le travi corrono di lato
+    // alla porta, qualunque sia il suo verso)
+    const diLato = (a) => (a.x - porta.x) * lx + (a.z - porta.z) * lz;
+    const dentroDi = (a) => -((a.x - porta.x) * porta.nx + (a.z - porta.z) * porta.nz);
+    const pilastri = p.arredi.filter((a) => a.tipo === "pilastro" && Math.abs(diLato(a)) < porta.largo + 0.5 && dentroDi(a) < 0.6);
     if (pilastri.length === 2) {
-      const da = Math.min(...pilastri.map((a) => a.x));
-      const a = Math.max(...pilastri.map((x) => x.x));
-      const zp = pilastri[0].z;
-      cubo(a - da + 0.7, 0.14, 0.2, matVermiglio, (da + a) / 2, 3.0, zp);
-      cubo(a - da + 0.9, 0.08, 0.24, matNero, (da + a) / 2, 3.11, zp);
-      cubo(a - da + 0.3, 0.1, 0.12, matVermiglio, (da + a) / 2, 2.7, zp);
+      const largo = Math.abs(diLato(pilastri[0]) - diLato(pilastri[1]));
+      const cx = (pilastri[0].x + pilastri[1].x) / 2;
+      const cz = (pilastri[0].z + pilastri[1].z) / 2;
+      const su = (pilastri[0].alto || 2.95) - 2.95;
+      for (const [w, h, d, mat, y] of [[largo + 0.7, 0.14, 0.2, matVermiglio, 3.0 + su], [largo + 0.9, 0.08, 0.24, matNero, 3.11 + su], [largo + 0.3, 0.1, 0.12, matVermiglio, 2.7]]) cubo(w, h, d, mat, cx, y, cz).rotation.y = ry;
+    }
+    // L'ENTRATA DEI FUMETTI nella rotonda: la porta incorniciata da due tubi
+    // al neon, rosa fuori e giallo dentro, che brillano da se' (niente luce)
+    if (tondo && porta.verso === STANZA.fumetti) {
+      const neon = [];
+      for (const [mezzo, cima, spesso] of [[porta.largo / 2 + 0.3, alta + 0.32, 0.045], [porta.largo / 2 + 0.2, alta + 0.2, 0.03]]) {
+        const tubi = [];
+        for (const lato of [-1, 1]) tubi.push(new BoxGeometry(spesso, cima, spesso).translate(lato * mezzo, cima / 2, 0));
+        tubi.push(new BoxGeometry(mezzo * 2 + spesso, spesso, spesso).translate(0, cima, 0));
+        neon.push(tubi);
+      }
+      const base = dentro(0.08);
+      neon.forEach((tubi, i) => {
+        const geo = mergeGeometries(tubi);
+        for (const g of tubi) g.dispose();
+        geo.rotateY(ry);
+        geo.translate(base.x, 0, base.z);
+        scena.add(new Mesh(tieni(geo), tieni(new MeshBasicMaterial({ color: i ? new Color(1.6, 1.3, 0.2) : new Color(1.6, 0.25, 0.8), toneMapped: false }))));
+      });
+    }
+    // IL PORTALE DI WARHAMMER nella rotonda (il lettore: «non riesci a
+    // metterci una facciata ad impronta warhammer?»): gotico e imperiale,
+    // senza figure (le aquile e i teschi fatti dal codice erano «ridicoli»).
+    // Due contrafforti di pietra scura col basamento, le fasce d'oro e la
+    // guglia in cima; fra loro l'architrave e l'arco a sesto acuto, una
+    // cornice di ferro e una d'oro, che sale sopra il nome della stanza
+    if (tondo && porta.verso === STANZA.warhammer) {
+      const pietraScura = [];
+      const oro = [];
+      const ferro = [];
+      const base = dentro(0);
+      const posa = (geo, x, y, z, a = []) => a.push(geo.translate(x, y, z));
+      const fuori = porta.largo / 2 + 0.6;
+      for (const lato of [-1, 1]) {
+        const x = lato * fuori;
+        posa(new BoxGeometry(0.56, 0.32, 0.52), x, 0.16, 0.2, pietraScura);
+        posa(new BoxGeometry(0.44, 3.1, 0.42), x, 1.85, 0.16, pietraScura);
+        posa(new BoxGeometry(0.36, 0.5, 0.32), x, 3.6, 0.12, pietraScura);
+        for (const y of [0.34, 1.2, 2.3, 3.38]) posa(new BoxGeometry(0.48, 0.06, 0.46), x, y, 0.17, oro);
+        posa(new ConeGeometry(0.22, 0.85, 4).rotateY(Math.PI / 4), x, 4.27, 0.12, pietraScura);
+        posa(new SphereGeometry(0.06, 10, 8), x, 4.74, 0.12, oro);
+      }
+      // l'architrave sopra la porta e l'arco
+      const dentroI = fuori - 0.22;
+      posa(new BoxGeometry(dentroI * 2, 0.14, 0.22), 0, 2.72, 0.1, ferro);
+      posa(new BoxGeometry(dentroI * 2, 0.04, 0.24), 0, 2.81, 0.1, oro);
+      for (const [r, z, gruppo, alzo] of [[0.07, 0.07, ferro, 0], [0.04, 0.15, oro, -0.06]]) {
+        for (const lato of [-1, 1]) {
+          const da = new Vector3(lato * (dentroI - 0.02), 2.88, z);
+          const su = new Vector3(lato * (dentroI - 0.02), 3.85 + alzo, z);
+          const cima = new Vector3(0, 4.35 + alzo, z);
+          gruppo.push(new TubeGeometry(new QuadraticBezierCurve3(da, su, cima), 16, r, 6, false));
+        }
+      }
+      for (const [parti, mat] of [[pietraScura, matPortale], [oro, matOroPortale], [ferro, matNero]]) {
+        const geo = mergeGeometries(parti.map((g) => g.toNonIndexed()));
+        for (const g of parti) g.dispose();
+        geo.rotateY(ry);
+        geo.translate(base.x, 0, base.z);
+        scena.add(new Mesh(tieni(geo), mat));
+      }
     }
     // niente luce dietro la porta: brilla gia' da se' (la trama e' senza
     // ombre), e nella rotonda erano quattro luci in piu' su undici, che ogni

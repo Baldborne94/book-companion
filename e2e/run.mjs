@@ -265,6 +265,63 @@ const SCENE = [
     },
   },
   {
+    // chiesto dal lettore: «le immagini che carico nelle stanze sono
+    // allineate poi su tutti i dispositivi?», e «falle viaggiare». Un poster
+    // scelto sul PC prima di questo giro (una chiave numerata, senza voce)
+    // sale nel secchio e scende sul tablet; tolto sul PC, se ne va anche dal
+    // tablet e dal secchio. Le scelte si fanno nella sala; qui si scrivono
+    // dove le scrive lei, per non camminare in 3D
+    nome: "un poster scelto per una stanza della sala sul PC arriva sul tablet, e tolto sul PC si toglie anche li'",
+    async fai({ browser, db }) {
+      const pc = await dispositivo(browser, { sessione: true });
+      const tab = await dispositivo(browser, { sessione: true, misura: TABLET });
+      const CHIAVE = "stanza_img:p40k:0000";
+      const NEL_SECCHIO = "books/u1/stanze/p40k--0000.img";
+      const aux = (p, fare, ...arg) =>
+        p.evaluate(
+          ([fare, arg]) =>
+            new Promise((ok, no) => {
+              const r = indexedDB.open("bc_library", 3);
+              r.onsuccess = () => {
+                const tx = r.result.transaction("aux", "readwrite");
+                const st = tx.objectStore("aux");
+                let esito = null;
+                if (fare === "metti") st.put(new Blob([new Uint8Array(arg[1]).fill(7)], { type: "image/jpeg" }), arg[0]);
+                if (fare === "togli") st.delete(arg[0]);
+                if (fare === "peso") {
+                  const g = st.get(arg[0]);
+                  g.onsuccess = () => (esito = g.result ? g.result.size : null);
+                }
+                tx.oncomplete = () => ok(esito);
+                tx.onerror = () => no(tx.error);
+              };
+              r.onerror = () => no(r.error);
+            }),
+          [fare, arg]
+        );
+      await pc.p.goto(URL_APP);
+      await finche(() => db.prefs(), 20000, "il PC non sincronizza");
+      await aux(pc.p, "metti", CHIAVE, 3333);
+      // la sincronizzazione riparte quando l'app torna davanti
+      await pc.p.reload();
+      await finche(() => db.oggetti().includes(NEL_SECCHIO), 30000, "il poster non sale nel secchio");
+      await finche(() => (db.prefs()?.raccolte_fav || []).some((v) => v?.id === `stanza|${CHIAVE}` && !v.deleted), 20000, "la voce del poster non sale con le preferenze");
+      await tab.p.goto(URL_APP);
+      await finche(async () => (await aux(tab.p, "peso", CHIAVE)) === 3333, 30000, "il poster non arriva sul tablet");
+      // tolto sul PC (come fa la sala: via i byte e la lapide)
+      await aux(pc.p, "togli", CHIAVE);
+      await pc.p.evaluate((k) => {
+        const voci = JSON.parse(localStorage.getItem("bc_stanza_viaggio") || "[]").filter((v) => v.id !== `stanza|${k}`);
+        localStorage.setItem("bc_stanza_viaggio", JSON.stringify([...voci, { id: `stanza|${k}`, updatedAt: Date.now(), deleted: true }]));
+      }, CHIAVE);
+      await pc.p.reload();
+      await finche(() => !db.oggetti().includes(NEL_SECCHIO), 30000, "il poster tolto resta nel secchio");
+      await tab.p.reload();
+      await finche(async () => (await aux(tab.p, "peso", CHIAVE)) === null, 30000, "il poster tolto sul PC resta sul tablet");
+      return { guasti: [...pc.guasti, ...tab.guasti], nota: "scelto sul PC: salito nel secchio e sceso sul tablet coi suoi byte; tolto sul PC: tolto dal secchio e dal tablet" };
+    },
+  },
+  {
     // chiesto dal lettore, con Kingdom aperto sul tablet e «Da leggere» sul
     // PC: «fai solo in modo che quando apro l'app questa si sincronizzi
     // tutto». Il tablet il libro aperto lo manda su da solo; il PC, con la
