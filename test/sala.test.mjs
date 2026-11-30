@@ -467,6 +467,27 @@ export default async function (t) {
       return Math.abs(q.x - x.x) < 1e-9 && Math.abs(q.z - x.z) < 1e-9 && Math.abs(Math.sin(q.ry) + x.nx) < 1e-9 && Math.abs(Math.cos(q.ry) + x.nz) < 1e-9;
     }), "");
     t.eq("sopra ogni porta il nome della sua stanza", ro.porte.map((x) => ro.decori.find((d) => d.cosa === "insegna" && Math.abs(d.x - arcoDi(x.x, x.z)) < 1e-9 && d.y > ro.decori.find((e) => e.cosa === "porta" && e.verso === x.verso).y)?.nome).join(), ro.porte.map((x) => NOMI_DELLE_STANZE[x.verso]).join());
+    // LO ZOCCOLO SI FERMA ALLE PORTE (il lettore: «le porte le lascerei libere
+    // senza la striscia sotto»): nessun pezzo passa davanti a una porta, e fra
+    // una porta e l'altra c'e'
+    {
+      const giro = 2 * Math.PI * RAGGIO_ROTONDA;
+      const dentro = (s, z) => [s, s + giro].some((x) => x > z.da && x < z.a);
+      const coperte = ro.porte.filter((x) => ro.zoccolo.some((z) => [-0.5, 0, 0.5].some((k) => dentro(arcoDi(x.x, x.z) + k * x.largo, z))));
+      t.eq("lo zoccolo non passa davanti a nessuna porta", coperte.map((x) => x.verso).join(), "");
+      t.eq("un pezzo di zoccolo fra una porta e l'altra", ro.zoccolo.length, ro.porte.length);
+      const lungo = ro.zoccolo.reduce((n, z) => n + z.a - z.da, 0);
+      t.c("e lo zoccolo gira quasi tutto il muro", lungo > giro * 0.8 && ro.zoccolo.every((z) => z.a > z.da), `${lungo.toFixed(1)} di ${giro.toFixed(1)}`);
+    }
+    // e in ogni stanza il nome sopra la porta che porta via
+    for (const st of [STANZA.libri, STANZA.fumetti, STANZA.manga, STANZA.warhammer]) {
+      const q = pianta([], "saga", st);
+      const nomi = q.porte.map((x) => {
+        const porta = q.decori.find((d) => d.cosa === "porta" && d.verso === x.verso);
+        return q.decori.find((d) => d.cosa === "insegna" && d.nome && Math.abs(d.x - porta.x) < 1e-9 && d.y - d.h / 2 >= porta.y + porta.h / 2)?.nome;
+      });
+      t.eq(`${st}: sopra la porta il nome della stanza dove porta`, nomi.join(), q.porte.map((x) => NOMI_DELLE_STANZE[x.verso]).join());
+    }
     t.c("e ogni porta ha il suo arco sul muro tondo", ro.porte.every((x) => ro.decori.some((d) => d.cosa === "porta" && d.muro === "giro" && d.verso === x.verso && Math.abs(d.x - arcoDi(x.x, x.z)) < 1e-9)), "");
     t.c("tutti dentro il muro tondo, sotto la cupola, e nessuno a cavallo di dove l'arco ricomincia", ro.decori.every((d) => d.y - d.h / 2 >= 0 && d.y + d.h / 2 <= ro.soffitto && d.x - d.w / 2 >= 0 && d.x + d.w / 2 <= 2 * Math.PI * RAGGIO_ROTONDA), ro.decori.map((d) => `${d.cosa} ${d.x.toFixed(2)}`).join(" | "));
     t.c("niente finestra dietro il divisorio", !wh.decori.some((d) => d.cosa === "finestra"), "");

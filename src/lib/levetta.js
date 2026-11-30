@@ -1,25 +1,42 @@
 // LA SALA A DITO (chiesta dal lettore: «su android si può fare la stessa
-// cosa che abbiamo su pc?», poi «vai con la levetta»): la levetta in basso a
-// sinistra cammina, il resto dello schermo si trascina per guardare e un
-// tocco prende il libro toccato. Qui solo i conti, che si provano in Node.
+// cosa che abbiamo su pc?», poi «vai con la levetta», poi, perché «è molto
+// difficile muoversi con i comandi attuali», «due levette»): quella a
+// sinistra cammina (avanti, indietro e di lato), quella a destra gira e
+// guarda su e giù, come nei giochi; il dito sulla scena guarda ancora
+// trascinando e un tocco prende il libro toccato. Qui solo i conti, che si
+// provano in Node.
 
 // la zona morta al centro, in frazione del raggio: un pollice appoggiato non cammina
 export const MORTO = 0.15;
 // il dito portato oltre il cerchio di tanto (in raggi): si corre
 export const OLTRE = 1.35;
 
-// Dallo spostamento del dito dal centro della levetta (in pixel, y verso il
-// basso come lo schermo) a quanto si va avanti e quanto si gira, fra -1 e 1.
-// In su si cammina, di lato si gira: come le frecce, che il lettore ha
-// voluto girassero («trovo molta difficoltà a muovermi»), mai il passo di lato.
-export function spintaDellaLevetta(dx, dy, raggio) {
+// dallo spostamento del dito dal centro (in pixel, y verso il basso come lo
+// schermo): la direzione e quanto e' spinta, da 0 oltre la zona morta a 1
+// sul bordo; null dentro la zona morta
+function spostamento(dx, dy, raggio) {
   if (!(raggio > 0)) return null;
   const d = Math.hypot(dx, dy) / raggio;
   if (d < MORTO) return null;
-  const forza = Math.min(1, (d - MORTO) / (1 - MORTO));
-  const ux = dx / raggio / d;
-  const uy = dy / raggio / d;
-  return { avanti: -uy * forza, gira: -ux * forza, forza, corsa: d >= OLTRE };
+  return { ux: dx / raggio / d, uy: dy / raggio / d, forza: Math.min(1, (d - MORTO) / (1 - MORTO)), d };
+}
+
+// LA LEVETTA DI SINISTRA CAMMINA: in su avanti, in giu' indietro, di lato il
+// passo di lato (A e D), fra -1 e 1; oltre il cerchio si corre
+export function spintaDellaLevetta(dx, dy, raggio) {
+  const s = spostamento(dx, dy, raggio);
+  if (!s) return null;
+  return { avanti: -s.uy * s.forza, lato: s.ux * s.forza, forza: s.forza, corsa: s.d >= OLTRE };
+}
+
+// LA LEVETTA DI DESTRA GUARDA: di lato si gira (come le frecce), in su e in
+// giu' si alza e si abbassa lo sguardo. La forza conta al quadrato: poco
+// spinta gira piano, per mirare un dorso, e in fondo gira svelta
+export function sguardoDellaLevetta(dx, dy, raggio) {
+  const s = spostamento(dx, dy, raggio);
+  if (!s) return null;
+  const f = s.forza * s.forza;
+  return { gira: -s.ux * f, alza: -s.uy * f, forza: f };
 }
 
 // dove si disegna il pomello: sotto il dito, ma mai fuori dal cerchio
