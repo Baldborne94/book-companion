@@ -3563,8 +3563,8 @@ const SCENE = [
         // lettore: «appaia e scompaia assieme all'header e non rimanga
         // appesa da sola»): la luce del fumetto, la notte del PDF
         const pannelli = {
-          "Il segreto di Arcadia": [["Luce", () => p.getByText("Luminosità", { exact: true })], ["Oracolo", () => p.getByRole("menu", { name: "Chiedi all'Oracolo" })]],
-          Carte: [["Notte", () => p.getByText("Filtro notte caldo", { exact: true })]],
+          "Il segreto di Arcadia": [["Pagina", () => p.getByText("Luminosità", { exact: true })], ["Oracolo", () => p.getByRole("menu", { name: "Chiedi all'Oracolo" })]],
+          Carte: [["Pagina", () => p.getByText("Filtro notte caldo", { exact: true })]],
         }[titolo] || [];
         for (const [tasto, riga] of pannelli) {
           const aperto = () => riga().count();
@@ -4942,6 +4942,81 @@ const SCENE = [
       await p.getByText(/Un'illustrazione da Fandom velata/).click();
       await p.getByRole("button", { name: "Apri in grande: Loken e Torgaddon" }).waitFor({ timeout: 3000 });
       return { guasti: d.guasti };
+    },
+  },
+  {
+    // il giro di controllo alla misura del tablet: in verticale l'ultima
+    // copertina di «Appena arrivati» finiva tagliata sul bordo senza un
+    // segno che la fila continuasse, e la nuvola in alto era un glifo
+    // muto accanto a «Impostazioni», che il suo nome lo dice
+    nome: "sul tablet in verticale le file dell'Ingresso che scorrono sfumano dal bordo, e la nuvola dice il suo nome",
+    async fai({ browser }) {
+      const semina = () => {
+        if (localStorage.getItem("bc_books")) return;
+        const ora = Date.now();
+        localStorage.setItem("bc_books", JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ id: `arr${i}`, title: `Arrivato ${i + 1}`, author: "Autore di prova", fileType: "epub", addedAt: ora - (i + 1) * 3600000 }))));
+      };
+      const fila = (p) =>
+        p.evaluate(() => {
+          const titolo = [...document.querySelectorAll("h2")].find((e) => e.textContent.trim() === "Appena arrivati");
+          const f = titolo?.nextElementSibling;
+          if (f && !f.hasAttribute("data-fila")) return { scorre: -1, maschera: "la fila non e' una Fila" };
+          if (!f) return null;
+          const m = f.style.webkitMaskImage || f.style.maskImage || "none";
+          const trasparente = (x) => /^(transparent|rgba\(0, 0, 0, 0\))/.test(x.trim());
+          const stops = m === "none" ? [] : m.replace(/^linear-gradient\(to right,\s*/, "").replace(/\)$/, "").split(/,\s*(?![^(]*\))/);
+          return {
+            scorre: f.scrollWidth - f.clientWidth,
+            sinistra: stops.length > 0 && trasparente(stops[0]),
+            destra: stops.length > 0 && trasparente(stops[stops.length - 1]),
+            maschera: m,
+          };
+        });
+      const nuvola = (p) =>
+        p.evaluate(() => {
+          const b = document.querySelector('button[aria-label="Sincronizzazione"]');
+          if (!b) return null;
+          const r = b.getBoundingClientRect();
+          return { testo: b.innerText.trim(), dentro: r.left >= 0 && r.right <= innerWidth + 0.5, sborda: document.scrollingElement.scrollWidth - innerWidth };
+        });
+
+      // il tablet in verticale: la fila scorre e lo dice
+      const d = await dispositivo(browser, { misura: TABLET, prima: `(${semina})()` });
+      const { p } = d;
+      await p.goto(URL_APP);
+      const prima = await finche(() => fila(p), 15000, "sull'Ingresso non c'e' «Appena arrivati»");
+      if (prima.scorre <= 0) throw new Error(`in verticale «Appena arrivati» non scorre (${prima.scorre}px in piu'): la scena non prova niente`);
+      if (!prima.destra || prima.sinistra) throw new Error(`all'inizio la fila deve sfumare solo a destra: ${prima.maschera}`);
+      await p.evaluate(() => {
+        const f = [...document.querySelectorAll("[data-fila]")].find((x) => x.scrollWidth > x.clientWidth);
+        f.scrollLeft = f.scrollWidth;
+      });
+      const fondo = await finche(async () => {
+        const x = await fila(p);
+        return x?.sinistra && x;
+      }, 3000, "scorsa in fondo, la fila non sfuma a sinistra");
+      if (fondo.destra) throw new Error(`in fondo la fila sfuma ancora a destra: ${fondo.maschera}`);
+      const n = await nuvola(p);
+      if (!n) throw new Error("la nuvola in alto non c'e'");
+      if (n.testo !== "Sincronizza") throw new Error(`la nuvola non dice il suo nome: «${n.testo}»`);
+      if (!n.dentro || n.sborda > 0) throw new Error(`col suo nome la nuvola esce dallo schermo (sborda di ${n.sborda}px)`);
+
+      // sdraiato le file vanno a capo: niente da sfumare
+      await p.setViewportSize({ width: 1503, height: 902 });
+      await aspetta(600);
+      const sdraiato = await fila(p);
+      if (sdraiato.scorre > 0 || sdraiato.maschera !== "none") throw new Error(`sdraiato la fila non va a capo o sfuma per niente: ${sdraiato.scorre}px, ${sdraiato.maschera}`);
+      const ns = await nuvola(p);
+      if (ns.testo !== "Sincronizza" || !ns.dentro) throw new Error(`sdraiato la nuvola: «${ns.testo}», dentro ${ns.dentro}`);
+      await d.ctx.close();
+
+      // sul telefono, come «Impostazioni», il solo glifo, e niente sborda
+      const tel = await dispositivo(browser, { misura: { viewport: { width: 360, height: 740 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }, prima: `(${semina})()` });
+      await tel.p.goto(URL_APP);
+      const nt = await finche(() => nuvola(tel.p), 15000, "sul telefono la nuvola non c'e'");
+      if (nt.testo) throw new Error(`a 360 la nuvola porta il nome: «${nt.testo}»`);
+      if (!nt.dentro || nt.sborda > 0) throw new Error(`a 360 la nuvola esce dallo schermo (sborda di ${nt.sborda}px)`);
+      return { guasti: [...d.guasti, ...tel.guasti], nota: `la fila scorre di ${prima.scorre}px: sfuma a destra, in fondo a sinistra; sdraiata va a capo; «Sincronizza» sul tablet, glifo a 360` };
     },
   },
   {

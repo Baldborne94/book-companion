@@ -90,6 +90,18 @@ export const IconaSchermo = ({ esci = false, ...p }) => (
   </Tratto>
 );
 
+// la pagina come la vuoi: luce, caldo, bordi da togliere. Tre cursori,
+// perche' la luna e' del timer della musica e diceva un'altra cosa
+export const IconaPagina = (p) => (
+  <Tratto {...p}>
+    <path d="M4 7h16M4 12h16M4 17h16" opacity="0.55" />
+    <circle cx="9" cy="7" r="2" fill="currentColor" fillOpacity="0.25" />
+    <circle cx="15" cy="12" r="2" fill="currentColor" fillOpacity="0.25" />
+    <circle cx="7" cy="17" r="2" fill="currentColor" fillOpacity="0.25" />
+  </Tratto>
+);
+
+// la luna del timer della musica: quanto manca allo spegnimento
 export const IconaLuna = (p) => (
   <Tratto {...p}>
     <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />
