@@ -192,6 +192,7 @@ function Shelf({ books, onOpenBook, localIds, idLassu, altrove = null, norma = "
                 haCopertina={conCopertina ? conCopertina.has(b.id) : undefined}
                 onDisegnata={conCopertina ? undefined : (v) => segnaDorso(b.id, v)}
                 numerato={showOrder && b.sagaOrder != null}
+                segni={{ sopra: (status === "reading" && pct > 0) || status === "read" || status === "abandoned", sotto: !!SEGNI_DORSO[segnoDorso(b, localIds, idLassu, altrove, norma)] }}
               />
               {status === "reading" && pct > 0 && (
                 <span
@@ -729,7 +730,7 @@ function Raccolta({ r, amata = false, voto = null, onApri, coverV, conCopertina 
         <div aria-hidden style={{ position: "absolute", top: 0, left: "14%", right: "14%", height: 3, borderRadius: R.minimo, background: C.border }} />
         <div aria-hidden style={{ position: "absolute", top: 5, left: "7%", right: "7%", height: 3, borderRadius: R.minimo, background: C.muted }} />
         <div style={{ position: "relative" }}>
-          <BookCover book={b} version={coverV} haCopertina={conCopertina ? conCopertina.has(b.id) : undefined} />
+          <BookCover book={b} version={coverV} haCopertina={conCopertina ? conCopertina.has(b.id) : undefined} segni={{ sopra: amata, sotto: true }} />
           {/* un segno, non un tasto: un bersaglio minuscolo sopra una
               copertina da toccare si prende per sbaglio */}
           {amata && (

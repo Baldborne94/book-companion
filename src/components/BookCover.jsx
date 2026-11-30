@@ -6,7 +6,7 @@ import { getCover, getAux, putAux } from "../lib/bookStore.js";
 import { caricaCopertina, giaVista, ascoltaCopertine, chiaveMin, LATO_MIN, generazione } from "../lib/miniature.js";
 import { preparaCopertina, fronteDaMostrare } from "../lib/copertina.js";
 import { versoDelLibro } from "../lib/library.js";
-import { vestito, gradinoTitolo, corpiDelDorso, INTERLINEA_TITOLO, INTERLINEA_AUTORE, RIGHE_AUTORE, STACCO_AUTORE } from "../lib/dorso.js";
+import { vestito, gradinoTitolo, corpiDelDorso, marginiDelDorso, BORDO_SEGNO, INTERLINEA_TITOLO, INTERLINEA_AUTORE, RIGHE_AUTORE, STACCO_AUTORE } from "../lib/dorso.js";
 import { chiaveHardcover, domandaHardcover, copertinaHardcover } from "../lib/hardcover.js";
 
 // IL DORSO DISEGNATO, per i libri che una copertina non ce l'hanno.
@@ -91,8 +91,10 @@ function useRiquadro() {
   return [ref, riquadro];
 }
 
-function Disegnato({ book, radius, compact, numerato }) {
+function Disegnato({ book, radius, compact, numerato, segni }) {
   const v = vestito(book);
+  const formato = book.fileType && book.fileType !== "epub" && !segnaposto(book);
+  const margini = marginiDelDorso({ sopra: numerato || formato || segni?.sopra, sotto: segni?.sotto, corpo: F.minuscolo });
   const costola = compact ? 3 : 7;
   const [spazioRef, riquadro] = useRiquadro();
   useCarattere();
@@ -137,8 +139,10 @@ function Disegnato({ book, radius, compact, numerato }) {
             // è esattamente dove comincia il titolo: sul dorso disegnato
             // la pastiglia si mangiava la prima parola. Dove il numero
             // c'è, il titolo comincia sotto.
-            paddingTop: numerato ? 32 : 16,
-            paddingBottom: 14,
+            // e lo stesso per ogni segno messo sopra la copertina: la sigla
+            // del formato e i segni di chi la mostra (`segni`)
+            paddingTop: margini.su,
+            paddingBottom: margini.giu,
             display: "flex",
             flexDirection: "column",
             // lo scaffale centra il contenuto del suo bottone: una
@@ -191,11 +195,11 @@ function Disegnato({ book, radius, compact, numerato }) {
               </div>
             </>
           )}
-          {book.fileType && book.fileType !== "epub" && !segnaposto(book) && (
+          {formato && (
             <div
               style={{
                 position: "absolute",
-                top: 8,
+                top: BORDO_SEGNO,
                 right: 9,
                 fontSize: F.minuscolo,
                 letterSpacing: 0.8,
@@ -249,7 +253,10 @@ const ANTICIPO = "900px 0px";
 // `subito` e' per chi sa di stare sullo schermo (l'Ingresso, una ventina di
 // copertine): si legge al primo disegno, senza aspettare che l'osservatore
 // lo dica un giro dopo.
-export default function BookCover({ book, radius = 8, compact = false, version = 0, onDisegnata, numerato = false, intera = false, haCopertina, subito = false }) {
+// `segni` dice dove chi mostra la copertina ci appoggia sopra i suoi segni
+// (`sopra`: lo stato in alto a destra, `sotto`: il conto o la nuvola): il
+// dorso disegnato lascia loro il posto (`marginiDelDorso`)
+export default function BookCover({ book, radius = 8, compact = false, version = 0, onDisegnata, numerato = false, intera = false, haCopertina, subito = false, segni = null }) {
   const nota = intera ? undefined : haCopertina === false ? null : giaVista(book.id);
   const [url, setUrl] = useState(nota);
   const [vicina, setVicina] = useState(subito || intera || nota !== undefined || typeof IntersectionObserver === "undefined");
@@ -374,7 +381,7 @@ export default function BookCover({ book, radius = 8, compact = false, version =
           style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
         />
       ) : url === null ? (
-        <Disegnato book={book} radius={radius} compact={compact} numerato={numerato} />
+        <Disegnato book={book} radius={radius} compact={compact} numerato={numerato} segni={segni} />
       ) : null}
     </div>
   );

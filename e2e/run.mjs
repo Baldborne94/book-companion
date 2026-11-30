@@ -5224,6 +5224,61 @@ const SCENE = [
     },
   },
   {
+    // I SEGNI NON COPRONO IL DORSO DISEGNATO (il giro di controllo alla
+    // misura del tablet: la sigla «CBZ» copriva il titolo, il pallino del
+    // conto e la nuvola coprivano l'autore). Si misurano i rettangoli veri:
+    // le righe di testo del titolo e dell'autore contro ogni segno sopra la
+    // copertina, sullo scaffale e nelle raccolte.
+    nome: "le copertine disegnate: sigla, conto e segni non coprono titolo e autore, alla misura del tablet",
+    async fai({ browser }) {
+      const libri = [
+        ...[1, 2, 3].map((n) => ({ id: `hb${n}`, title: `Hellboy Vol. ${n}`, author: "Mike Mignola, John Byrne", saga: "Hellboy", sagaOrder: n, tipo: "fumetti", fileType: "cbz", addedAt: n })),
+        ...[1, 2].map((n) => ({ id: `sm${n}`, title: `Sandman Vol. ${n}`, author: "Neil Gaiman", saga: "Sandman", sagaOrder: n, tipo: "fumetti", fileType: "cbz", addedAt: 10 + n })),
+        { id: "gf", title: "Il guardiano del faro e la sua ultima notte", author: "Elena Marchi", saga: "", fileType: "epub", addedAt: 20 },
+      ];
+      // il guardiano in lettura: in alto a destra il suo 40%
+      const d = await dispositivo(browser, { misura: TABLET, prima: `if (!localStorage.getItem("bc_books")) { localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}); localStorage.setItem("bc_status_gf", "reading"); localStorage.setItem("bc_prog_gf", "0.4"); }` });
+      const { p } = d;
+      const tocchi = () =>
+        p.evaluate(() => {
+          const dentro = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+          const righe = (el) => {
+            const r = document.createRange();
+            r.selectNodeContents(el);
+            return [...r.getClientRects()];
+          };
+          const out = [];
+          let copertine = 0;
+          // ogni copertina disegnata: le sue righe di testo, e i segni suoi e del suo contenitore
+          for (const cop of document.querySelectorAll("div")) {
+            if (cop.style.aspectRatio !== "2 / 3") continue;
+            const testi = [...cop.querySelectorAll("div")].filter((x) => x.style.webkitLineClamp && x.textContent.trim());
+            if (!testi.length) continue;
+            copertine += 1;
+            const segni = [...cop.querySelectorAll("div"), ...(cop.parentElement?.children || [])].filter((x) => x !== cop && getComputedStyle(x).position === "absolute" && x.textContent.trim() && !x.contains(testi[0]));
+            for (const sg of segni) {
+              const rs = sg.getBoundingClientRect();
+              for (const t of testi) for (const rr of righe(t)) if (dentro(rs, rr)) out.push(`«${sg.textContent.trim()}» copre «${t.textContent.trim()}»`);
+            }
+          }
+          return { out, copertine };
+        });
+      await p.goto(`${URL_APP}?apri=libreria`);
+      await finche(() => p.locator("div").filter({ hasText: /^Il guardiano del faro/ }).count(), 15000, "la Libreria non si apre");
+      await caratteriPronti(p);
+      await aspetta(800);
+      const scaffale = await tocchi();
+      if (scaffale.copertine < 4) throw new Error(`sullo scaffale non si vedono le copertine disegnate: ${scaffale.copertine}`);
+      if (scaffale.out.length) throw new Error(`sullo scaffale: ${scaffale.out.join("; ")}`);
+      await p.getByRole("button", { name: "🗂 Raccolte" }).tap();
+      await finche(() => p.getByRole("button", { name: /^Hellboy: 3 volumi/ }).count(), 10000, "le raccolte non si vedono");
+      await aspetta(800);
+      const raccolte = await tocchi();
+      if (raccolte.out.length) throw new Error(`nelle raccolte: ${raccolte.out.join("; ")}`);
+      return { guasti: d.guasti, nota: `${scaffale.copertine} copertine sullo scaffale, ${raccolte.copertine} nelle raccolte` };
+    },
+  },
+  {
     // LA SALA (fase I). Due difetti trovati provando a mano: fermata per
     // aprire un libro, la sala restava convinta di avere il mouse e al
     // ritorno non offriva «Riprendi»; e dove il mouse non si blocca il

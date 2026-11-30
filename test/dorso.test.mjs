@@ -6,7 +6,7 @@
 //
 // Qui si prova la parte che si sbaglia in silenzio: il colore. Un dorso
 // storto non solleva nessun errore — si vede e basta, e solo se guardi.
-import { numero, famigliaDi, tonoDi, vestito, gradinoTitolo, GRADINI, SCARTO, larghezzaEm, corpoCheEntra, corpiDelDorso, suTavola, PAROLA_MAX, INTERLINEA_TITOLO } from "../src/lib/dorso.js";
+import { numero, famigliaDi, tonoDi, vestito, gradinoTitolo, GRADINI, SCARTO, larghezzaEm, corpoCheEntra, corpiDelDorso, suTavola, PAROLA_MAX, INTERLINEA_TITOLO, marginiDelDorso, altezzaSegno, BORDO_SEGNO, MARGINI_LIBERI } from "../src/lib/dorso.js";
 
 const libro = (o) => ({ id: "x", title: "Un titolo", author: "", saga: "", ...o });
 
@@ -219,4 +219,16 @@ export default async function (t) {
   const senza = corpiDelDorso(lungo, { ...DORSO, spazio: 100 });
   t.eq("senza autore non c'è un corpo per lui", senza.autore, 0);
   t.c("e il titolo si prende il suo spazio", senza.titolo > conAutore.titolo, `${senza.titolo} vs ${conAutore.titolo}`);
+
+  // I SEGNI SOPRA IL DORSO (il giro di controllo: «CBZ» copriva il titolo,
+  // il conto e la nuvola l'autore): il testo comincia dopo il segno
+  for (const corpo of [11, 16.5, 22]) {
+    const fondoSegno = BORDO_SEGNO + altezzaSegno(corpo);
+    const m = marginiDelDorso({ sopra: true, sotto: true, corpo });
+    t.c(`a corpo ${corpo} il titolo comincia sotto il segno in alto`, m.su > fondoSegno, `${m.su} contro ${fondoSegno}`);
+    t.c(`e l'autore finisce sopra il segno in basso`, m.giu > fondoSegno, `${m.giu} contro ${fondoSegno}`);
+  }
+  t.eq("senza segni i margini di sempre", JSON.stringify(marginiDelDorso({ corpo: 16.5 })), JSON.stringify(MARGINI_LIBERI));
+  t.eq("un segno solo sopra non tocca il fondo", marginiDelDorso({ sopra: true, corpo: 16.5 }).giu, MARGINI_LIBERI.giu);
+  t.c("un segno piu' alto chiede piu' spazio", marginiDelDorso({ sopra: true, corpo: 22 }).su > marginiDelDorso({ sopra: true, corpo: 11 }).su, "");
 }
