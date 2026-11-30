@@ -2914,7 +2914,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     // (anche nella rotonda, all'entrata dei Manga: le travi corrono di lato
     // alla porta, qualunque sia il suo verso)
     const diLato = (a) => (a.x - porta.x) * lx + (a.z - porta.z) * lz;
-    const pilastri = p.arredi.filter((a) => a.tipo === "pilastro" && Math.abs(diLato(a)) < porta.largo && Math.hypot(a.x - porta.x, a.z - porta.z) < porta.largo);
+    const dentroDi = (a) => -((a.x - porta.x) * porta.nx + (a.z - porta.z) * porta.nz);
+    const pilastri = p.arredi.filter((a) => a.tipo === "pilastro" && Math.abs(diLato(a)) < porta.largo + 0.5 && dentroDi(a) < 0.6);
     if (pilastri.length === 2) {
       const largo = Math.abs(diLato(pilastri[0]) - diLato(pilastri[1]));
       const cx = (pilastri[0].x + pilastri[1].x) / 2;

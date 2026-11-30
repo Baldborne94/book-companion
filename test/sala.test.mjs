@@ -946,7 +946,8 @@ export default async function (t) {
       t.eq("i Manga: il portale rosso e le lanterne di pietra", entrata(STANZA.manga), "lanterna-1,lanterna1,pilastro-1,pilastro1");
       // le travi del portale passano sopra il nome della stanza (lo scatto: lo coprivano)
       const insegna = ro.decori.find((d) => d.cosa === "insegna" && d.nome === NOMI_DELLE_STANZE[STANZA.manga]);
-      t.c("e il portale è più alto del nome della stanza", ro.arredi.filter((a) => a.tipo === "pilastro").every((a) => a.alto > insegna.y + insegna.h / 2), "");
+      const portaManga = ro.porte.find((x) => x.verso === STANZA.manga);
+      t.c("e il portale è più alto del nome della stanza, e più largo", ro.arredi.filter((a) => a.tipo === "pilastro").every((a) => a.alto > insegna.y + insegna.h / 2 && Math.abs((a.x - portaManga.x) * portaManga.nz - (a.z - portaManga.z) * portaManga.nx) - a.mezzo >= insegna.w / 2), "");
       t.eq("i Fumetti: le scritte dei fumetti", entrata(STANZA.fumetti), "boom-1,boom1");
       t.eq("Warhammer: gli stendardi delle metà e i bracieri", entrata(STANZA.warhammer), "braciere-1,braciere1,stendardo-1,stendardo1");
       t.eq("le scritte dei fumetti alla porta sono due diverse", new Set(ro.decori.filter((d) => d.cosa === "boom").map((d) => d.n)).size, 2);

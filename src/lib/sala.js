@@ -842,8 +842,9 @@ export const ENTRATE = {
   [STANZA.libri]: { decori: [{ cosa: "libreriaMuro", accanto: 1.45, y: 1.3, w: 1.2, h: 2.6 }] },
   [STANZA.manga]: {
     arredi: [
-      // piu' alti che nella stanza: le travi passano sopra il nome della stanza
-      ["pilastro", { dentro: 0.2, accanto: 0.7, mezzo: 0.1, alto: 3.55 }],
+      // piu' alti e piu' larghi che nella stanza: le travi passano sopra il
+      // nome della stanza e i pilastri ai suoi lati, senza coprirlo
+      ["pilastro", { dentro: 0.3, accanto: 0.97, mezzo: 0.1, alto: 3.55 }],
       ["lanterna", { dentro: 0.55, accanto: 1.3, mezzo: 0.2 }],
     ],
   },
