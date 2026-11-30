@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, MusicaInBarra } from "./TastoBarra.jsx";
-import { IconaVerso, IconaScorri, IconaDoppia, IconaSegnalibri, IconaOracolo, IconaSchermo, IconaLuna } from "./IconeBarra.jsx";
+import { IconaVerso, IconaScorri, IconaDoppia, IconaSegnalibri, IconaOracolo, IconaSchermo, IconaPagina } from "./IconeBarra.jsx";
 import { convertiLibroInCbz } from "../lib/sync.js";
 import { getFile } from "../lib/bookStore.js";
 import { getCfi, setCfi, getMarks, cambiaSegnalibri, aggiungi, togli } from "../lib/annotations.js";
@@ -1320,15 +1320,15 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
                 )}
               </>
             }
-            // 🌙 apre la luce E il ritaglio dei bordi: sta in coda come la
-            // «Notte» del PDF
+            // «Pagina» apre la luce E il ritaglio dei bordi: sta in coda,
+            // con lo stesso nome e la stessa icona del PDF
             coda={
               <TastoBarra
                 onClick={() => setPanel(panel === "luce" ? null : "luce")}
                 attivo={panel === "luce"}
                 conNome={nomiNeiTasti}
-                nome="Luce"
-                glifo={<IconaLuna misura={F.rilievo} />}
+                nome="Pagina"
+                glifo={<IconaPagina misura={F.rilievo} />}
               />
             }
           />

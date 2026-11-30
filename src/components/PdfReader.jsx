@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, MusicaInBarra } from "./TastoBarra.jsx";
-import { IconaCerca, IconaIndice, IconaSegnalibri, IconaEvidenzia, IconaBussola, IconaAscolta, IconaSchermo, IconaLuna } from "./IconeBarra.jsx";
+import { IconaCerca, IconaIndice, IconaSegnalibri, IconaEvidenzia, IconaBussola, IconaAscolta, IconaSchermo, IconaPagina } from "./IconeBarra.jsx";
 import { getFile } from "../lib/bookStore.js";
 import { getCfi, setCfi, getMarks, getHighlights, cambiaSegnalibri, cambiaEvidenziazioni, aggiungi, togli, aggiorna } from "../lib/annotations.js";
 import { setProgress, setStatus, getStatus, loadBooks } from "../lib/library.js";
@@ -1095,15 +1095,16 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
                 )}
               </>
             }
-            // 🌙 apre il filtro notte E il ritaglio dei margini: una luna da
-            // sola non lo dice a nessuno
+            // «Pagina» apre la luce, il filtro caldo E il ritaglio dei margini:
+            // lo stesso nome e la stessa icona del fumetto (la luna e' del
+            // timer della musica)
             coda={
               <TastoBarra
                 onClick={() => setPanel(panel === "night" ? null : "night")}
                 attivo={panel === "night"}
                 conNome={nomiNeiTasti}
-                nome="Notte"
-                glifo={<IconaLuna misura={F.rilievo} />}
+                nome="Pagina"
+                glifo={<IconaPagina misura={F.rilievo} />}
               />
             }
           />

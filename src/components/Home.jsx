@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import { useViewport } from "../lib/viewport.js";
 import { getFinished, getLastOpened, getProgress, getStarted, getStatus, getUpdatedAt, letturaUnica, appenaArrivati, quandoArrivato } from "../lib/library.js";
@@ -18,6 +18,7 @@ import BookCover from "./BookCover.jsx";
 import { BookmarkIcon, LeafIcon, SparkIcon } from "./Icons.jsx";
 import EmptyState from "./EmptyState.jsx";
 import { rigaSala } from "../lib/salaPossibile.js";
+import { bordiDellaFila, mascheraDellaFila } from "../lib/fila.js";
 
 // il numero all'italiana: la mezza stella e la novella fra il secondo e il
 // terzo volume si scrivono tutt'e due «2,5»
@@ -74,6 +75,37 @@ const fila = (wide) => ({
   paddingBottom: 4,
   flexWrap: wide ? "wrap" : "nowrap",
 });
+
+// la fila che scorre sfuma dal bordo dove c'e' ancora qualcosa (`lib/fila.js`):
+// si rilegge quando scorre, quando cambia la sua misura e quando una
+// copertina arrivata allarga un libro
+function Fila({ wide, children }) {
+  const ref = useRef(null);
+  const [bordi, setBordi] = useState({ prima: false, dopo: false });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const leggi = () => {
+      const b = bordiDellaFila(el);
+      setBordi((p) => (p.prima === b.prima && p.dopo === b.dopo ? p : b));
+    };
+    leggi();
+    const ro = new ResizeObserver(leggi);
+    ro.observe(el);
+    for (const c of el.children) ro.observe(c);
+    el.addEventListener("scroll", leggi, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", leggi);
+    };
+  });
+  const maschera = mascheraDellaFila(bordi);
+  return (
+    <div ref={ref} data-fila="" style={{ ...fila(wide), maskImage: maschera, WebkitMaskImage: maschera }}>
+      {children}
+    </div>
+  );
+}
 
 export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiary, onQuaderno, onDaPrendere, onSala = null, notify }) {
   // chi ha il dorso disegnato lo sa solo `BookCover`: lo dice qui, così i
@@ -422,7 +454,7 @@ export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiar
       {inCorso.length > 0 && (
         <>
           <SectionTitle>Stai leggendo anche</SectionTitle>
-          <div style={fila(wide)}>
+          <Fila wide={wide}>
             {inCorso.map((d) => (
               <LibroInFila
                 key={d.book.id}
@@ -433,14 +465,14 @@ export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiar
                 onClick={d.apri}
               />
             ))}
-          </div>
+          </Fila>
         </>
       )}
 
       {seguiti.length > 0 && (
         <>
           <SectionTitle>Il seguito delle tue saghe</SectionTitle>
-          <div style={fila(wide)}>
+          <Fila wide={wide}>
             {seguiti.map((d) => (
               <LibroInFila
                 key={d.book.id}
@@ -451,7 +483,7 @@ export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiar
                 onClick={d.apri}
               />
             ))}
-          </div>
+          </Fila>
         </>
       )}
 
@@ -509,7 +541,7 @@ export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiar
       {arrivati.length > 0 && (
         <>
           <SectionTitle>Appena arrivati</SectionTitle>
-          <div style={fila(wide)}>
+          <Fila wide={wide}>
             {arrivati.map((b) => (
               <LibroInFila
                 key={b.id}
@@ -520,7 +552,7 @@ export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiar
                 onClick={() => onOpenBook(b.id)}
               />
             ))}
-          </div>
+          </Fila>
         </>
       )}
 

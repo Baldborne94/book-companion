@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { registerSW } from "virtual:pwa-register";
 import {
   C,
@@ -191,6 +191,37 @@ function Stardust({ theme }) {
   );
 }
 
+// LA NUVOLA HA UN NOME COME «IMPOSTAZIONI» (il giro di controllo alla misura
+// del tablet: dall'altra parte il tasto diceva cos'era, la nuvola era un
+// glifo muto). Stessa pillola, stesso bordo; sul telefono, come l'altro,
+// solo il glifo, e il nome resta nell'etichetta. Collegata si accende d'oro.
+const TastoNuvola = forwardRef(function TastoNuvola({ onSync, syncing, signedIn, alto, glifo, conNome }, ref) {
+  return (
+    <button
+      ref={ref}
+      onClick={onSync}
+      aria-label="Sincronizzazione"
+      style={{
+        height: alto,
+        padding: "0 12px",
+        borderRadius: R.tondo,
+        border: `1px solid ${signedIn ? `${C.accent}88` : C.border}`,
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        flexShrink: 0,
+        color: signedIn ? C.accent : C.muted,
+        fontSize: F.piccolo,
+        opacity: syncing ? 0.6 : 1,
+        animation: syncing ? "bc-flicker 1.6s ease-in-out infinite" : "none",
+      }}
+    >
+      <CloudIcon size={glifo} active={signedIn} />
+      {conNome && "Sincronizza"}
+    </button>
+  );
+});
+
 function CompactHeader({ onSync, signedIn, syncing, theme, onTheme, stretto }) {
   const I = themeIcon(theme.id);
   return (
@@ -242,23 +273,7 @@ function CompactHeader({ onSync, signedIn, syncing, theme, onTheme, stretto }) {
         {/* sul telefono il glifo basta: il nome resta nell'etichetta */}
         {!stretto && "Impostazioni"}
       </button>
-      <button
-        onClick={onSync}
-        aria-label="Sincronizzazione"
-        style={{
-          width: px(40),
-          height: px(40),
-          borderRadius: R.piccolo,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: signedIn ? C.accent : C.muted,
-          opacity: syncing ? 0.6 : 1,
-          animation: syncing ? "bc-flicker 1.6s ease-in-out infinite" : "none",
-        }}
-      >
-        <CloudIcon size={px(21)} active={signedIn} />
-      </button>
+      <TastoNuvola onSync={onSync} syncing={syncing} signedIn={signedIn} alto={px(40)} glifo={px(19)} conNome={!stretto} />
     </header>
   );
 }
@@ -342,24 +357,7 @@ function Header({ onSync, syncing, signedIn, theme, onTheme, motto = true }) {
       </button>
       </div>
       <div style={{ gridColumn: "3", gridRow: "1", justifySelf: "end" }}>
-      <button
-        ref={nuvolaRef}
-        onClick={onSync}
-        aria-label="Sincronizzazione"
-        style={{
-          width: px(42),
-          height: px(42),
-          borderRadius: R.piccolo,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: signedIn ? C.accent : C.muted,
-          opacity: syncing ? 0.6 : 1,
-          animation: syncing ? "bc-flicker 1.6s ease-in-out infinite" : "none",
-        }}
-      >
-        <CloudIcon size={px(22)} active={signedIn} />
-      </button>
+      <TastoNuvola ref={nuvolaRef} onSync={onSync} syncing={syncing} signedIn={signedIn} alto={px(42)} glifo={px(20)} conNome />
       </div>
       {/* dentro un riquadro nullo che taglia: a scala doppia la copia su
           una riga e' piu' larga del telefono, e senza il taglio farebbe

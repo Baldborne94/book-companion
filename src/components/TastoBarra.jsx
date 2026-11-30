@@ -208,7 +208,7 @@ export function MusicaInBarra({ music, onMusicToggle, onMusicNext, onMusicVolume
 
 // LA BARRA IN CIMA AL LIBRO, in un file solo per le tre barre gemelle.
 // `tasti` sono i comandi con nome del reader, `coda` quel che sta in
-// fondo a destra («Aa», «Notte»), `linguetta` la maniglia dell'ePub.
+// fondo a destra («Aa», «Pagina»), `linguetta` la maniglia dell'ePub.
 // `onAltezza` dice quanto e' alta: chi si appoggia sotto di lei — il menu
 // della selezione, la scheda del dizionario — non puo' piu' supporre un
 // numero, perche' con due righe l'altezza dipende da cosa c'e' dentro.

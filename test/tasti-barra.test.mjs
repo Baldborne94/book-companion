@@ -80,7 +80,28 @@ function tastiDi(file) {
           else if (v && typeof v === "object" && v.type) cerca(v);
         }
       })(glifo);
-      trovati.push(Object.assign(chiavi, { scritte }));
+      // le icone del glifo (`jsx(IconaX, …)`) e le parole del nome
+      const icone = [];
+      (function disegni(x) {
+        if (!x || typeof x !== "object") return;
+        if (x.type === "CallExpression" && x.arguments?.[0]?.type === "Identifier" && /^Icona/.test(x.arguments[0].name)) icone.push(x.arguments[0].name);
+        for (const k of Object.keys(x)) {
+          const v = x[k];
+          if (Array.isArray(v)) v.forEach(disegni);
+          else if (v && typeof v === "object" && v.type) disegni(v);
+        }
+      })(glifo);
+      const nomi = [];
+      (function parole(x) {
+        if (!x || typeof x !== "object") return;
+        if (x.type === "Literal" && typeof x.value === "string") nomi.push(x.value);
+        for (const k of Object.keys(x)) {
+          const v = x[k];
+          if (Array.isArray(v)) v.forEach(parole);
+          else if (v && typeof v === "object" && v.type) parole(v);
+        }
+      })(props.find((p) => (p.key.name || p.key.value) === "nome")?.value);
+      trovati.push(Object.assign(chiavi, { scritte, icone, nomi }));
     }
     for (const k of Object.keys(n)) {
       const v = n[k];
@@ -111,6 +132,30 @@ export default async function (t) {
       // quale dei due pannelli aperti si sta guardando — questo NON si
       // pretende da tutti: chi non apre niente (la bussola) non ha stato
     });
+  }
+
+  // ---- UN'ICONA, UN NOME --------------------------------------------------
+  {
+    // Il giro di controllo: la stessa luna si chiamava «Notte» nel PDF e
+    // «Luce» nel fumetto, e apriva due pannelli gemelli (luce e bordi da
+    // togliere). Chi impara un'icona in un lettore la ritrova negli altri
+    // col suo nome, e un nome nuovo vuole un'icona sua.
+    const perIcona = new Map();
+    for (const f of FILE)
+      for (const tasto of tastiDi(f))
+        for (const icona of tasto.icone) {
+          const nome = [...new Set(tasto.nomi)].sort().join(" / ");
+          if (!perIcona.has(icona)) perIcona.set(icona, new Map());
+          perIcona.get(icona).set(nome, [...(perIcona.get(icona).get(nome) || []), f.replace(/.*\//, "")]);
+        }
+    for (const [icona, nomi] of perIcona)
+      t.eq(`${icona} ha lo stesso nome in ogni lettore (${[...nomi].map(([n, f]) => `«${n}» in ${f.join(", ")}`).join(" · ")})`, nomi.size, 1);
+    // E LA LUNA È DELLA MUSICA: dice quanto manca allo spegnimento (il
+    // timer, `MusicaInBarra`, e «🌙 Timer» nella sala). Un tasto dei lettori
+    // con la luna sembrerebbe quel timer.
+    t.c("la luna del timer c'è nella barra comune", /IconaLuna/.test(readFileSync(COMUNE, "utf8")));
+    for (const f of FILE)
+      t.eq(`${f} non ha tasti con la luna`, tastiDi(f).filter((x) => x.icone.includes("IconaLuna")).length, 0);
   }
 
   // ---- E NESSUNO È RIMASTO INDIETRO --------------------------------------
