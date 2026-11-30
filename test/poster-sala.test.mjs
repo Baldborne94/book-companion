@@ -25,4 +25,21 @@ export default async (t) => {
   // nella stanza dei Manga un pool solo, in fila, da qualunque muro
   const tutta = await posterDellaStanza({ lati, tutta: { scelte: ["mio:1"], libri: libri40k }, copertina });
   t.eq("nella stanza dei Manga le scelte e poi le copertine, in fila su tutti i muri", tutta.join("|"), "mio:1|cop:h1|cop:h3|||");
+
+  // OGNI IMMAGINE APPENA C'E', alla sua cornice: la sala non aspetta tutte
+  // le miniature (sul banco tre secondi l'una, oltre due minuti di muri vuoti)
+  const arrivate = [];
+  let lascia;
+  const ferma = new Promise((ok) => (lascia = ok));
+  const lenta = async (b) => {
+    if (b.id === "h3") await ferma;
+    return copertina(b);
+  };
+  const corsa = posterDellaStanza({ lati, scelte40k: ["mia:aquila"], libri40k, libriFantasy, copertina: lenta, arrivato: (i, url) => arrivate.push(`${i}:${url}`) });
+  for (let k = 0; k < 5; k++) await Promise.resolve();
+  t.eq("la scelta e la prima copertina si mostrano prima che arrivi la terza", arrivate.join("|"), "0:mia:aquila|2:cop:h1");
+  lascia();
+  const fatta = await corsa;
+  t.eq("… poi la terza, al suo posto, e il Fantasy a destra", arrivate.join("|"), "0:mia:aquila|2:cop:h1|4:cop:h3|1:cop:f1");
+  t.eq("e il risultato resta quello di sempre", fatta.join("|"), "mia:aquila|cop:f1|cop:h1||cop:h3|");
 };

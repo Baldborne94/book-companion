@@ -10,24 +10,37 @@
 
 // `lati`: per ogni cornice il suo muro (-1 sinistra, 1 destra); `copertina`
 // (libro) → url o null. Il risultato ha un url (o null) per cornice.
-export async function posterDellaStanza({ lati = [], scelte40k = [], scelteFantasy = [], libri40k = [], libriFantasy = [], tutta = null, copertina }) {
-  const quanti = (l) => lati.filter((x) => Math.sign(x) === l).length;
-  const prendi = async (scelte, libri, n) => {
-    const out = scelte.filter(Boolean);
+//
+// `arrivato(i, url)` dice ogni immagine APPENA C'E', alla sua cornice: le
+// miniature si fanno una alla volta, e la sala che aspettava tutte e
+// quaranta restava coi muri e le vetrine vuote (sul banco, a disegno
+// software, tre secondi a miniatura: oltre due minuti).
+export async function posterDellaStanza({ lati = [], scelte40k = [], scelteFantasy = [], libri40k = [], libriFantasy = [], tutta = null, copertina, arrivato = null }) {
+  // i posti di una meta' (o di tutta la stanza), nell'ordine delle cornici
+  const posti = (l) => lati.map((x, i) => [x, i]).filter(([x]) => l === null || Math.sign(x) === l).map(([, i]) => i);
+  const prendi = async (scelte, libri, dove) => {
+    const out = [];
+    const metti = (url) => {
+      if (!url || out.includes(url) || out.length >= dove.length) return;
+      arrivato?.(dove[out.length], url);
+      out.push(url);
+    };
+    for (const u of scelte) metti(u);
     for (const b of libri) {
-      if (out.length >= n || !copertina) break;
-      const url = await Promise.resolve(copertina(b)).catch(() => null);
-      if (url && !out.includes(url)) out.push(url);
+      if (out.length >= dove.length || !copertina) break;
+      metti(await Promise.resolve(copertina(b)).catch(() => null));
     }
     return out;
   };
-  if (tutta) {
-    const tutte = await prendi(tutta.scelte || [], tutta.libri || [], lati.length);
-    return lati.map((_, i) => tutte[i] ?? null);
+  const risultato = lati.map(() => null);
+  const riempi = async (scelte, libri, l) => {
+    const dove = posti(l);
+    (await prendi(scelte, libri, dove)).forEach((url, k) => (risultato[dove[k]] = url));
+  };
+  if (tutta) await riempi(tutta.scelte || [], tutta.libri || [], null);
+  else {
+    await riempi(scelte40k, libri40k, -1);
+    await riempi(scelteFantasy, libriFantasy, 1);
   }
-  const sx = await prendi(scelte40k, libri40k, quanti(-1));
-  const dx = await prendi(scelteFantasy, libriFantasy, quanti(1));
-  let i = 0;
-  let j = 0;
-  return lati.map((l) => (l > 0 ? dx[j++] ?? null : sx[i++] ?? null));
+  return risultato;
 }

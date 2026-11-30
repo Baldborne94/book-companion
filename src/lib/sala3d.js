@@ -1073,6 +1073,67 @@ function tramaPorta(verso) {
   return trama(c, false);
 }
 
+// LE SCRITTE DEI FUMETTI sui muri della fumetteria (`boom` nella pianta),
+// come nei locali nerd che il lettore ha mandato: un'esplosione a punte, i
+// puntini della stampa, la parola storta col bordo nero. Disegnate qui,
+// col carattere senza grazie del sistema (niente da scaricare)
+export const PAROLE_BOOM = ["BAM!", "POW!", "WOW!", "ZAP!", "BOOM!", "KRAK!"];
+const FONDI_BOOM = [["#ffd21f", "#e8231f"], ["#2fb8ff", "#ffd21f"], ["#ff4fa0", "#ffffff"], ["#ffd21f", "#1f5fe8"]];
+function tramaBoom(parola, n = 0) {
+  const c = tela(512, 420);
+  const g = c.getContext("2d");
+  const [fondo, scritta] = FONDI_BOOM[n % FONDI_BOOM.length];
+  const r = caso(17 + n * 7);
+  const punte = 13;
+  g.beginPath();
+  for (let k = 0; k < punte * 2; k++) {
+    const a = (k / (punte * 2)) * Math.PI * 2 - Math.PI / 2;
+    const fuori = k % 2 === 0 ? 0.92 + r() * 0.08 : 0.62 + r() * 0.08;
+    const x = 256 + Math.cos(a) * 248 * fuori;
+    const y = 210 + Math.sin(a) * 202 * fuori;
+    if (k) g.lineTo(x, y);
+    else g.moveTo(x, y);
+  }
+  g.closePath();
+  g.fillStyle = fondo;
+  g.fill();
+  g.save();
+  g.clip();
+  // i puntini della stampa a retino
+  g.fillStyle = "rgba(255,255,255,0.28)";
+  for (let y = 8; y < 420; y += 18) for (let x = (y / 18) % 2 ? 17 : 8; x < 512; x += 18) {
+    g.beginPath();
+    g.arc(x, y, 4.2, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+  g.lineJoin = "round";
+  g.lineWidth = 12;
+  g.strokeStyle = "#111";
+  g.stroke();
+  g.save();
+  g.translate(256, 214);
+  g.rotate(-0.12);
+  let corpo = 150;
+  g.font = `italic 900 ${corpo}px sans-serif`;
+  while (corpo > 40 && g.measureText(parola).width > 380) {
+    corpo -= 6;
+    g.font = `italic 900 ${corpo}px sans-serif`;
+  }
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineWidth = corpo * 0.14;
+  g.strokeStyle = "#111";
+  g.strokeText(parola, 6, 8);
+  g.fillStyle = "#111";
+  g.fillText(parola, 6, 8);
+  g.strokeText(parola, 0, 0);
+  g.fillStyle = scritta;
+  g.fillText(parola, 0, 0);
+  g.restore();
+  return trama(c, false);
+}
+
 function tramaPagine() {
   const c = tela(256, 180);
   const g = c.getContext("2d");
@@ -1439,6 +1500,19 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
     const mesh = new Mesh(tieni(m.geometria()), tieni(new MeshStandardMaterial({ map: legno, vertexColors: true, roughness: 0.74, metalness: 0 })));
     scena.add(mesh);
+    // NELLA FUMETTERIA IL FILO DI LUCE ARANCIO sul bordo di ogni ripiano
+    // (gli scaffali neri dei locali che il lettore ha mandato): una
+    // geometria sola, che brilla da se' e non pesa come una luce
+    if (fu) {
+      const led = mucchio();
+      for (const modulo of p.moduli) {
+        for (let r = 0; r <= S.ripiani; r++) {
+          const y = r === S.ripiani ? cima : quotaRipiano(r);
+          for (const q of ["davanti", "sopra", "sotto"]) facciaModulo(led, modulo, q, { x0: S.fianco, x1: S.largo - S.fianco, y0: y - S.asse * 0.7, y1: y - S.asse * 0.3, z0: S.fondo, z1: S.fondo + 0.006 }, chiaro, coricata);
+        }
+      }
+      scena.add(new Mesh(tieni(led.geometria()), tieni(new MeshBasicMaterial({ color: new Color("#ff8a1a"), toneMapped: false }))));
+    }
   }
 
   // ---- i libri: una geometria per modulo ----------------------------------
@@ -2141,6 +2215,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       const cappello = new Mesh(tieni(new BoxGeometry(d.w + 0.16, 0.16, 0.5)), matPietra);
       cappello.position.set(d.x, d.y + d.h / 2 + 0.08, p.confini.z0 + 0.25);
       scena.add(cappello);
+    } else if (d.cosa === "boom") {
+      sulMuro(d, d.w, d.h, tieni(new MeshBasicMaterial({ map: tieni(tramaBoom(PAROLE_BOOM[(d.n || 0) % PAROLE_BOOM.length], d.n || 0)), transparent: true, toneMapped: false })), 0.02);
     } else if (d.cosa === "neon") {
       // l'insegna al neon in fondo alla fumetteria, col suo chiarore rosa
       const m = sulMuro(d, d.w, d.h, tieni(new MeshBasicMaterial({ map: tieni(tramaNeon(NOMI_DELLE_STANZE[p.stanza].replace(/^La /, ""), carattere)), transparent: true, toneMapped: false, fog: false, depthWrite: false })), 0.03);
@@ -2389,10 +2465,32 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     for (const c of chiome.slice(0, 5)) fiamma(c.x * 0.8, c.y - 0.9, c.z * 0.8, 0.9);
   }
   const globi = [];
-  // i colori dei pouf e delle copertine della fumetteria: quelli dei fumetti
-  const POP = ["#e23a2e", "#f5c518", "#1f6fd1", "#2fa84f", "#f07a1a", "#8e3fd0"];
-  const matPop = POP.map((c) => tieni(new MeshStandardMaterial({ color: new Color(c), roughness: 0.55, metalness: 0 })));
-  const matCartone = tieni(new MeshStandardMaterial({ color: new Color("#e8e0cc"), roughness: 0.95, metalness: 0 }));
+  // l'angolo dei fumetti: il filo di luce arancio, la luce bianca delle
+  // vetrine, il vetro, la seduta delle sedie
+  const matLed = tieni(new MeshBasicMaterial({ color: new Color("#ff8a1a"), toneMapped: false }));
+  const matLuce = tieni(new MeshBasicMaterial({ color: new Color("#fff6e8"), toneMapped: false }));
+  const matVetro = tieni(new MeshBasicMaterial({ color: new Color("#bfe6ff"), transparent: true, opacity: 0.1, depthWrite: false, side: DoubleSide }));
+  const matSeduta = tieni(new MeshStandardMaterial({ color: new Color("#b3261e"), roughness: 0.8, metalness: 0 }));
+  // UN ALBO: una copertina della stanza (arriva con i poster, `poster`),
+  // nascosto finche' non c'e'. Mai rettangoli colorati al suo posto (il
+  // lettore: «questi rettangoli un po' così non mi fanno impazzire»)
+  // `piatto`: coricato sul tavolo e girato di `giro`; se no in piedi, voltato
+  // di `ry` e piegato indietro di `rx`
+  function albo({ x, y, z, w, h, piatto = false, giro = 0, ry = 0, rx = 0 }) {
+    const g = new Group();
+    const mat = tieni(new MeshBasicMaterial({ color: new Color(0.95, 0.95, 0.95), toneMapped: false, side: DoubleSide }));
+    const tavola = new Mesh(geoQuadro, mat);
+    const bordo = new Mesh(geoBordo, matNero);
+    bordo.position.z = -0.022;
+    bordo.scale.z = 0.1;
+    g.add(bordo, tavola);
+    g.position.set(x, y, z);
+    if (piatto) g.rotation.set(-Math.PI / 2, 0, giro);
+    else g.rotation.set(rx, ry, 0, "YXZ");
+    g.visible = false;
+    scena.add(g);
+    cornici.push({ g, mat, w, h, tavola, bordo, lato: 0, margine: 0.012 });
+  }
   const matCuoio = CUOI.map((c) => tieni(new MeshStandardMaterial({ color: new Color(c), roughness: 0.6, metalness: 0 })));
   const geoTomo = tieni(new BoxGeometry(1, 1, 1));
   // una pila di tomi, uno sull'altro e un po' storti
@@ -2530,44 +2628,45 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
         const cima = pilaDiTomi(a.x + dx, 0, a.z + dz, 4 + Math.floor(r() * 5), Math.round(r() * 1000));
         if (dx > 0) candela(a.x + dx, cima, a.z + dz);
       }
-    } else if (a.tipo === "bancone") {
-      // IL BANCONE DELLA FUMETTERIA: rosso, col piano scuro, la cassa e una
-      // fila di albi in vetrina
+    } else if (a.tipo === "tavolone") {
+      // IL TAVOLO NERO DELL'ANGOLO DEI FUMETTI: il piano col filo di luce
+      // arancio tutto attorno, e sopra gli albi aperti (le copertine della
+      // stanza, quando arrivano)
       const lungo = (a.lungo || a.mezzo) * 2;
       const largo = a.mezzo * 2;
-      cubo(largo, 0.95, lungo, matPop[0], a.x, 0.475, a.z);
-      cubo(largo + 0.08, 0.05, lungo + 0.08, matNero, a.x, 0.975, a.z);
-      cubo(0.32, 0.22, 0.3, matNero, a.x, 1.11, a.z - lungo / 2 + 0.3);
-      cubo(0.28, 0.12, 0.02, tieni(new MeshBasicMaterial({ color: new Color("#3cff8a") })), a.x, 1.25, a.z - lungo / 2 + 0.16);
-      for (let k = 0; k < 6; k++) {
-        const albo = cubo(0.17, 0.26, 0.012, matPop[k % matPop.length], a.x + (a.x < 0 ? 0.2 : -0.2), 1.13, a.z - 0.2 + k * 0.17);
-        albo.rotation.set(-0.25, a.x < 0 ? Math.PI / 2 : -Math.PI / 2, 0, "YXZ");
+      cubo(largo, 0.05, lungo, matNero, a.x, 0.76, a.z);
+      for (const [w, d, dx, dz] of [[largo + 0.012, 0.012, 0, lungo / 2], [largo + 0.012, 0.012, 0, -lungo / 2], [0.012, lungo, largo / 2, 0], [0.012, lungo, -largo / 2, 0]]) cubo(w, 0.018, d, matLed, a.x + dx, 0.75, a.z + dz);
+      for (const dx of [-1, 1]) cubo(0.06, 0.73, lungo - 0.3, matNero, a.x + dx * (largo / 2 - 0.12), 0.365, a.z);
+      for (const [dz, rz] of [[-0.62, 0.2], [-0.15, -0.12], [0.35, 0.08], [0.8, -0.25]]) albo({ x: a.x + (Math.abs(dz) > 0.5 ? 0.12 : -0.12), y: 0.79, z: a.z + dz, w: 0.24, h: 0.36, piatto: true, giro: rz });
+    } else if (a.tipo === "sedia") {
+      // una sedia di metallo nero col cuscino rosso, girata verso il tavolo
+      const g = new Group();
+      cubo(0.44, 0.05, 0.42, matNero, 0, 0.45, 0, g);
+      cubo(0.4, 0.05, 0.38, matSeduta, 0, 0.495, 0, g);
+      cubo(0.44, 0.42, 0.04, matNero, 0, 0.72, 0.2, g);
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) cubo(0.03, 0.45, 0.03, matNero, dx * 0.19, 0.225, dz * 0.18, g);
+      g.position.set(a.x, 0, a.z);
+      g.rotation.y = a.verso || 0;
+      scena.add(g);
+    } else if (a.tipo === "vetrina") {
+      // LA VETRINA ILLUMINATA (dai locali che il lettore ha mandato): il
+      // telaio nero, il vetro, la luce bianca in cima e arancio alla base, e
+      // sui ripiani di vetro le copertine dei fumetti della stanza, girate
+      // verso la navata. Niente luce vera: la vetrina brilla da se'
+      const lato = a.mezzo * 2;
+      const alta = 1.9;
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) cubo(0.04, alta, 0.04, matNero, a.x + dx * (lato / 2 - 0.02), alta / 2, a.z + dz * (lato / 2 - 0.02));
+      cubo(lato, 0.2, lato, matNero, a.x, 0.1, a.z);
+      cubo(lato, 0.08, lato, matNero, a.x, alta - 0.04, a.z);
+      cubo(lato - 0.08, 0.015, lato - 0.08, matLuce, a.x, alta - 0.088, a.z);
+      cubo(lato + 0.004, 0.02, lato + 0.004, matLed, a.x, 0.17, a.z);
+      const verso = a.x < 0 ? Math.PI / 2 : -Math.PI / 2;
+      const avanti = a.x < 0 ? 1 : -1;
+      for (const y of [0.55, 1.0, 1.45]) {
+        cubo(lato - 0.08, 0.012, lato - 0.08, matVetro, a.x, y, a.z);
+        for (const dz of [-0.17, 0.17]) albo({ x: a.x - avanti * 0.05, y: y + 0.18, z: a.z + dz, w: 0.26, h: 0.34, ry: verso, rx: -0.08 });
       }
-    } else if (a.tipo === "espositore") {
-      // L'ESPOSITORE GIREVOLE degli albi: un palo e quattro file di tasche
-      // su ogni faccia
-      cilindro(0.025, 0.025, 1.7, matFerro, a.x, 0.85, a.z);
-      cilindro(0.22, 0.25, 0.05, matFerro, a.x, 0.025, a.z);
-      let k = 0;
-      for (let fila = 0; fila < 4; fila++) {
-        for (let faccia = 0; faccia < 4; faccia++) {
-          const ang = (faccia * Math.PI) / 2;
-          const albo = cubo(0.17, 0.26, 0.012, matPop[k++ % matPop.length], a.x + Math.sin(ang) * 0.14, 0.45 + fila * 0.36, a.z + Math.cos(ang) * 0.14);
-          albo.rotation.set(-0.12, ang, 0, "YXZ");
-        }
-      }
-    } else if (a.tipo === "pouf") {
-      // un pouf a sacco, di un colore acceso
-      const pouf = new Mesh(tieni(new SphereGeometry(a.mezzo, 18, 12)), matPop[(Math.round(Math.abs(a.x * 3 + a.z)) % (matPop.length - 1)) + 1]);
-      pouf.scale.set(1, 0.6, 1);
-      pouf.position.set(a.x, a.mezzo * 0.55, a.z);
-      scena.add(pouf);
-    } else if (a.tipo === "scatoloni") {
-      // gli scatoloni lunghi degli albi, due file una sull'altra
-      for (const dy of [0, 1]) for (const dx of [-0.14, 0.14]) {
-        cubo(0.26, 0.28, 0.5, matCartone, a.x + dx, 0.14 + dy * 0.29, a.z);
-        cubo(0.27, 0.03, 0.51, matCartone, a.x + dx, 0.29 + dy * 0.29, a.z);
-      }
+      for (const [w, d, dx, dz] of [[lato, 0.004, 0, lato / 2], [lato, 0.004, 0, -lato / 2], [0.004, lato, lato / 2, 0], [0.004, lato, -lato / 2, 0]]) cubo(w, alta - 0.3, d, matVetro, a.x + dx, 0.2 + (alta - 0.3) / 2, a.z + dz);
     } else if (a.tipo === "tavolo") {
       // il tavolo lungo della sala di lettura, con libri aperti e candele
       const lungo = (a.lungo || a.mezzo) * 2;
@@ -2887,6 +2986,24 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       meridiano.position.set(a.x, 1.02, a.z);
       meridiano.rotation.set(0, Math.PI / 2, 0.41);
       scena.add(meridiano);
+    } else if (fu) {
+      // NELL'ANGOLO DEI FUMETTI il leggio e' un espositore di metallo nero
+      // col pannello delle statistiche e il filo di luce arancio: niente
+      // legno antico ne' candelabri
+      const st = statistiche[a.stat];
+      const matStat = st ? tieni(new MeshBasicMaterial({ map: tieni(paginaDi(st)), color: new Color(0.95, 0.95, 0.95), toneMapped: false })) : matPagine;
+      cilindro(0.025, 0.025, 1.0, matNero, a.x, 0.5, a.z);
+      cilindro(0.18, 0.2, 0.03, matNero, a.x, 0.015, a.z);
+      const pannello = new Group();
+      pannello.position.set(a.x, 1.1, a.z + 0.02);
+      pannello.rotation.x = 0.5;
+      cubo(0.6, 0.03, 0.44, matNero, 0, 0, 0, pannello);
+      cubo(0.6, 0.012, 0.012, matLed, 0, -0.012, 0.226, pannello);
+      const foglio = new Mesh(tieni(new PlaneGeometry(0.54, 0.38)), matStat);
+      foglio.rotation.x = -Math.PI / 2;
+      foglio.position.y = 0.017;
+      pannello.add(foglio);
+      scena.add(pannello);
     } else {
       // il leggio col suo libro aperto sulle statistiche della biblioteca, e
       // accanto un candelabro a tre braccia
@@ -3123,34 +3240,35 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   }
   let portaPassata = false;
 
-  // I POSTER: le immagini arrivano dopo, una per cornice, dentro la sua
-  // misura (intere, centrate sul fondo scuro della tavola)
+  // I POSTER: le immagini arrivano dopo, una per cornice e ognuna appena
+  // c'e' (`arrivato`), dentro la sua misura (intere, centrate sul fondo
+  // scuro della tavola)
   if (cornici.length && poster) {
+    const mostrate = new Set();
+    const mostra = (i, url) => {
+      if (!url || mostrate.has(i) || !cornici[i]) return;
+      mostrate.add(i);
+      const img = new Image();
+      img.onload = () => {
+        if (finita) return;
+        const c = cornici[i];
+        const t = tieni(trama(img, false));
+        t.anisotropy = anis;
+        c.mat.map = t;
+        c.mat.needsUpdate = true;
+        // l'immagine intera nel suo posto, e la cornice attorno a lei
+        const r = img.naturalWidth / img.naturalHeight || 1;
+        const w = Math.min(c.w, c.h * r);
+        const h = w / r;
+        c.tavola.scale.set(w, h, 1);
+        c.bordo.scale.set(w + (c.margine ?? 0.1), h + (c.margine ?? 0.1), 1);
+        c.g.visible = true;
+      };
+      img.src = url;
+    };
     Promise.resolve()
-      .then(() => poster(cornici.map((c) => c.lato)))
-      .catch(() => [])
-      .then((urls) => {
-        (urls || []).slice(0, cornici.length).forEach((url, i) => {
-          if (!url) return;
-          const img = new Image();
-          img.onload = () => {
-            if (finita) return;
-            const c = cornici[i];
-            const t = tieni(trama(img, false));
-            t.anisotropy = anis;
-            c.mat.map = t;
-            c.mat.needsUpdate = true;
-            // l'immagine intera nel suo posto, e la cornice attorno a lei
-            const r = img.naturalWidth / img.naturalHeight || 1;
-            const w = Math.min(c.w, c.h * r);
-            const h = w / r;
-            c.tavola.scale.set(w, h, 1);
-            c.bordo.scale.set(w + 0.1, h + 0.1, 1);
-            c.g.visible = true;
-          };
-          img.src = url;
-        });
-      });
+      .then(() => poster(cornici.map((c) => c.lato), (i, url) => !finita && mostra(i, url)))
+      .catch(() => {});
   }
 
   // ---- il pulviscolo ------------------------------------------------------

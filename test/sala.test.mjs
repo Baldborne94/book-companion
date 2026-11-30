@@ -896,7 +896,13 @@ export default async function (t) {
     // dove Gandalf si metterebbe a leggere le sue opere preferite») e la
     // fumetteria americana coi Fumetti (scelta del lettore)
     t.eq("nella sala dei Libri scrittoi, pile di tomi, mappamondi e poltrone", tipi(p), "leggio,mappamondo,pila,poltrona,scrittoio");
-    t.eq("nella fumetteria bancone, espositori girevoli, pouf e scatoloni", tipi(fumetti), "bancone,espositore,leggio,pouf,scatoloni");
+    // l'angolo dei fumetti (il lettore: «non vederlo come negozio ma come
+    // aria fumetti nerd»; pouf e scatoloni «non mi piacciono»)
+    t.eq("nella fumetteria il tavolo nero, le sedie e le vetrine, niente pouf ne' scatoloni", tipi(fumetti), "leggio,sedia,tavolone,vetrina");
+    // al posto degli stendardi le scritte dei fumetti, ognuna la sua
+    const botti = fumetti.decori.filter((d) => d.cosa === "boom");
+    t.c("sui muri della fumetteria le scritte dei fumetti, non gli stendardi", botti.length >= 4 && !fumetti.decori.some((d) => d.cosa === "stendardo"), fumetti.decori.map((d) => d.cosa).join());
+    t.eq("… ognuna con la sua parola", new Set(botti.map((d) => d.n)).size, botti.length);
     t.eq("e ogni stanza ha la sua tavola degli arredi", Object.keys(ARREDI).sort().join(), "fumetti,libri,manga,warhammer");
     // LA STANZA DI WARHAMMER PIU' RICCA (il lettore: «rendiamola più ricca»,
     // la sala di lettura «divisa in due»): ogni meta' i suoi arredi
