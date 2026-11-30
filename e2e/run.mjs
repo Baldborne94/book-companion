@@ -5362,12 +5362,13 @@ const SCENE = [
     // LA SALA A DITO (il lettore: «su android si può fare la stessa cosa che
     // abbiamo su pc?», poi «vai con la levetta»), alla misura del suo tablet
     // e con le dita vere (eventi touch del protocollo di Chrome): la porta
-    // dell'Ingresso c'e', la levetta tirata indietro riporta nella rotonda
-    // dalla porta, e un tocco sul dorso prende il libro, che si apre. Il
+    // dell'Ingresso c'e', la levetta porta dalla porta agli scaffali, il
+    // trascinamento gira lo sguardo, e un tocco sul dorso prende il libro,
+    // che si apre. Il
     // tocco porta le sue ore: a fotogrammi lenti (il disegno qui e'
     // software) il dito alzato arriva tardi, e senza le ore il tocco sembra
     // un dito tenuto.
-    nome: "la sala a dito, alla misura del tablet: la levetta cammina e passa la porta, un tocco prende il libro e lo apre",
+    nome: "la sala a dito, alla misura del tablet: la levetta cammina, trascinare guarda, un tocco prende il libro e lo apre",
     async fai() {
       const avvio = await lanciaBrowser(["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]);
       if (avvio.saltato) throw new Error(avvio.saltato);
@@ -5389,21 +5390,17 @@ const SCENE = [
         const cdp = await d.ctx.newCDPSession(p);
         const dita = (type, punti, timestamp) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: punti.map(([x, y], id) => ({ x, y, id })), ...(timestamp ? { timestamp } : {}) });
         await finche(() => p.getByRole("slider", { name: /Levetta/ }).count(), 10000, "a dito la levetta non c'e'");
-        // si e' davanti alla porta, voltati verso la sala: la levetta tirata
-        // indietro attraversa la porta e si torna nella rotonda
+        // si e' davanti alla porta, voltati verso la sala, lontani dagli
+        // scaffali: la levetta spinta in su porta fino al primo, e il nome
+        // del reparto compare (una sala sola, non quattro: costruirla alla
+        // misura del tablet col disegno software costa)
+        if (await sala.getByText(/^Senza genere/).count()) throw new Error("davanti alla porta si vede gia' il reparto: la levetta non si proverebbe");
         const lev = await p.getByRole("slider", { name: /Levetta/ }).boundingBox();
         const cx = lev.x + lev.width / 2;
         const cy = lev.y + lev.height / 2;
         await dita("touchStart", [[cx, cy]]);
-        await dita("touchMove", [[cx, cy + lev.height / 2]]);
-        await finche(async () => (await sala.getByRole("button", { name: "Mappa" }).count()) && !(await sala.getByRole("button", { name: "Apri e leggi" }).count()) && (await p.evaluate(() => !!document.querySelector("canvas[aria-label='La sala della biblioteca']"))), 5000, "");
-        await aspetta(2500);
-        await dita("touchEnd", []);
-        await sala.getByRole("button", { name: "Mappa" }).tap();
-        await finche(() => sala.getByRole("button", { name: /Vai nella sala dei Libri/ }).count(), 30000, "la levetta indietro non riporta nella rotonda dalla porta");
-        // di nuovo nella sala dei Libri, davanti allo scaffale del libro
-        await sala.getByRole("button", { name: /Vai nella sala dei Libri/ }).first().tap();
-        await finche(async () => (await sala.getByRole("button", { name: "Mappa" }).count()) && !(await sala.getByRole("button", { name: /Vai nella sala dei Libri/ }).count()), 30000, "la mappa non riporta nella sala dei Libri");
+        await dita("touchMove", [[cx, cy - lev.height / 2]]);
+        await finche(() => sala.getByText(/^Senza genere/).count(), 30000, "la levetta in su non porta agli scaffali").finally(() => dita("touchEnd", []));
         await sala.getByRole("button", { name: "Mappa" }).tap();
         await finche(() => sala.getByRole("button", { name: /^Senza genere/ }).count(), 10000, "la mappa della sala dei Libri non porta al libro");
         await sala.getByRole("button", { name: /^Senza genere/ }).tap();
@@ -5413,7 +5410,8 @@ const SCENE = [
         // trascinando il mondo verso destra, finche' non e' davanti
         const giro = Math.atan2(0.458, 0.965);
         const tira = Math.round(giro / (1.4 * 0.0022));
-        for (let k = 0; k <= 12; k++) await dita(k ? "touchMove" : "touchStart", [[300 + (tira * k) / 12, 1000]]);
+        // (in tre passi: a disegno software ogni evento aspetta un fotogramma)
+        for (let k = 0; k <= 2; k++) await dita(k ? "touchMove" : "touchStart", [[300 + (tira * k) / 2, 1000]]);
         await dita("touchEnd", []);
         const dove = await p.evaluate((lontano) => {
           const r = document.querySelector("canvas[aria-label='La sala della biblioteca']").getBoundingClientRect();
@@ -5619,7 +5617,10 @@ const SCENE = [
 // venti minuti, e il log arriva solo a corsa finita).
 const TETTO_SCENA = 180_000;
 const TETTO_CHIUSURA = 10_000;
-const TETTO_TUTTO = 12 * 60_000;
+// La corsa intera sulla CI durava dieci minuti e mezzo, e la sala a dito
+// alla misura del tablet (disegno software: un fotogramma al secondo) ne
+// aggiunge due: il tetto e' salito da 12 a 15 minuti, quello della scena no
+const TETTO_TUTTO = 15 * 60_000;
 const entro = (p, ms, perche) => {
   let t;
   return Promise.race([p, new Promise((_, ko) => (t = setTimeout(() => ko(new Error(`${perche} (dopo ${ms / 1000} s)`)), ms)))]).finally(() => clearTimeout(t));
