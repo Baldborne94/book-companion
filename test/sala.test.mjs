@@ -987,9 +987,8 @@ export default async function (t) {
 
   // ---- il tasto c'è solo dove nella sala si può entrare ------------------
   {
-    t.eq("al computer sì", salaPossibile({ puntatoreFine: true, webgl: true }), true);
-    t.eq("a dito non ancora", salaPossibile({ puntatoreFine: false, webgl: true }), false);
-    t.eq("senza 3D no", salaPossibile({ puntatoreFine: true, webgl: false }), false);
+    t.eq("col 3D sì, anche a dito (la levetta)", salaPossibile({ webgl: true }), true);
+    t.eq("senza 3D no", salaPossibile({ webgl: false }), false);
     t.eq("e senza saperlo no", salaPossibile(), false);
     // la porta nell'Ingresso dice quanti libri stanno sugli scaffali: tutti
     // quelli che la pianta mette, anche le schede senza file

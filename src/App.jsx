@@ -125,7 +125,7 @@ const Cammino = lazy(STANZE.Cammino);
 const MusicRoom = lazy(STANZE.MusicRoom);
 const SyncPanel = lazy(STANZE.SyncPanel);
 // la sala NON si precarica a riposo: porta con sé three.js, mezzo mega da
-// compilare su un tablet che per ora non può entrarci (`salaPossibile`)
+// compilare, e chi non ci entra non lo paga
 const Sala = lazy(() => import("./components/Sala.jsx"));
 function precaricaStanze() {
   // una alla volta e a riposo: scaricarle tutte insieme appena partiti
@@ -985,7 +985,6 @@ export default function App() {
   const [salaOpen, setSalaOpen] = useState(false);
   const [puoLaSala] = useState(() =>
     salaPossibile({
-      puntatoreFine: !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches,
       webgl: !!window.WebGLRenderingContext,
     })
   );

@@ -22,9 +22,10 @@ on:
 jobs:
   prova:
     runs-on: ubuntu-latest
-    # di solito bastano tre minuti; senza tetto una prova appesa tiene la
-    # macchina accesa per sei ore
-    timeout-minutes: 15
+    # unita' e build in tre minuti, la corsa nel browser fino a 15 (il suo
+    # tetto, `TETTO_TUTTO`); senza tetto una prova appesa tiene la macchina
+    # accesa per sei ore
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 

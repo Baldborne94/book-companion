@@ -5235,17 +5235,6 @@ const SCENE = [
       if (avvio.saltato) throw new Error(avvio.saltato);
       const guasti = [];
       try {
-        // a dito nella sala non si cammina ancora: sul tablet la porta
-        // dell'Ingresso non c'e', come il tasto in Libreria
-        {
-          const tab = await dispositivo(avvio.browser, { misura: TABLET });
-          await importa(tab.p, "La nebbia.epub", await epub(), "application/epub+zip");
-          await tab.p.goto(URL_APP);
-          await finche(() => tab.p.getByRole("button", { name: /Il giardino/ }).count(), 10000, "l'Ingresso del tablet non si vede");
-          const porte = await tab.p.getByRole("button", { name: /Visita la biblioteca/ }).count();
-          await tab.ctx.close();
-          if (porte) throw new Error("sul tablet l'Ingresso offre la sala, dove non si cammina");
-        }
         for (const blocca of [true, false]) {
           const come = blocca ? "a mouse bloccato" : "senza blocco del mouse";
           const d = await dispositivo(avvio.browser, { misura: { viewport: { width: 900, height: 560 } }, prima: blocca ? null : "delete Element.prototype.requestPointerLock;" });
@@ -5367,6 +5356,97 @@ const SCENE = [
         await avvio.browser.close().catch(() => {});
       }
       return { guasti };
+    },
+  },
+  {
+    // LA SALA A DITO (il lettore: «su android si può fare la stessa cosa che
+    // abbiamo su pc?», poi «vai con la levetta»), alla misura del suo tablet
+    // e con le dita vere (eventi touch del protocollo di Chrome): la porta
+    // dell'Ingresso c'e', la levetta porta dalla porta agli scaffali, il
+    // trascinamento gira lo sguardo, e un tocco sul dorso prende il libro,
+    // che si apre. Il
+    // tocco porta le sue ore: a fotogrammi lenti (il disegno qui e'
+    // software) il dito alzato arriva tardi, e senza le ore il tocco sembra
+    // un dito tenuto.
+    nome: "la sala a dito, alla misura del tablet: la levetta cammina, trascinare guarda, un tocco prende il libro e lo apre",
+    async fai() {
+      const avvio = await lanciaBrowser(["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]);
+      if (avvio.saltato) throw new Error(avvio.saltato);
+      try {
+        const d = await dispositivo(avvio.browser, { misura: TABLET });
+        const { p } = d;
+        await importa(p, "La nebbia.epub", await epub(), "application/epub+zip");
+        await p.goto(URL_APP);
+        await finche(() => p.getByRole("button", { name: /Visita la biblioteca/ }).count(), 10000, "sul tablet l'Ingresso non offre la sala");
+        await p.getByRole("button", { name: /Visita la biblioteca/ }).tap();
+        const sala = p.locator("canvas[aria-label='La sala della biblioteca']").locator("..");
+        await finche(() => sala.getByRole("button", { name: "Entra", exact: true }).count(), 60000, "a dito la sala non si apre");
+        const pannello = (await sala.innerText()).replace(/\s+/g, " ");
+        if (!/Levetta/.test(pannello) || /Maiusc/.test(pannello)) throw new Error(`a dito il pannello non dice i comandi a dito: ${pannello.slice(0, 300)}`);
+        await sala.getByRole("button", { name: /Vai nella sala dei Libri/ }).first().tap();
+        await finche(() => sala.getByRole("heading", { name: "La sala dei Libri" }).count(), 30000, "la mappa non porta nella sala dei Libri");
+        await finche(() => sala.getByRole("button", { name: /^(Entra|Riprendi)$/ }).count(), 30000, "la sala dei Libri non si apre");
+        await sala.getByRole("button", { name: /^(Entra|Riprendi)$/ }).first().tap();
+        const cdp = await d.ctx.newCDPSession(p);
+        const dita = (type, punti, timestamp) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: punti.map(([x, y], id) => ({ x, y, id })), ...(timestamp ? { timestamp } : {}) });
+        await finche(() => p.getByRole("slider", { name: /Levetta/ }).count(), 10000, "a dito la levetta non c'e'");
+        // si e' davanti alla porta, voltati verso la sala, lontani dagli
+        // scaffali: la levetta spinta in su porta fino al primo, e il nome
+        // del reparto compare (una sala sola, non quattro: costruirla alla
+        // misura del tablet col disegno software costa)
+        if (await sala.getByText(/^Senza genere/).count()) throw new Error("davanti alla porta si vede gia' il reparto: la levetta non si proverebbe");
+        const lev = await p.getByRole("slider", { name: /Levetta/ }).boundingBox();
+        const cx = lev.x + lev.width / 2;
+        const cy = lev.y + lev.height / 2;
+        await dita("touchStart", [[cx, cy]]);
+        await dita("touchMove", [[cx, cy - lev.height / 2]]);
+        await finche(() => sala.getByText(/^Senza genere/).count(), 30000, "la levetta in su non porta agli scaffali").finally(() => dita("touchEnd", []));
+        await sala.getByRole("button", { name: "Mappa" }).tap();
+        await finche(() => sala.getByRole("button", { name: /^Senza genere/ }).count(), 10000, "la mappa della sala dei Libri non porta al libro");
+        await sala.getByRole("button", { name: /^Senza genere/ }).tap();
+        // l'unico libro e' il primo in alto a sinistra dello scaffale, a 96 cm:
+        // 46 a sinistra e 11 sopra gli occhi (come nella scena col mouse). In
+        // piedi lo schermo e' stretto e il libro sta fuori: ci si gira
+        // trascinando il mondo verso destra, finche' non e' davanti
+        const giro = Math.atan2(0.458, 0.965);
+        const tira = Math.round(giro / (1.4 * 0.0022));
+        // (in tre passi: a disegno software ogni evento aspetta un fotogramma)
+        for (let k = 0; k <= 2; k++) await dita(k ? "touchMove" : "touchStart", [[300 + (tira * k) / 2, 1000]]);
+        await dita("touchEnd", []);
+        const dove = await p.evaluate((lontano) => {
+          const r = document.querySelector("canvas[aria-label='La sala della biblioteca']").getBoundingClientRect();
+          const y = 0.11 / lontano / Math.tan((31 * Math.PI) / 180);
+          return [r.left + r.width / 2, r.top + ((1 - y) / 2) * r.height];
+        }, Math.hypot(0.458, 0.965));
+        // e «Apri e leggi» si tocca appena compare: compare a libro fermo in
+        // mano (mentre volava un tocco andava perso)
+        const apri = sala.getByRole("button", { name: "Apri e leggi" });
+        await finche(
+          async () => {
+            const ora = Date.now() / 1000;
+            await dita("touchStart", [dove], ora);
+            await dita("touchEnd", [], ora + 0.08);
+            for (let i = 0; i < 60; i++) {
+              if (await apri.count()) return true;
+              await aspetta(25);
+            }
+            return false;
+          },
+          40000,
+          "a dito un tocco sul dorso non prende il libro"
+        );
+        await apri.tap();
+        if (await p.getByRole("slider", { name: /Levetta/ }).count()) throw new Error("col libro in mano la levetta resta sotto i suoi tasti");
+        // sul tablet il lettore si apre a barre nascoste: si guarda il testo
+        await finche(async () => {
+          for (const f of p.frames()) if ((await f.evaluate(() => document.body?.innerText || "").catch(() => "")).includes(FRASE)) return true;
+          return false;
+        }, 60000, "a dito il libro preso non si apre nel lettore");
+        await d.ctx.close();
+        return { guasti: d.guasti };
+      } finally {
+        await avvio.browser.close().catch(() => {});
+      }
     },
   },
   {
@@ -5537,7 +5617,10 @@ const SCENE = [
 // venti minuti, e il log arriva solo a corsa finita).
 const TETTO_SCENA = 180_000;
 const TETTO_CHIUSURA = 10_000;
-const TETTO_TUTTO = 12 * 60_000;
+// La corsa intera sulla CI durava dieci minuti e mezzo, e la sala a dito
+// alla misura del tablet (disegno software: un fotogramma al secondo) ne
+// aggiunge due: il tetto e' salito da 12 a 15 minuti, quello della scena no
+const TETTO_TUTTO = 15 * 60_000;
 const entro = (p, ms, perche) => {
   let t;
   return Promise.race([p, new Promise((_, ko) => (t = setTimeout(() => ko(new Error(`${perche} (dopo ${ms / 1000} s)`)), ms)))]).finally(() => clearTimeout(t));

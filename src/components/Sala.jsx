@@ -8,6 +8,8 @@ import { retroDelLibro } from "../lib/retroSala.js";
 import { getFile } from "../lib/bookStore.js";
 import { creaSala, webglPossibile } from "../lib/sala3d.js";
 import { annotaErrore } from "../lib/registro.js";
+import { vocePerVisita, segnaVisita } from "../lib/fotogrammiSala.js";
+import Levetta from "./Levetta.jsx";
 import { getProgress, getStatus, getFinished } from "../lib/library.js";
 import { statisticheSala, statisticheWarhammer, statisticheManga, FUMETTI_SINGOLI } from "../lib/statisticheSala.js";
 import { miniaturaDi } from "./BookCover.jsx";
@@ -17,6 +19,13 @@ import { miniaturaDi } from "./BookCover.jsx";
 // comandi a schermo. Sta SOTTO la scheda del libro e i lettori: un libro
 // aperto da qui si legge sopra la sala, che intanto si ferma (`ferma`), e
 // chiuso il libro ci si ritrova davanti allo scaffale da cui lo si è preso.
+// a dito (il tablet): la levetta, il trascinamento e il tocco
+const COMANDI_A_DITO = [
+  ["Levetta", "in su cammini, di lato ti giri; oltre il cerchio corri"],
+  ["Trascina", "guardati intorno"],
+  ["Tocco", "prendi il libro che tocchi, poi aprilo"],
+  ["Abbassati", "per i ripiani bassi, e rialzati"],
+];
 const COMANDI = [
   ["W S o ↑ ↓", "avanti e indietro"],
   ["← →", "girati"],
@@ -68,6 +77,9 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   const fermaRef = useRef(ferma);
   fermaRef.current = ferma;
   const [stato, setStato] = useState({ bloccato: false, libero: false });
+  // A DITO (il tablet del lettore): la levetta al posto dei tasti, e niente
+  // mouse da bloccare; si decide sul puntatore principale
+  const [dito] = useState(() => !!window.matchMedia?.("(pointer: coarse)").matches);
   const [pronta, setPronta] = useState(false);
   const [entrato, setEntrato] = useState(false);
   const [puntato, setPuntato] = useState(null);
@@ -171,6 +183,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
           const suoi = p.moduli.flatMap((m) => m.libri.map((b) => perId.get(b.id))).filter(Boolean);
           const qui = new Set(suoi.map((b) => b.id));
           scena = creaSala(tela.current, viaPorta && p.arrivi[viaPorta] ? { ...p, partenza: p.arrivi[viaPorta] } : p, {
+            dito,
             // le statistiche sui leggii della sala di lettura (nelle stanze
             // a tema solo i loro libri, per serie)
             statistiche: warhammer
@@ -225,6 +238,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                 document.exitPointerLock?.();
               },
               dove: setDove,
+              // quanto e' fluida la visita, per il rapporto dei guasti
+              visita: (v) => segnaVisita(vocePerVisita({ ...v, stanza: p.stanza, dito, ver: typeof __BC_VERSIONE__ !== "undefined" ? __BC_VERSIONE__ : "?" })),
               // una porta varcata: si passa nell'altra stanza
               porta: vaiNellaStanza,
               guasto: () => setGuasto("persa"),
@@ -431,7 +446,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
 
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 40, background: C.bg, animation: "bc-fade-in 0.3s ease-out", userSelect: "none" }}>
-      <canvas key={versione} ref={tela} aria-label="La sala della biblioteca" style={{ width: "100%", height: "100%", display: "block", cursor: stato.libero ? "grab" : "default" }} />
+      <canvas key={versione} ref={tela} aria-label="La sala della biblioteca" style={{ width: "100%", height: "100%", display: "block", cursor: stato.libero ? "grab" : "default", touchAction: "none" }} />
 
       {pronta && !guasto && !fermo && (
         <>
@@ -455,7 +470,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               </div>
             </div>
           )}
-          <div style={{ position: "absolute", bottom: 18, left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 16px" }}>
+          {/* a dito il suggerimento sta a destra della levetta, mai sopra */}
+          <div style={{ position: "absolute", bottom: 18, left: 0, right: 0, display: "flex", justifyContent: "center", padding: dito && !inMano ? `0 16px 0 ${2 * px(56) + 40}px` : "0 16px" }}>
             {inMano && inMano.fase === "apre" ? null : inMano && inMano.fase !== "torna" ? (
               <div style={{ ...pastiglia, pointerEvents: "auto", maxWidth: px(620) }}>
                 <div style={{ fontFamily: FONT_TITLE, fontWeight: 600, fontSize: F.titoletto, color: C.text }}>{inMano.libro.titolo || "Senza titolo"}</div>
@@ -463,7 +479,9 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                   {inMano.libro.autore}
                   {getProgress(inMano.libro.id) > 0 ? ` · letto al ${Math.round(getProgress(inMano.libro.id) * 100)}%` : ""}
                 </div>
-                {stato.libero ? (
+                {/* i tasti quando il libro e' in mano: mentre vola un tocco
+                    su «Apri e leggi» andava perso */}
+                {inMano.fase !== "tenuto" ? null : stato.libero ? (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
                     <button style={principale} onClick={() => sala.current?.agisci()}>Apri e leggi</button>
                     <button style={tasto} aria-pressed={!!inMano.girato} onClick={() => sala.current?.gira()}>{inMano.girato ? "↻ Davanti" : "↻ Gira"}</button>
@@ -476,7 +494,9 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               </div>
             ) : (
               <div style={{ ...pastiglia, fontSize: F.piccolo, color: C.muted }}>
-                {stato.libero
+                {dito
+                  ? "Trascina per guardare · la levetta per camminare · tocca un libro per prenderlo"
+                  : stato.libero
                   ? `Trascina per guardare · ↑ ↓ cammina · ← → girati · M mappa · C ${chino ? "rialzati" : "abbassati"} · clic su un libro per prenderlo`
                   : `↑ ↓ cammina · ← → girati · M mappa · C ${chino ? "rialzati" : "abbassati"} · rotella avvicina · clic prendi un libro · Esc fermati`}
               </div>
@@ -486,8 +506,14 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             <div style={{ position: "absolute", top: 12, left: 12, display: "flex", gap: 8 }}>
               <button style={tasto} onClick={onClose}>✕ Esci</button>
               <button style={tasto} onClick={() => setElenco(true)}>Mappa</button>
+              {dito && (
+                <button style={tasto} aria-pressed={chino} onClick={() => sala.current?.abbassa()}>
+                  {chino ? "⤒ Rialzati" : "⤓ Abbassati"}
+                </button>
+              )}
             </div>
           )}
+          {dito && !inMano && <Levetta raggio={px(56)} onSpinta={(s) => sala.current?.levetta(s)} />}
         </>
       )}
 
@@ -581,13 +607,13 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                   </div>
                 )}
                 <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px", margin: "20px auto 0", maxWidth: px(420), textAlign: "left", fontSize: F.nota }}>
-                  {COMANDI.filter(([chi]) => !stato.libero || (chi !== "Esc" && chi !== "Mouse")).map(([chi, cosa]) => (
+                  {(dito ? COMANDI_A_DITO : COMANDI.filter(([chi]) => !stato.libero || (chi !== "Esc" && chi !== "Mouse"))).map(([chi, cosa]) => (
                     <div key={chi} style={{ display: "contents" }}>
                       <span style={{ color: C.accent, whiteSpace: "nowrap" }}>{chi}</span>
                       <span style={{ color: C.muted }}>{cosa}</span>
                     </div>
                   ))}
-                  {stato.libero && (
+                  {stato.libero && !dito && (
                     <div style={{ display: "contents" }}>
                       <span style={{ color: C.accent, whiteSpace: "nowrap" }}>Trascina</span>
                       <span style={{ color: C.muted }}>guardati intorno</span>
@@ -598,7 +624,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                     altre stanze si raggiungono dalla mappa */}
                 {(p.indice.length > 0 || p.porte.length > 0) && (
                   <>
-                    <div style={{ fontSize: F.piccolo, color: C.muted, margin: "20px 0 8px" }}>{p.indice.length ? "Vai dritto a un reparto (o premi M camminando)" : "Vai in un'altra stanza"}</div>
+                    <div style={{ fontSize: F.piccolo, color: C.muted, margin: "20px 0 8px" }}>{p.indice.length ? (dito ? "Vai dritto a un reparto (o tocca «Mappa» camminando)" : "Vai dritto a un reparto (o premi M camminando)") : "Vai in un'altra stanza"}</div>
                     {mappa}
                   </>
                 )}
