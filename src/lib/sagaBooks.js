@@ -93,7 +93,11 @@ export const TAVOLE = [
   { saga: SAGA_JOJO, libri: JOJO, ordine: (b) => b.n, autore: null, fuori: [], intera: false },
   // Hellboy: l'ordine della Comics Beat, riconosciuto per FORME e non per
   // titoli (vedi `data/hellboy.js` e `perForma` qui sotto)
-  { saga: SAGA_HB, libri: HELLBOY, ordine: (b) => b.o ?? null, autore: null, fuori: [], forme: true },
+  // `inFila`: sullo scaffale si legge in fila, nell'ordine della guida, e
+  // non diviso per serie (scelto dal lettore: «se hellboy è tutto ordinato
+  // li voglio in ordine di lettura»): la guida alterna Hellboy, B.P.R.D. e
+  // le altre serie, e i ripiani per serie la spezzavano
+  { saga: SAGA_HB, libri: HELLBOY, ordine: (b) => b.o ?? null, autore: null, fuori: [], forme: true, inFila: true },
   // Gaunt's Ghosts (vedi `data/gauntsGhosts.js`): una storia sola in
   // quattro cicli, quindi a capitoli come l'Eresia, e niente ripiego
   // sull'autore — Abnett scrive anche Eisenhorn e l'Eresia
@@ -865,6 +869,16 @@ export const nucleoSerie = (s) =>
     .split(" ")
     .filter((w) => w && !GENERICHE_SERIE.has(w))
     .join(" ");
+
+// LA RACCOLTA DI UNA GUIDA CHE SI LEGGE IN FILA (`inFila` nella tavola):
+// sullo scaffale e nella sala un ripiano solo nell'ordine di lettura, senza
+// sotto-ripiani per serie. Solo dove la tavola lo dice: il Mondo Disco, che
+// alterna anche lui i cicli, il lettore lo tiene diviso, e Malazan e il
+// Cosmoverso pure. Il nome si confronta per nucleo («Hellboy Universe»).
+export function sagaInFila(nome) {
+  const k = nucleoSerie(nome);
+  return !!k && TAVOLE.some((t) => t.inFila && nucleoSerie(t.saga) === k);
+}
 
 export function nomeInBiblioteca(saga, libri = []) {
   const k = chiaveSaga(saga);

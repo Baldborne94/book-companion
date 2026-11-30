@@ -5240,13 +5240,18 @@ const SCENE = [
         await sala.getByRole("button", { name: /^(Entra|Riprendi)$/ }).first().tap();
         const cdp = await d.ctx.newCDPSession(p);
         const dita = (type, punti, timestamp) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: punti.map(([x, y], id) => ({ x, y, id })), ...(timestamp ? { timestamp } : {}) });
-        await finche(() => p.getByRole("slider", { name: /Levetta/ }).count(), 10000, "a dito la levetta non c'e'");
+        await finche(() => p.getByRole("slider", { name: "Levetta: cammina" }).count(), 10000, "a dito la levetta che cammina non c'e'");
+        // e quella che guarda, a destra (il lettore: «due levette»)
+        const { due, innerW } = await p.evaluate(() => ({ innerW: innerWidth, due: [...document.querySelectorAll("[role=slider]")].filter((x) => /^Levetta/.test(x.getAttribute("aria-label"))).map((x) => [x.getAttribute("aria-label"), Math.round(x.getBoundingClientRect().left + x.getBoundingClientRect().width / 2)]) }));
+        const guarda = due.find(([n]) => n === "Levetta: guarda");
+        const cammina = due.find(([n]) => n === "Levetta: cammina");
+        if (!guarda || !(guarda[1] > innerW / 2 && cammina[1] < innerW / 2)) throw new Error(`le levette non sono una per parte: ${JSON.stringify(due)}`);
         // si e' davanti alla porta, voltati verso la sala, lontani dagli
         // scaffali: la levetta spinta in su porta fino al primo, e il nome
         // del reparto compare (una sala sola, non quattro: costruirla alla
         // misura del tablet col disegno software costa)
         if (await sala.getByText(/^Senza genere/).count()) throw new Error("davanti alla porta si vede gia' il reparto: la levetta non si proverebbe");
-        const lev = await p.getByRole("slider", { name: /Levetta/ }).boundingBox();
+        const lev = await p.getByRole("slider", { name: "Levetta: cammina" }).boundingBox();
         const cx = lev.x + lev.width / 2;
         const cy = lev.y + lev.height / 2;
         await dita("touchStart", [[cx, cy]]);
@@ -5287,7 +5292,7 @@ const SCENE = [
           "a dito un tocco sul dorso non prende il libro"
         );
         await apri.tap();
-        if (await p.getByRole("slider", { name: /Levetta/ }).count()) throw new Error("col libro in mano la levetta resta sotto i suoi tasti");
+        if (await p.getByRole("slider", { name: /Levetta/ }).count()) throw new Error("col libro in mano le levette restano sotto i suoi tasti");
         // sul tablet il lettore si apre a barre nascoste: si guarda il testo
         await finche(async () => {
           for (const f of p.frames()) if ((await f.evaluate(() => document.body?.innerText || "").catch(() => "")).includes(FRASE)) return true;

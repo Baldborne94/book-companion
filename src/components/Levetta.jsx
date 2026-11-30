@@ -2,10 +2,10 @@ import { useRef, useState } from "react";
 import { C } from "../data/constants.js";
 import { spintaDellaLevetta, pomello } from "../lib/levetta.js";
 
-// LA LEVETTA DELLA SALA A DITO (`lib/levetta.js`): un cerchio in basso a
-// sinistra, il pomello segue il pollice; in su si cammina, di lato si gira,
-// oltre il cerchio si corre. Lasciata, ci si ferma.
-export default function Levetta({ raggio, onSpinta }) {
+// UNA LEVETTA DELLA SALA A DITO (`lib/levetta.js`): un cerchio in basso, il
+// pomello segue il pollice. A sinistra cammina (`spintaDellaLevetta`), a
+// destra guarda (`conta` = `sguardoDellaLevetta`). Lasciata, si ferma.
+export default function Levetta({ raggio, onSpinta, conta = spintaDellaLevetta, lato = "sinistra", nome = "Levetta: cammina" }) {
   const centro = useRef(null);
   const [dove, setDove] = useState({ x: 0, y: 0 });
   const dito = useRef(null);
@@ -15,7 +15,7 @@ export default function Levetta({ raggio, onSpinta }) {
     const dx = e.clientX - c.x;
     const dy = e.clientY - c.y;
     setDove(pomello(dx, dy, raggio));
-    onSpinta(spintaDellaLevetta(dx, dy, raggio));
+    onSpinta(conta(dx, dy, raggio));
   };
   const lascia = (e) => {
     if (dito.current !== e.pointerId) return;
@@ -23,12 +23,12 @@ export default function Levetta({ raggio, onSpinta }) {
     setDove({ x: 0, y: 0 });
     onSpinta(null);
   };
-  const lato = raggio * 2;
+  const diametro = raggio * 2;
   const pomo = raggio * 0.9;
   return (
     <div
       role="slider"
-      aria-label="Levetta: in su cammini, di lato ti giri"
+      aria-label={nome}
       aria-valuenow={Math.round(-dove.y)}
       onPointerDown={(e) => {
         if (dito.current != null) return;
@@ -44,10 +44,10 @@ export default function Levetta({ raggio, onSpinta }) {
       onPointerCancel={lascia}
       style={{
         position: "absolute",
-        left: 24,
+        [lato === "destra" ? "right" : "left"]: 24,
         bottom: 24,
-        width: lato,
-        height: lato,
+        width: diametro,
+        height: diametro,
         borderRadius: "50%",
         border: `2px solid ${C.accent}66`,
         background: "#07060d88",

@@ -225,6 +225,18 @@ export default async function (t) {
   const mondo = [{ id: "m1", title: "Horus Rising", saga: "Warhammer 40K", series: "The Horus Heresy", sagaOrder: 1 }, { id: "m2", title: "First and Only", saga: "Warhammer 40K", series: "Gaunt's Ghosts", sagaOrder: 2 }];
   t.eq("una serie che non e' la raccolta resta un ripiano", disponi(mondo, null, "auto")[0].cicli.map((c) => c.nome).join(","), "The Horus Heresy,Gaunt's Ghosts");
 
+  // ---- HELLBOY SI LEGGE IN FILA (scelto dal lettore: «se hellboy è tutto
+  // ordinato li voglio in ordine di lettura») --------------------------------
+  // la guida alterna le serie: divisa per serie, la fila si spezzava in
+  // «Hellboy Omnibus», «B.P.R.D. Omnibus», «Volumi a sé»
+  const hb = [["Hellboy Omnibus 1", "Hellboy Omnibus", 1], ["B.P.R.D. Omnibus 1", "B.P.R.D. Omnibus", 5], ["Hellboy Omnibus 3", "Hellboy Omnibus", 9], ["Weird Tales", "", 10], ["Hellboy Omnibus 2", "Hellboy Omnibus", 4], ["B.P.R.D. Omnibus 2", "B.P.R.D. Omnibus", 6]].map(([title, series, sagaOrder], i) => ({ id: `hb${i}`, title, author: "Mike Mignola", saga: "Hellboy", series, sagaOrder }));
+  const [ripHB] = disponi(hb, null, "auto");
+  t.eq("Hellboy e' una fila sola, nell'ordine di lettura", `${ripHB.cicli} ${ripHB.libri.map((b) => b.sagaOrder).join(",")}`, "null 1,4,5,6,9,10");
+  t.eq("anche scritta «Hellboy Universe»", disponi(hb.map((b) => ({ ...b, saga: "Hellboy Universe" })), null, "auto")[0].cicli, null);
+  // il Mondo Disco alterna anche lui i cicli, e resta diviso (scelto dal lettore)
+  const dw = [["The Colour of Magic", "Rincewind", 1], ["Equal Rites", "Streghe", 3], ["The Light Fantastic", "Rincewind", 2], ["Guards! Guards!", "Guardie", 8], ["Sourcery", "Rincewind", 5]].map(([title, series, sagaOrder], i) => ({ id: `dw${i}`, title, author: "Terry Pratchett", saga: "Discworld", series, sagaOrder }));
+  t.eq("il Mondo Disco resta diviso per cicli", disponi(dw, null, "auto")[0].cicli.map((c) => c.nome).join(","), "Rincewind,Streghe,Guardie");
+
   // ---- una biblioteca vuota non inventa ripiani -------------------------
   t.eq("niente libri, niente ripiani", disponi([]).length, 0);
 }

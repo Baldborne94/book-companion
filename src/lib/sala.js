@@ -656,6 +656,10 @@ function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [], file = [], conf
     if (y + d.h / 2 <= soffitto - 0.3) out.push({ ...d, y });
   };
   for (const x of porte) metti({ muro: "ingresso", cosa: "porta", x: x.x, y: 1.33, w: x.largo + 0.3, h: 2.66, verso: x.verso });
+  // sopra la porta il nome della stanza dove porta, come nella rotonda: la
+  // porta non lo scrive piu' sulla soglia (il lettore: «la scritta la terrei
+  // solo sopra»)
+  for (const x of porte) metti({ muro: "ingresso", cosa: "insegna", nome: NOMI_DELLE_STANZE[x.verso], x: x.x, y: 3.1, w: 1.5, h: 0.5 });
   for (const lato of [-1, 1]) metti({ muro: "ingresso", cosa: "stendardo", lato, x: lato * 1.34, y: 2.15, w: 0.8, h: 2 });
   // i quadri delle stanze a tema: in fondo sopra gli scaffali, all'ingresso
   // sopra la porta e di fronte, e lungo i muri di lato
@@ -841,10 +845,25 @@ export const arcoDi = (x, z) => {
 };
 // e il contrario: dove sta sul pavimento il punto dell'arco `s`, `scosta`
 // dentro dal muro, e come si volta per guardare il centro
+export const angoloDellArco = (s) => s / RAGGIO_ROTONDA + CUCITURA;
 export function posaSullArco(s, scosta = 0) {
-  const a = s / RAGGIO_ROTONDA + CUCITURA;
+  const a = angoloDellArco(s);
   const r = RAGGIO_ROTONDA - scosta;
   return { x: Math.sin(a) * r, z: Math.cos(a) * r, ry: a + Math.PI };
+}
+// LO ZOCCOLO DEL MURO TONDO SI FERMA ALLE PORTE (il lettore, con la foto
+// della porta di Warhammer: «le porte le lascerei libere senza la striscia
+// sotto»): l'anello di pietra passava davanti a ogni porta. Gli archi vanno
+// da una porta all'altra, stipiti compresi, sull'arco del muro (`arcoDi`);
+// l'ultimo passa la cucitura e finisce oltre il giro.
+export function zoccoloFraLePorte(porte, R = RAGGIO_ROTONDA) {
+  const giro = 2 * Math.PI * R;
+  const vani = porte.map((x) => ({ s: arcoDi(x.x, x.z), mezzo: x.largo / 2 + 0.2 })).sort((a, b) => a.s - b.s);
+  if (!vani.length) return [{ da: 0, a: giro }];
+  return vani.map((v, i) => {
+    const dopo = vani[(i + 1) % vani.length];
+    return { da: v.s + v.mezzo, a: dopo.s - dopo.mezzo + (i === vani.length - 1 ? giro : 0) };
+  });
 }
 function rotonda(quanti) {
   const R = RAGGIO_ROTONDA;
@@ -875,6 +894,7 @@ function rotonda(quanti) {
   return {
     stanza: STANZA.biblioteca,
     cerchio: { x: 0, z: 0, r: R },
+    zoccolo: zoccoloFraLePorte(porte, R),
     decori,
     ingombri: [],
     sezioni: [],

@@ -12,7 +12,7 @@
 // i libri di un autore stanno insieme, e i volumi che non hanno fratelli
 // chiudono la fila. Qui si costruiscono quei ripiani, e stanno in `lib`
 // perche' e' la parte che un test puo' chiamare senza montare niente.
-import { chiaveAutore, nucleoSerie } from "./sagaBooks.js";
+import { chiaveAutore, nucleoSerie, sagaInFila } from "./sagaBooks.js";
 
 // L'ultimo ripiano, quello dei libri che non stanno con nessuno.
 export const SOLI = "__soli__";
@@ -443,9 +443,13 @@ export function disponi(libri = [], confronta = null, per = "auto", ordine = nul
       // e i CAPITOLI della guida solo dentro una saga: dentro un autore i
       // sotto-ripiani sono le sue saghe, e spezzarne una nei capitoli di
       // una guida direbbe una cosa che li' non si sta chiedendo
+      // (una saga la cui guida si legge in fila, Hellboy, non si divide:
+      // `sagaInFila`, e i volumi restano nell'ordine di lettura)
       cicli:
         g.tipo === "saga"
-          ? senzaDoppione(raccogliCicli(g.libri, "series", parteDi, g.nome), g.nome)
+          ? sagaInFila(g.nome)
+            ? null
+            : senzaDoppione(raccogliCicli(g.libri, "series", parteDi, g.nome), g.nome)
           : modo === "autore"
             ? raccogliCicli(g.libri, "saga")
             : null,

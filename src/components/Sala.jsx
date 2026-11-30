@@ -10,6 +10,7 @@ import { creaSala, webglPossibile } from "../lib/sala3d.js";
 import { annotaErrore } from "../lib/registro.js";
 import { vocePerVisita, segnaVisita } from "../lib/fotogrammiSala.js";
 import Levetta from "./Levetta.jsx";
+import { sguardoDellaLevetta } from "../lib/levetta.js";
 import { getProgress, getStatus, getFinished } from "../lib/library.js";
 import { statisticheSala, statisticheWarhammer, statisticheManga, FUMETTI_SINGOLI } from "../lib/statisticheSala.js";
 import { miniaturaDi } from "./BookCover.jsx";
@@ -19,10 +20,11 @@ import { miniaturaDi } from "./BookCover.jsx";
 // comandi a schermo. Sta SOTTO la scheda del libro e i lettori: un libro
 // aperto da qui si legge sopra la sala, che intanto si ferma (`ferma`), e
 // chiuso il libro ci si ritrova davanti allo scaffale da cui lo si è preso.
-// a dito (il tablet): la levetta, il trascinamento e il tocco
+// a dito (il tablet): le due levette, il trascinamento e il tocco
 const COMANDI_A_DITO = [
-  ["Levetta", "in su cammini, di lato ti giri; oltre il cerchio corri"],
-  ["Trascina", "guardati intorno"],
+  ["Levetta sinistra", "cammini avanti, indietro e di lato; oltre il cerchio corri"],
+  ["Levetta destra", "ti giri e guardi in su e in giù; poco spinta, piano"],
+  ["Trascina", "guardati intorno anche col dito sulla scena"],
   ["Tocco", "prendi il libro che tocchi, poi aprilo"],
   ["Abbassati", "per i ripiani bassi, e rialzati"],
 ];
@@ -470,8 +472,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               </div>
             </div>
           )}
-          {/* a dito il suggerimento sta a destra della levetta, mai sopra */}
-          <div style={{ position: "absolute", bottom: 18, left: 0, right: 0, display: "flex", justifyContent: "center", padding: dito && !inMano ? `0 16px 0 ${2 * px(56) + 40}px` : "0 16px" }}>
+          {/* a dito il suggerimento sta fra le due levette, mai sopra */}
+          <div style={{ position: "absolute", bottom: 18, left: 0, right: 0, display: "flex", justifyContent: "center", padding: dito && !inMano ? `0 ${2 * px(56) + 40}px` : "0 16px" }}>
             {inMano && inMano.fase === "apre" ? null : inMano && inMano.fase !== "torna" ? (
               <div style={{ ...pastiglia, pointerEvents: "auto", maxWidth: px(620) }}>
                 <div style={{ fontFamily: FONT_TITLE, fontWeight: 600, fontSize: F.titoletto, color: C.text }}>{inMano.libro.titolo || "Senza titolo"}</div>
@@ -495,7 +497,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             ) : (
               <div style={{ ...pastiglia, fontSize: F.piccolo, color: C.muted }}>
                 {dito
-                  ? "Trascina per guardare · la levetta per camminare · tocca un libro per prenderlo"
+                  ? "A sinistra cammini · a destra guardi · tocca un libro per prenderlo"
                   : stato.libero
                   ? `Trascina per guardare · ↑ ↓ cammina · ← → girati · M mappa · C ${chino ? "rialzati" : "abbassati"} · clic su un libro per prenderlo`
                   : `↑ ↓ cammina · ← → girati · M mappa · C ${chino ? "rialzati" : "abbassati"} · rotella avvicina · clic prendi un libro · Esc fermati`}
@@ -513,7 +515,12 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
               )}
             </div>
           )}
-          {dito && !inMano && <Levetta raggio={px(56)} onSpinta={(s) => sala.current?.levetta(s)} />}
+          {dito && !inMano && (
+            <>
+              <Levetta raggio={px(56)} onSpinta={(s) => sala.current?.levetta(s)} />
+              <Levetta raggio={px(56)} lato="destra" nome="Levetta: guarda" conta={sguardoDellaLevetta} onSpinta={(s) => sala.current?.sguardo(s)} />
+            </>
+          )}
         </>
       )}
 

@@ -52,6 +52,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { impagina, FIRMA_DEL_RETRO } from "./retroSala.js";
 import { toccoBreve } from "./levetta.js";
+import { risoluzioneDiPartenza, risoluzioneRicordata, ricordaRisoluzione, prossimaRisoluzione, FINESTRA as FINESTRA_RISOLUZIONE } from "./risoluzioneSala.js";
 import {
   SCAFFALE,
   NAVATA,
@@ -76,6 +77,7 @@ import {
   SU_DAI_DORSI,
   STANZA,
   posaSullArco,
+  angoloDellArco,
   ALBERO,
   ALTO_SHOJI,
   TRAVE_SHOJI,
@@ -99,6 +101,8 @@ const CORSA = 4.4;
 const SENSO = 0.0022;
 // quanto si gira con le frecce, in radianti al secondo: un giro in tre secondi
 const GIRO = 2.1;
+// quanto si alza lo sguardo con la levetta di destra spinta tutta, al secondo
+const ALZA = 1.2;
 const SALTO = 350;
 const PAGINA = "#d9cdb2";
 
@@ -1015,7 +1019,7 @@ function tramaInsegna(nome, carattere, tema) {
 
 // LA PORTA fra le due stanze: un arco a sesto acuto aperto su una luce,
 // rossa verso Warhammer e d'ambra verso la biblioteca, e il nome sopra
-function tramaPorta(verso, nome, carattere) {
+function tramaPorta(verso) {
   const c = tela(256, 512);
   const g = c.getContext("2d");
   const rossa = verso === "warhammer";
@@ -1064,19 +1068,8 @@ function tramaPorta(verso, nome, carattere) {
   g.quadraticCurveTo(236, 40, 236, 170);
   g.lineTo(236, 512);
   g.stroke();
-  // il nome, sulla soglia
-  g.fillStyle = "rgba(10,5,3,0.75)";
-  g.fillRect(30, 400, 196, 60);
-  g.fillStyle = ORO;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  let corpo = 30;
-  const testo = String(nome || "").toUpperCase();
-  do {
-    g.font = `600 ${corpo}px ${carattere}`;
-    corpo -= 1;
-  } while (corpo > 12 && g.measureText(testo).width > 180);
-  g.fillText(testo, 128, 431);
+  // il nome non sta sulla soglia: sta sopra la porta, nell'insegna (il
+  // lettore: «la scritta la terrei solo sopra»)
   return trama(c, false);
 }
 
@@ -1214,7 +1207,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   if (fu) colori = { ...colori, fondo: "#14121a", accento: "#f5c518", arcano: "#e0245e" };
   const temaQui = (x) => tm || temaDelLato(x);
   const rend = new WebGLRenderer({ canvas: telaScena, antialias: true, powerPreference: "high-performance" });
-  rend.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // la risoluzione la sceglie la sala (`lib/risoluzioneSala.js`): parte
+  // dallo schermo, o dal gradino che questa stanza aveva raggiunto
+  let risoluzione = risoluzioneDiPartenza(window.devicePixelRatio || 1, risoluzioneRicordata(p.stanza));
+  rend.setPixelRatio(risoluzione);
   rend.toneMapping = ACESFilmicToneMapping;
   rend.toneMappingExposure = 1.2;
 
@@ -1929,11 +1925,22 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     for (const t of tubi) t.dispose();
     scena.add(new Mesh(geo, matPietra));
     // la cornice in cima al muro, lo zoccolo in basso e l'occhio della cupola
-    for (const [r, y, spesso] of [[R - 0.1, SOFFITTO, 0.16], [R - 0.06, 0.25, 0.1], [(R - 0.15) * Math.cos(Math.PI / 2 - 0.08), SOFFITTO + (R - 0.15) * Math.sin(Math.PI / 2 - 0.08), 0.1]]) {
+    for (const [r, y, spesso] of [[R - 0.1, SOFFITTO, 0.16], [(R - 0.15) * Math.cos(Math.PI / 2 - 0.08), SOFFITTO + (R - 0.15) * Math.sin(Math.PI / 2 - 0.08), 0.1]]) {
       const anello = new Mesh(tieni(new TorusGeometry(r, spesso, 8, 96)), matPietra);
       anello.rotation.x = Math.PI / 2;
       anello.position.y = y;
       scena.add(anello);
+    }
+    // lo zoccolo, a pezzi fra una porta e l'altra (`zoccolo` della pianta):
+    // l'anello intero passava davanti alle porte. Un punto dell'arco sta a
+    // (sin a, cos a), il toro gira da (cos t, sin t): t = pi/2 - a
+    for (const z of p.zoccolo || []) {
+      const a0 = angoloDellArco(z.da);
+      const a1 = angoloDellArco(z.a);
+      const pezzo = new Mesh(tieni(new TorusGeometry(R - 0.06, 0.1, 8, Math.max(8, Math.ceil((a1 - a0) * 16)), a1 - a0)), matPietra);
+      pezzo.rotation.set(Math.PI / 2, 0, Math.PI / 2 - a1);
+      pezzo.position.y = 0.25;
+      scena.add(pezzo);
     }
   }
 
@@ -3078,7 +3085,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
 
   // ---- le porte fra le stanze --------------------------------------------
   // un arco di pietra nel muro dell'ingresso, aperto su una luce (rossa
-  // verso Warhammer), e il nome sulla soglia; chi ci spinge contro passa
+  // verso Warhammer), col nome sopra (un'insegna della pianta); chi ci spinge contro passa
   for (const porta of p.porte || []) {
     const alta = 2.4;
     // la porta guarda fuori lungo (nx, nz): l'arco sta un dito dentro dal
@@ -3088,7 +3095,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     const lx = porta.nz;
     const lz = -porta.nx;
     const sulla = dentro(0.03);
-    const luce = new Mesh(tieni(new PlaneGeometry(porta.largo, alta)), tieni(new MeshBasicMaterial({ map: tieni(tramaPorta(porta.verso, porta.nome, carattere)), transparent: true, fog: false })));
+    const luce = new Mesh(tieni(new PlaneGeometry(porta.largo, alta)), tieni(new MeshBasicMaterial({ map: tieni(tramaPorta(porta.verso)), transparent: true, fog: false })));
     luce.position.set(sulla.x, alta / 2, sulla.z);
     luce.rotation.y = ry;
     scena.add(luce);
@@ -3110,12 +3117,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       cubo(a - da + 0.9, 0.08, 0.24, matNero, (da + a) / 2, 3.11, zp);
       cubo(a - da + 0.3, 0.1, 0.12, matVermiglio, (da + a) / 2, 2.7, zp);
     }
-    const bagliore = new PointLight(new Color(porta.verso === STANZA.warhammer ? "#ff4a1a" : "#ffc070"), 3, 4, 2);
-    const avanti = dentro(0.6);
-    bagliore.position.set(avanti.x, 1.4, avanti.z);
-    bagliore.userData = { forza: 3, fase: 4.4 };
-    scena.add(bagliore);
-    lumi.push(bagliore);
+    // niente luce dietro la porta: brilla gia' da se' (la trama e' senza
+    // ombre), e nella rotonda erano quattro luci in piu' su undici, che ogni
+    // pixel della scena somma (il tablet del lettore: «l'ingresso lagga»)
   }
   let portaPassata = false;
 
@@ -3183,8 +3187,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   const tasti = new Set();
   // a dito il mouse non si blocca: si guarda trascinando e si prende toccando
   const stato = { bloccato: false, libero: dito || !("requestPointerLock" in telaScena) };
-  // la levetta (`lib/levetta.js`): quanto si va avanti e si gira, o niente
+  // le due levette (`lib/levetta.js`): la sinistra cammina (avanti e di
+  // lato), la destra gira e alza lo sguardo; null lasciate
   let spinta = null;
+  let sguardo = null;
   const diStato = () => su.stato?.({ ...stato });
 
   // ---- puntare e prendere -------------------------------------------------
@@ -3782,17 +3788,21 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   let prossimeScritte = 0;
   let quadro = null;
   let orologio = 0;
+  // i fotogrammi su cui si decide la risoluzione: si ricomincia a ogni gradino
+  let finestra = [];
   function passo(ora) {
     quadro = requestAnimationFrame(passo);
     const dt = Math.min(0.25, prima ? (ora - prima) / 1000 : 0.016);
     prima = ora;
     orologio += dt;
 
-    // la levetta gira come le frecce e cammina con la sua forza
-    const gira = spinta ? spinta.gira : (tasti.has("giraSinistra") ? 1 : 0) - (tasti.has("giraDestra") ? 1 : 0);
+    // la levetta di destra gira come le frecce e alza lo sguardo, quella di
+    // sinistra cammina con la sua forza
+    const gira = sguardo ? sguardo.gira : (tasti.has("giraSinistra") ? 1 : 0) - (tasti.has("giraDestra") ? 1 : 0);
     if (gira) imbardata += gira * GIRO * (vista / VISTA) * dt;
+    if (sguardo?.alza) beccheggio = tra(beccheggio + sguardo.alza * ALZA * (vista / VISTA) * dt, -1.45, 1.45);
     const va = spinta ? spinta.avanti : (tasti.has("avanti") ? 1 : 0) - (tasti.has("dietro") ? 1 : 0);
-    const lato = spinta ? 0 : (tasti.has("destra") ? 1 : 0) - (tasti.has("sinistra") ? 1 : 0);
+    const lato = spinta ? spinta.lato : (tasti.has("destra") ? 1 : 0) - (tasti.has("sinistra") ? 1 : 0);
     const svelto = (tasti.has("corsa") || spinta?.corsa ? CORSA : PASSO) * (chino ? 0.45 : 1);
     const altezza = chino ? ACCOVACCIATO : OCCHI;
     occhi = calmo ? altezza : occhi + (altezza - occhi) * Math.min(1, dt * 7);
@@ -3874,6 +3884,16 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     // i fotogrammi della visita (`lib/fotogrammiSala.js`), dopo il primo
     // secondo, che compila le ombre e carica le scritte
     if (orologio > 1 && tempiQuadri.length < 20000) tempiQuadri.push(dt * 1000);
+    if (orologio > 1) {
+      finestra.push(dt * 1000);
+      const dopo = prossimaRisoluzione(finestra, risoluzione);
+      if (dopo !== risoluzione) {
+        risoluzione = dopo;
+        rend.setPixelRatio(dopo);
+        ricordaRisoluzione(p.stanza, dopo);
+        finestra = [];
+      } else if (finestra.length >= FINESTRA_RISOLUZIONE) finestra = [];
+    }
     su.quadro?.(dt);
   }
 
@@ -3890,6 +3910,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     prima = 0;
     tasti.clear();
     spinta = null;
+    sguardo = null;
     dito1 = null;
     ascolta(false);
     // tolto l'ascolto, il cambio di blocco non arriverebbe più: si dice qui
@@ -3926,11 +3947,16 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       if (!si) {
         tasti.clear();
         spinta = null;
+        sguardo = null;
       }
     },
-    // la levetta a dito: la spinta di `spintaDellaLevetta`, o null lasciata
+    // le levette a dito: la spinta di `spintaDellaLevetta` e lo sguardo di
+    // `sguardoDellaLevetta`, o null lasciate
     levetta(s) {
       spinta = comandi && s ? s : null;
+    },
+    sguardo(s) {
+      sguardo = comandi && s ? s : null;
     },
     // abbassarsi e rialzarsi, come C
     abbassa() {
