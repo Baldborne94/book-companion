@@ -8,7 +8,7 @@ import { retroDelLibro } from "../lib/retroSala.js";
 import { getFile } from "../lib/bookStore.js";
 import { creaSala } from "../lib/sala3d.js";
 import { getProgress, getStatus, getFinished } from "../lib/library.js";
-import { statisticheSala } from "../lib/statisticheSala.js";
+import { statisticheSala, statisticheWarhammer } from "../lib/statisticheSala.js";
 import { miniaturaDi } from "./BookCover.jsx";
 
 // LA SALA: la biblioteca in cui si cammina. La pianta la decide
@@ -156,7 +156,10 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
         try {
           scena = creaSala(tela.current, viaPorta ? { ...p, partenza: p.arrivo } : p, {
             // le statistiche sui leggii della sala di lettura
-            statistiche: statisticheSala(libri.current, { statoDi: getStatus, finitoIl: getFinished }),
+            // (nella stanza di Warhammer solo i suoi libri, per metà e per serie)
+            statistiche: warhammer
+              ? statisticheWarhammer(libri.current, { lato: latoWarhammer, statoDi: getStatus, finitoIl: getFinished })
+              : statisticheSala(libri.current, { statoDi: getStatus, finitoIl: getFinished }),
             colori: { fondo: C.bg, accento: C.accent, arcano: C.arcane },
             carattere: FONT_TITLE,
             calmo: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,

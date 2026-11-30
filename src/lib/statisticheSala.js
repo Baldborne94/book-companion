@@ -84,3 +84,65 @@ export function statisticheSala(libri = [], { statoDi = () => "unread", finitoIl
   };
   return [primo, secondo, terzo];
 }
+
+// I LEGGII DELLA STANZA DI WARHAMMER (il lettore: «mettici solo le info
+// inerenti al Warhammer, non tutto»): gli stessi tre leggii sui soli libri
+// della stanza, e dove nella biblioteca ci sono generi e saghe qui ci sono
+// le metà e le serie (la saga è per tutti «Warhammer 40K»). `lato(libro)`
+// dice la metà, come `latoWarhammer` (la pianta ne decide il posto).
+export const SENZA_SERIE = "Romanzi a sé";
+export function statisticheWarhammer(libri = [], { lato, statoDi = () => "unread", finitoIl = () => 0, oggi = Date.now() } = {}) {
+  const tuoi = libri.filter((b) => posseduto(b) && lato(b));
+  const letto = (b) => statoDi(b.id) === "read";
+  const letti = tuoi.filter(letto);
+  const anno = new Date(oggi).getFullYear();
+  const questAnno = letti.filter((b) => {
+    const t = finitoIl(b.id);
+    return t > 0 && new Date(t).getFullYear() === anno;
+  }).length;
+  const lettura = tuoi.filter((b) => statoDi(b.id) === "reading").length;
+  const meta = (id) => `${letti.filter((b) => lato(b) === id).length} di ${tuoi.filter((b) => lato(b) === id).length}`;
+  const primo = {
+    titolo: "I tuoi Warhammer",
+    righe: [
+      `${quanti(letti.length, "letto", "letti")} su ${tuoi.length}`,
+      `${quanti(questAnno, "finito", "finiti")} nel ${anno}`,
+      `${quanti(lettura, "in lettura", "in lettura")}`,
+      `40K ${meta("40k")} · Fantasy ${meta("fantasy")}`,
+    ],
+  };
+
+  const serie = new Map();
+  for (const b of tuoi) {
+    const nome = String(b.series || "").trim();
+    if (!nome) continue;
+    const k = nucleoSerie(nome) || nome.toLowerCase();
+    const s = serie.get(k) || { nome, volumi: 0, letti: 0 };
+    s.volumi += 1;
+    if (letto(b)) s.letti += 1;
+    serie.set(k, s);
+  }
+  const tutte = [...serie.values()].sort((a, b) => b.volumi - a.volumi || a.nome.localeCompare(b.nome, "it"));
+  const soli = tuoi.filter((b) => !String(b.series || "").trim()).length;
+  const secondo = {
+    titolo: "Le serie",
+    righe: tutte.length || soli
+      ? [...tutte.slice(0, 6).map((s) => `${s.nome}: ${s.letti} di ${s.volumi}`), ...(soli ? [`${SENZA_SERIE}: ${soli}`] : [])]
+      : ["Nessun libro di Warhammer"],
+  };
+
+  const complete = tutte.filter((s) => s.volumi > 1 && s.letti === s.volumi);
+  const iniziate = tutte.filter((s) => s.letti > 0 && s.letti < s.volumi).length;
+  const vecchio = tuoi.filter((b) => Number(b.addedAt) > 0).sort((a, b) => a.addedAt - b.addedAt)[0];
+  const terzo = {
+    titolo: "Le tue serie",
+    righe: [
+      `${quanti(complete.length, "serie completa", "serie complete")}`,
+      ...complete.slice(0, 2).map((s) => `✦ ${s.nome}`),
+      `${quanti(iniziate, "iniziata", "iniziate")}`,
+      ...(tutte[0] ? [`La più lunga: ${tutte[0].nome} (${tutte[0].volumi})`] : []),
+      ...(vecchio ? [`Da più tempo qui: ${vecchio.title}`] : []),
+    ],
+  };
+  return [primo, secondo, terzo];
+}
