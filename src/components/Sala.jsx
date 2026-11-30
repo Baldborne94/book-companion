@@ -216,16 +216,17 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             poster: !aTema
               ? null
               : warhammer
-              ? (lati) =>
+              ? (lati, arrivato) =>
                   posterDellaStanza({
                     lati,
+                    arrivato,
                     scelte40k: urlDi("p40k"),
                     scelteFantasy: urlDi("pfan"),
                     libri40k: suoi.filter((b) => latoWarhammer(b) === "40k"),
                     libriFantasy: suoi.filter((b) => latoWarhammer(b) === "fantasy"),
                     copertina: (libro) => miniaturaDi(libro),
                   })
-              : (lati) => posterDellaStanza({ lati, tutta: { scelte: postiDellaStanza(p.stanza).filter((x) => !x.uno).flatMap((x) => urlDi(x.id)), libri: suoi }, copertina: (libro) => miniaturaDi(libro) }),
+              : (lati, arrivato) => posterDellaStanza({ lati, arrivato, tutta: { scelte: postiDellaStanza(p.stanza).filter((x) => !x.uno).flatMap((x) => urlDi(x.id)), libri: suoi }, copertina: (libro) => miniaturaDi(libro) }),
             su: {
               stato: (s) => {
                 if (!s.bloccato) sbloccatoAlle.current = Date.now();

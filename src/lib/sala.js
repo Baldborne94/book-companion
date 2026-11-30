@@ -660,7 +660,12 @@ function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [], file = [], conf
   // porta non lo scrive piu' sulla soglia (il lettore: «la scritta la terrei
   // solo sopra»)
   for (const x of porte) metti({ muro: "ingresso", cosa: "insegna", nome: NOMI_DELLE_STANZE[x.verso], x: x.x, y: 3.1, w: 1.5, h: 0.5 });
-  for (const lato of [-1, 1]) metti({ muro: "ingresso", cosa: "stendardo", lato, x: lato * 1.34, y: 2.15, w: 0.8, h: 2 });
+  // nella fumetteria al posto degli stendardi le scritte dei fumetti
+  // («BAM!», «POW!»: `boom`, il numero sceglie la parola), come sui muri dei
+  // locali nerd che il lettore ha mandato
+  const fu = stanza === STANZA.fumetti;
+  let botti = 0;
+  for (const lato of [-1, 1]) metti(fu ? { muro: "ingresso", cosa: "boom", n: botti++, lato, x: lato * 1.3, y: 2.2, w: 0.9, h: 0.75 } : { muro: "ingresso", cosa: "stendardo", lato, x: lato * 1.34, y: 2.15, w: 0.8, h: 2 });
   // i quadri delle stanze a tema: in fondo sopra gli scaffali, all'ingresso
   // sopra la porta e di fronte, e lungo i muri di lato
   const quadri = () => {
@@ -690,7 +695,7 @@ function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [], file = [], conf
     if (stanza === STANZA.libri) metti({ muro: "fondo", cosa: "camino", x: 0, y: CAMINO.alto / 2, w: CAMINO.largo, h: CAMINO.alto });
     else if (stanza === STANZA.fumetti) metti({ muro: "fondo", cosa: "neon", x: 0, y: 2.0, w: 1.8, h: 0.6 });
     else metti({ muro: "fondo", cosa: "finestra", x: 0, y: 1.95, w: 1.7, h: 2.5 });
-    for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "stendardo", lato, x: lato * 1.4, y: 2.35, w: 0.5, h: 1.24 });
+    for (const lato of [-1, 1]) metti(fu ? { muro: "fondo", cosa: "boom", n: botti++, lato, x: lato * 1.55, y: 2.1, w: 0.9, h: 0.75 } : { muro: "fondo", cosa: "stendardo", lato, x: lato * 1.4, y: 2.35, w: 0.5, h: 1.24 });
     if (stanza !== STANZA.biblioteca) {
       // l'emblema scelto dal lettore sopra la finestra (sopra il camino, l'insegna)
       sopra({ muro: "fondo", cosa: "emblema", lato: 0, x: 0, w: 1.3, h: 1.3 });
@@ -918,7 +923,10 @@ function rotonda(quanti) {
 
 export const ARREDI = {
   [STANZA.libri]: { tavolo: "scrittoio", seduta: "poltrona", accanto: "mappamondo", angolo: "pila" },
-  [STANZA.fumetti]: { tavolo: "bancone", seduta: "pouf", accanto: "espositore", angolo: "scatoloni" },
+  // L'ANGOLO DEI FUMETTI (il lettore: «non vederlo come negozio ma come aria
+  // fumetti nerd», e pouf e scatoloni «non mi piacciono»): il tavolo nero
+  // con gli albi aperti, le sedie, le vetrine illuminate con le copertine
+  [STANZA.fumetti]: { tavolo: "tavolone", seduta: "sedia", accanto: "vetrina" },
   [STANZA.manga]: { tavolo: "tavolino", seduta: "cuscino", accanto: "ciliegio", angolo: "bonsai" },
   // nella stanza di Warhammer ogni meta' della sala di lettura ha i suoi (il
   // lettore: «rendiamola più ricca», e la sala di lettura «divisa in due»):
@@ -1038,12 +1046,12 @@ function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zona
   // GLI ARREDI DI OGNI STANZA (`ARREDI`): la biblioteca del vecchio mago
   // nella sala dei Libri (il lettore: «una libreria antica dove Gandalf si
   // metterebbe a leggere le sue opere preferite»: scrittoi, pile di tomi,
-  // mappamondi, poltrone), la fumetteria americana coi Fumetti (bancone,
-  // espositori girevoli, pouf, scatoloni), la sala da tè dei Manga, i
+  // mappamondi, poltrone), l'angolo dei fumetti (il tavolo nero, le sedie,
+  // le vetrine illuminate), la sala da tè dei Manga, i
   // bracieri di Warhammer
   const mg = stanza === STANZA.manga;
   const mezzo = (zFila(0) + 1.4 + SALA_LETTURA) / 2;
-  const MEZZO_SEDUTA = { cuscino: 0.32, pouf: 0.36, sgabello: 0.3 };
+  const MEZZO_SEDUTA = { cuscino: 0.32, sedia: 0.3, sgabello: 0.3 };
   const seduta = (lato, verso, dz) => {
     const tipo = arrediDi(stanza, lato).seduta;
     return { tipo, x: lato * (mezza + 1.6), z: mezzo + dz, mezzo: MEZZO_SEDUTA[tipo] || 0.42, verso };
