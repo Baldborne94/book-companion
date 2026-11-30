@@ -8,8 +8,8 @@
 import { getAux, putAux, removeAux, chiaviAuxPrefisso } from "./bookStore.js";
 
 // i posti di ogni stanza a tema: nella stanza di Warhammer un emblema e i
-// poster per meta', in quella dei Manga un emblema e i poster per tutta la
-// stanza (`lato` 0)
+// poster per meta', nelle altre (Manga, Libri, Fumetti) un emblema e i
+// poster per tutta la stanza (`lato` 0); la rotonda non ne ha
 export const POSTI_IMMAGINE = [
   { id: "em40k", stanza: "warhammer", nome: "L'emblema del 40K", lato: -1, uno: true },
   { id: "emfan", stanza: "warhammer", nome: "L'emblema del Fantasy", lato: 1, uno: true },
@@ -17,6 +17,10 @@ export const POSTI_IMMAGINE = [
   { id: "pfan", stanza: "warhammer", nome: "I poster del Fantasy", lato: 1, uno: false },
   { id: "emmanga", stanza: "manga", nome: "L'emblema dei Manga", lato: 0, uno: true },
   { id: "pmanga", stanza: "manga", nome: "I poster dei Manga", lato: 0, uno: false },
+  { id: "emlibri", stanza: "libri", nome: "L'emblema della sala dei Libri", lato: 0, uno: true },
+  { id: "plibri", stanza: "libri", nome: "I quadri della sala dei Libri", lato: 0, uno: false },
+  { id: "emfumetti", stanza: "fumetti", nome: "L'insegna della fumetteria", lato: 0, uno: true },
+  { id: "pfumetti", stanza: "fumetti", nome: "I poster della fumetteria", lato: 0, uno: false },
 ];
 export const postiDellaStanza = (stanza) => POSTI_IMMAGINE.filter((x) => x.stanza === stanza);
 export const LATO_IMMAGINE_STANZA = 1024;

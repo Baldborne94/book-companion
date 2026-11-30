@@ -166,12 +166,14 @@ export function statisticheWarhammer(libri = [], { lato, statoDi = () => "unread
 // la stanza dei Manga: per serie, che di un manga è la saga; `manga(libro)`
 // dice chi sta nella stanza (la pianta lo decide col tipo)
 export const MANGA_SINGOLI = "Volumi singoli";
-export function statisticheManga(libri = [], { manga, statoDi = () => "unread", finitoIl = () => 0, oggi = Date.now() } = {}) {
+// le stesse pagine nella fumetteria, coi soli fumetti
+export const FUMETTI_SINGOLI = "Albi singoli";
+export function statisticheManga(libri = [], { manga, statoDi = () => "unread", finitoIl = () => 0, oggi = Date.now(), titolo = "I tuoi manga", senza = MANGA_SINGOLI } = {}) {
   const tuoi = libri.filter((b) => posseduto(b) && manga(b));
   return statisticheDelleSerie(tuoi, {
-    titolo: "I tuoi manga",
+    titolo,
     serieDi: (b) => b.saga || b.series,
-    senza: MANGA_SINGOLI,
+    senza,
     statoDi,
     finitoIl,
     oggi,

@@ -5263,6 +5263,14 @@ const SCENE = [
           }
           const sala = p.locator("canvas[aria-label='La sala della biblioteca']").locator("..");
           await finche(() => sala.getByRole("button", { name: "Entra", exact: true }).count(), 30000, `${come}: la sala non si apre`);
+          // SI ENTRA NELLA ROTONDA (il lettore: «una grossa sala circolare
+          // dove entrare… e poi 4 porte»): niente scaffali, e i libri stanno
+          // nella sala dei Libri, che la mappa porta
+          if (!/1 volume nella biblioteca/.test(await sala.innerText())) throw new Error(`${come}: la sala non comincia dalla rotonda: ${(await sala.innerText()).replace(/\s+/g, " ").slice(0, 200)}`);
+          if (await sala.getByRole("button", { name: "Per autore", exact: true }).count()) throw new Error(`${come}: nella rotonda, senza scaffali, si sceglie come disporli`);
+          await sala.getByRole("button", { name: /Vai nella sala dei Libri/ }).first().click();
+          await finche(() => sala.getByRole("heading", { name: "La sala dei Libri" }).count(), 30000, `${come}: la mappa non porta nella sala dei Libri`);
+          await finche(() => sala.getByRole("button", { name: /^(Entra|Riprendi)$/ }).count(), 30000, `${come}: la sala dei Libri non si apre`);
           // la seconda volta per autore (chiesto dal lettore: «scegli se vedere
           // gli scaffali per autore, saghe e libri singoli, o per genere»): la
           // sala si ricostruisce, e la scelta si ricorda
@@ -5362,12 +5370,13 @@ const SCENE = [
     },
   },
   {
-    // LA STANZA DI WARHAMMER (chiesta dal lettore: «una sua stanza che quando
-    // entri hai solo Warhammer»): i libri del 40K lasciano la sala grande per
-    // la loro stanza, ci si va dalla mappa, e la porta riporta indietro a
-    // piedi. E LA STANZA DEI MANGA («passiamo alla stanza dei manga»): i manga
-    // lasciano la sala grande per la loro, la porta a destra dell'ingresso
-    nome: "le stanze di Warhammer e dei Manga: ognuna ha i suoi libri, ci si va dalla mappa e si torna a piedi dalla porta",
+    // LA ROTONDA E LE QUATTRO STANZE (il lettore: «una grossa sala circolare
+    // dove entrare con lo stile di adesso e poi 4 porte per warhammer, manga,
+    // libri, fumetti»): ogni stanza ha i suoi libri, ci si va dalla mappa, e
+    // la porta riporta a piedi nella rotonda. Prima la stanza di Warhammer
+    // («una sua stanza che quando entri hai solo Warhammer»), poi quella dei
+    // Manga, la sala dei Libri e la fumetteria, che senza fumetti lo dice
+    nome: "la rotonda e le stanze: ognuna ha i suoi libri, ci si va dalla mappa e si torna a piedi dalla porta",
     async fai() {
       const avvio = await lanciaBrowser(["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]);
       if (avvio.saltato) throw new Error(avvio.saltato);
@@ -5384,9 +5393,17 @@ const SCENE = [
         const sala = p.locator("canvas[aria-label='La sala della biblioteca']").locator("..");
         await finche(() => sala.getByRole("button", { name: "Entra", exact: true }).count(), 30000, "la sala non si apre");
         const testo = (await sala.innerText()).replace(/\s+/g, " ");
-        if (!/1 libro sugli scaffali/.test(testo)) throw new Error(`nella sala grande c'è ancora il libro del 40K: ${testo.slice(0, 200)}`);
-        if (!/hanno una stanza loro/.test(testo)) throw new Error("la sala grande non dice della stanza di Warhammer");
-        if (!/la porta a destra/.test(testo)) throw new Error("la sala grande non dice della stanza dei Manga");
+        if (!/3 volumi nella biblioteca/.test(testo)) throw new Error(`la rotonda non conta la biblioteca intera: ${testo.slice(0, 200)}`);
+        if (!/a destra i Manga.*a sinistra Warhammer/.test(testo)) throw new Error("la rotonda non dice dove portano le porte");
+        for (const vai of [/Vai nella sala dei Libri/, /Vai nella fumetteria/, /Vai nella stanza di Warhammer/, /Vai nella stanza dei Manga/]) if (!(await sala.getByRole("button", { name: vai }).count())) throw new Error(`la rotonda non porta dove dice: ${vai}`);
+        // la fumetteria, senza fumetti: lo dice, senza zeri, e si torna nella rotonda
+        await sala.getByRole("button", { name: /Vai nella fumetteria/ }).first().click();
+        await finche(() => sala.getByRole("heading", { name: "La fumetteria" }).count(), 30000, "la mappa non porta nella fumetteria");
+        await finche(() => sala.getByRole("button", { name: /^(Entra|Riprendi)$/ }).count(), 30000, "la fumetteria non si apre");
+        const vuota = (await sala.innerText()).replace(/\s+/g, " ");
+        if (!/Gli scaffali sono vuoti: i fumetti/.test(vuota) || /\b0 fumetti/.test(vuota)) throw new Error(`la fumetteria vuota non lo dice: ${vuota.slice(0, 200)}`);
+        await sala.getByRole("button", { name: /Torna nella rotonda/ }).first().click();
+        await finche(() => sala.getByRole("heading", { name: "La biblioteca" }).count(), 30000, "dalla fumetteria non si torna nella rotonda");
         await sala.getByRole("button", { name: /Vai nella stanza di Warhammer/ }).first().click();
         await finche(() => sala.getByRole("heading", { name: "La stanza di Warhammer" }).count(), 30000, "la mappa non porta nella stanza di Warhammer");
         await finche(async () => /1 libro di Warhammer/.test(await sala.innerText()), 10000, "la stanza non dice il suo libro");
@@ -5408,7 +5425,7 @@ const SCENE = [
         await finche(() => sala.getByRole("heading", { name: "La stanza dei Manga" }).count(), 10000, "la mappa non dice la stanza dei Manga");
         // la stanza va in ordine alfabetico: una serie corta da sola ha il suo nome
         if (!(await sala.getByRole("button", { name: /^Kingdom/ }).count())) throw new Error("la mappa della stanza dei Manga non porta a Kingdom");
-        if (!(await sala.getByRole("button", { name: /Torna nella biblioteca/ }).count())) throw new Error("dalla stanza dei Manga la mappa non riporta alla biblioteca");
+        if (!(await sala.getByRole("button", { name: /Torna nella rotonda/ }).count())) throw new Error("dalla stanza dei Manga la mappa non riporta alla rotonda");
         await sala.getByRole("button", { name: "Resta dove sei" }).click();
         await finche(async () => !(await sala.getByRole("heading", { name: "La stanza dei Manga" }).count()), 10000, "il pannello della stanza dei Manga non se ne va");
         await p.keyboard.down("ArrowDown");
@@ -5417,6 +5434,13 @@ const SCENE = [
         await finche(() => sala.getByRole("button", { name: "Mappa" }).count(), 30000, "attraversata la porta dei Manga, la sala non torna");
         await sala.getByRole("button", { name: "Mappa" }).click();
         await finche(() => sala.getByRole("button", { name: /Vai nella stanza dei Manga/ }).count(), 10000, "a piedi dalla porta dei Manga non si torna nella biblioteca");
+        // la sala dei Libri: il solo romanzo, senza il 40K e senza il manga
+        await sala.getByRole("button", { name: /Vai nella sala dei Libri/ }).first().click();
+        await finche(async () => (await sala.getByRole("button", { name: "Mappa" }).count()) && !(await sala.getByRole("button", { name: /Vai nella sala dei Libri/ }).count()), 30000, "la mappa non porta nella sala dei Libri");
+        await sala.getByRole("button", { name: "Mappa" }).click();
+        await finche(() => sala.getByRole("heading", { name: "La sala dei Libri" }).count(), 10000, "la mappa non dice la sala dei Libri");
+        const reparti = await sala.getByRole("button", { name: /^Senza genere/ }).allInnerTexts();
+        if (reparti.length !== 1 || !/\b1$/.test(reparti[0].replace(/\s+/g, " ").trim())) throw new Error(`nella sala dei Libri non c'è il solo romanzo: ${(await sala.innerText()).replace(/\s+/g, " ").slice(0, 200)}`);
         await d.ctx.close();
         return { guasti: d.guasti };
       } finally {

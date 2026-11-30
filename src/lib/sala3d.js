@@ -6,8 +6,11 @@ import {
   ACESFilmicToneMapping,
   AdditiveBlending,
   BoxGeometry,
+  BackSide,
   BufferGeometry,
   CanvasTexture,
+  CatmullRomCurve3,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   DirectionalLight,
@@ -31,6 +34,7 @@ import {
   Quaternion,
   Raycaster,
   RepeatWrapping,
+  RingGeometry,
   Scene,
   SphereGeometry,
   Sprite,
@@ -67,8 +71,13 @@ import {
   COSA_TARGA,
   SU_DAI_DORSI,
   STANZA,
+  posaSullArco,
+  ALBERO,
   ALTO_SHOJI,
   TRAVE_SHOJI,
+  ALTO_BOISERIE,
+  CAMINO,
+  NOMI_DELLE_STANZE,
   portaToccata,
 } from "./sala.js";
 
@@ -435,7 +444,126 @@ export const temaDelLato = (x) => TEMI_WARHAMMER[x < 0 ? -1 : 1];
 // (scelta del lettore: shoji di carta con le grate di legno chiaro, tatami,
 // lanterne di carta rosse, petali di ciliegio, la luna dietro la finestra di
 // carta; tutto disegnato qui, nessuna immagine)
-export const TEMA_MANGA = { luce: "#ffb070", panno: ["#2b3d70", "#131a36"], metallo: "#3a2416", muro: "#7a6a58", pietra: "#5c3b22", legno: [0.78, 0.64, 0.46], fuoco: "#ff9a5a", brace: "#f7b6c8" };
+export const TEMA_MANGA = { nome: "Manga", emblema: "emmanga", opaco: true, luce: "#ffb070", panno: ["#2b3d70", "#131a36"], metallo: "#3a2416", muro: "#7a6a58", pietra: "#5c3b22", legno: [0.78, 0.64, 0.46], fuoco: "#ff9a5a", brace: "#f7b6c8" };
+// LA SALA DEI LIBRI: la biblioteca del vecchio mago (il lettore: «qualcosa
+// che ricordi una libreria antica dove Gandalf si metterebbe a leggere le sue
+// opere preferite»): legno scuro di noce, boiserie, ottone, il camino in
+// fondo, la luce calda delle candele, panni color notte
+export const TEMA_LIBRI = { nome: "Libri", emblema: "emlibri", luce: "#ffa850", panno: ["#3a2a5c", "#171030"], metallo: "#b8924e", muro: "#5a4230", pietra: "#4a3020", legno: [0.46, 0.31, 0.2], fuoco: "#ff8a3a", brace: "#ffc070" };
+// LA FUMETTERIA: un negozio americano di fumetti (scelto dal lettore):
+// mattoni, pavimento a scacchi, scaffali neri, tubi al neon sul soffitto,
+// l'insegna al neon in fondo, i colori dei fumetti sui panni
+export const TEMA_FUMETTI = { nome: "Fumetti", emblema: "emfumetti", opaco: true, luce: "#f2f4ff", panno: ["#d22a2a", "#8e1a1a"], metallo: "#f5c518", cornice: "#151518", muro: "#8a3a2a", pietra: "#26262c", legno: [0.3, 0.3, 0.34], fuoco: "#ff3d8a", brace: "#5ee0ff" };
+
+// la boiserie: pannelli di noce col bordo in rilievo e il corrimano sopra
+function tramaBoiserie() {
+  const c = tela(256, 256);
+  const g = c.getContext("2d");
+  const r = caso(5);
+  g.fillStyle = "#3a2516";
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 120; i++) {
+    g.fillStyle = `rgba(${r() < 0.5 ? "20,10,4" : "120,80,46"},${0.05 + r() * 0.08})`;
+    g.fillRect(0, r() * 256, 256, 1 + r() * 2);
+  }
+  // il pannello: luce in alto a sinistra, ombra in basso a destra
+  g.fillStyle = "#4a3020";
+  g.fillRect(28, 40, 200, 186);
+  g.fillStyle = "rgba(255,220,170,0.18)";
+  g.fillRect(28, 40, 200, 6);
+  g.fillRect(28, 40, 6, 186);
+  g.fillStyle = "rgba(0,0,0,0.45)";
+  g.fillRect(28, 220, 200, 6);
+  g.fillRect(222, 40, 6, 186);
+  g.strokeStyle = "rgba(0,0,0,0.35)";
+  g.lineWidth = 2;
+  g.strokeRect(44, 56, 168, 154);
+  // il corrimano
+  g.fillStyle = "#2a1a0e";
+  g.fillRect(0, 0, 256, 18);
+  g.fillStyle = "rgba(255,210,150,0.2)";
+  g.fillRect(0, 0, 256, 3);
+  return trama(c);
+}
+
+// i mattoni della fumetteria, a corsi sfalsati
+function tramaMattoni() {
+  const c = tela(256, 256);
+  const g = c.getContext("2d");
+  const r = caso(17);
+  g.fillStyle = "#3a2a24";
+  g.fillRect(0, 0, 256, 256);
+  const alto = 32;
+  for (let riga = 0; riga < 8; riga++) {
+    const da = riga % 2 ? -32 : 0;
+    for (let x = da; x < 256; x += 64) {
+      const v = 0.8 + r() * 0.35;
+      g.fillStyle = `rgb(${Math.round(150 * v)},${Math.round(62 * v)},${Math.round(44 * v)})`;
+      g.fillRect(x + 3, riga * alto + 3, 58, alto - 6);
+      g.fillStyle = `rgba(0,0,0,${r() * 0.18})`;
+      g.fillRect(x + 3 + r() * 40, riga * alto + 3 + r() * 18, 6 + r() * 14, 3 + r() * 6);
+    }
+  }
+  return trama(c);
+}
+
+// il pavimento a scacchi bianchi e neri, un po' consumato
+function tramaScacchi() {
+  const c = tela(256, 256);
+  const g = c.getContext("2d");
+  const r = caso(29);
+  for (let i = 0; i < 2; i++)
+    for (let j = 0; j < 2; j++) {
+      g.fillStyle = (i + j) % 2 ? "#1a1a1e" : "#e4e0d6";
+      g.fillRect(i * 128, j * 128, 128, 128);
+    }
+  for (let i = 0; i < 400; i++) {
+    g.fillStyle = `rgba(${r() < 0.5 ? "0,0,0" : "255,255,255"},${r() * 0.05})`;
+    g.fillRect(r() * 256, r() * 256, 4 + r() * 20, 1 + r() * 3);
+  }
+  g.strokeStyle = "rgba(0,0,0,0.35)";
+  g.lineWidth = 2;
+  for (const k of [0, 128]) {
+    g.beginPath();
+    g.moveTo(k, 0);
+    g.lineTo(k, 256);
+    g.moveTo(0, k);
+    g.lineTo(256, k);
+    g.stroke();
+  }
+  return trama(c);
+}
+
+// L'INSEGNA AL NEON della fumetteria: il nome della stanza in tubi rosa,
+// dentro un riquadro azzurro, col bagliore attorno
+function tramaNeon(nome, carattere) {
+  const c = tela(720, 240);
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, 720, 240);
+  g.lineJoin = "round";
+  const tubo = (disegna, colore) => {
+    for (const [blur, larg, alfa] of [[28, 10, 0.55], [12, 6, 0.85], [0, 3, 1]]) {
+      g.shadowColor = colore;
+      g.shadowBlur = blur;
+      g.globalAlpha = alfa;
+      g.lineWidth = larg;
+      g.strokeStyle = blur ? colore : "#ffffff";
+      disegna();
+    }
+    g.globalAlpha = 1;
+    g.shadowBlur = 0;
+  };
+  tubo(() => {
+    g.beginPath();
+    g.roundRect(26, 26, 668, 188, 30);
+    g.stroke();
+  }, "#3fd8ff");
+  const { righe, corpo } = righeDelNome(g, nome.toUpperCase(), carattere, 560, { da: 120, a: 40, max: 1 });
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  tubo(() => g.strokeText(righe[0] || "", 360, 124), "#ff3d9a");
+  return trama(c, false);
+}
 
 // lo shoji: carta chiara con le fibre, la grata di legno, lo zoccolo pieno
 function tramaShoji() {
@@ -813,10 +941,19 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   const wh = p.stanza === STANZA.warhammer;
   // E LA STANZA DEI MANGA i suoi: la notte, il legno, la carta, il rosso delle lanterne
   const mg = p.stanza === STANZA.manga;
-  const aTema = wh || mg;
+  // la biblioteca del vecchio mago (i Libri) e la fumetteria (i Fumetti)
+  const lb = p.stanza === STANZA.libri;
+  const fu = p.stanza === STANZA.fumetti;
+  // il tema di una stanza con un tema solo (in quella di Warhammer ogni meta' ha il suo)
+  const tm = mg ? TEMA_MANGA : lb ? TEMA_LIBRI : fu ? TEMA_FUMETTI : null;
+  const aTema = wh || !!tm;
+  // LA ROTONDA D'INGRESSO: un muro tondo (`cerchio` della pianta) e la cupola
+  const tondo = !!p.cerchio;
   if (wh) colori = { ...colori, fondo: "#0c0605", accento: ORO, arcano: "#a3241a" };
   if (mg) colori = { ...colori, fondo: "#0d0b12", accento: "#e8c27a", arcano: "#d8455a" };
-  const temaQui = (x) => (mg ? TEMA_MANGA : temaDelLato(x));
+  if (lb) colori = { ...colori, fondo: "#0e0906", accento: "#d9a95a", arcano: "#6a4aa8" };
+  if (fu) colori = { ...colori, fondo: "#14121a", accento: "#f5c518", arcano: "#e0245e" };
+  const temaQui = (x) => tm || temaDelLato(x);
   const rend = new WebGLRenderer({ canvas: telaScena, antialias: true, powerPreference: "high-performance" });
   rend.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   rend.toneMapping = ACESFilmicToneMapping;
@@ -860,24 +997,61 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     scena.add(m);
     return m;
   };
-  if (mg) {
+  const muroDi = (tinta) => tieni(new MeshLambertMaterial({ map: intonaco, color: new Color(colori.fondo).lerp(new Color(tinta), 0.55) }));
+  const SOFFITTO = p.soffitto;
+  if (tondo) {
+    // il pavimento tondo, a raggiera attorno all'albero; il muro tondo, e
+    // sopra la cupola col cielo di notte
+    const R = p.cerchio.r;
+    assi.repeat.set((2 * R) / 2.4, (2 * R) / 2.4);
+    const pavimento = new Mesh(tieni(new CircleGeometry(R, 72)), tieni(new MeshStandardMaterial({ map: assi, roughness: 0.62, metalness: 0 })));
+    pavimento.rotation.x = -Math.PI / 2;
+    scena.add(pavimento);
+    for (const [da, a, y] of [[ALBERO.raggio + 0.25, ALBERO.raggio + 0.4, 0.004], [R - 1.2, R - 1.05, 0.004]]) {
+      const anello = new Mesh(tieni(new RingGeometry(da, a, 72)), tieni(new MeshStandardMaterial({ color: new Color(colori.accento).multiplyScalar(0.7), roughness: 0.4, metalness: 0.6 })));
+      anello.rotation.x = -Math.PI / 2;
+      anello.position.y = y;
+      scena.add(anello);
+    }
+    intonaco.repeat.set(12, Math.max(2, Math.round(SOFFITTO / 1.8)));
+    const muro = new Mesh(tieni(new CylinderGeometry(R, R, SOFFITTO, 96, 1, true)), tieni(new MeshLambertMaterial({ map: intonaco, color: new Color(colori.fondo).lerp(new Color("#8a7c6c"), 0.55), side: BackSide })));
+    muro.position.y = SOFFITTO / 2;
+    scena.add(muro);
+    const cielo = tieni(tramaCielo(colori.fondo, colori.accento, colori.arcano));
+    cielo.repeat.set(4, 2);
+    const cupola = new Mesh(tieni(new SphereGeometry(R, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2)), tieni(new MeshBasicMaterial({ map: cielo, side: BackSide, fog: false })));
+    cupola.position.y = SOFFITTO;
+    scena.add(cupola);
+  } else {
+  if (fu) {
+    const scacchi = tieni(tramaScacchi());
+    scacchi.anisotropy = anis;
+    scacchi.repeat.set(larga / 1.2, lunga / 1.2);
+    piano(larga, lunga, tieni(new MeshStandardMaterial({ map: scacchi, roughness: 0.35, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
+  } else if (mg) {
     const tatami = tieni(tramaTatami());
     tatami.anisotropy = anis;
     tatami.repeat.set(larga / 1.8, lunga / 1.8);
     piano(larga, lunga, tieni(new MeshStandardMaterial({ map: tatami, roughness: 0.9, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
   } else piano(larga, lunga, tieni(new MeshStandardMaterial({ map: assi, roughness: 0.62, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
-  const muroDi = (tinta) => tieni(new MeshLambertMaterial({ map: intonaco, color: new Color(colori.fondo).lerp(new Color(tinta), 0.55) }));
-  const SOFFITTO = p.soffitto;
   intonaco.repeat.set(4, Math.max(2, Math.round(SOFFITTO / 1.8)));
   // nella stanza di Warhammer ogni meta' ha i suoi muri, divisi in mezzo
   for (const lato of wh ? [-1, 1] : [0]) {
-    const mat = muroDi(lato ? TEMI_WARHAMMER[lato].muro : mg ? TEMA_MANGA.muro : "#8a7c6c");
+    const tinta = muroDi(lato ? TEMI_WARHAMMER[lato].muro : tm ? tm.muro : "#8a7c6c");
+    // nella fumetteria i mattoni, una trama per muro (larghezze diverse)
+    const mat = (lungo) => {
+      if (!fu) return tinta;
+      const t = tieni(tramaMattoni());
+      t.anisotropy = anis;
+      t.repeat.set(lungo / 1.6, SOFFITTO / 1.6);
+      return tieni(new MeshLambertMaterial({ map: t }));
+    };
     const w = lato ? larga / 2 : larga;
     const x = (lato * larga) / 4;
-    piano(w, SOFFITTO, mat, x, SOFFITTO / 2, p.confini.z0, 0, 0);
-    piano(w, SOFFITTO, mat, x, SOFFITTO / 2, p.confini.z1, 0, Math.PI);
-    if (lato <= 0) piano(lunga, SOFFITTO, mat, p.confini.x0, SOFFITTO / 2, zMezzo, 0, Math.PI / 2);
-    if (lato >= 0) piano(lunga, SOFFITTO, mat, p.confini.x1, SOFFITTO / 2, zMezzo, 0, -Math.PI / 2);
+    piano(w, SOFFITTO, mat(w), x, SOFFITTO / 2, p.confini.z0, 0, 0);
+    piano(w, SOFFITTO, mat(w), x, SOFFITTO / 2, p.confini.z1, 0, Math.PI);
+    if (lato <= 0) piano(lunga, SOFFITTO, mat(lunga), p.confini.x0, SOFFITTO / 2, zMezzo, 0, Math.PI / 2);
+    if (lato >= 0) piano(lunga, SOFFITTO, mat(lunga), p.confini.x1, SOFFITTO / 2, zMezzo, 0, -Math.PI / 2);
   }
   // GLI SHOJI lungo i muri della stanza dei Manga, uno zoccolo sotto i
   // quadri (`ALTO_SHOJI` della pianta), e sopra la trave di legno scuro,
@@ -901,18 +1075,49 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       scena.add(m);
     }
   }
-  const cielo = tieni(tramaCielo(colori.fondo, colori.accento, colori.arcano));
-  cielo.repeat.set(Math.max(1, Math.round(larga / 7)), Math.max(1, Math.round(lunga / 7)));
-  piano(larga, lunga, tieni(new MeshBasicMaterial({ map: cielo, fog: false })), 0, SOFFITTO, zMezzo, Math.PI / 2, 0);
+  // LA BOISERIE della sala dei Libri: pannelli di noce lungo i quattro muri,
+  // sotto i quadri (`ALTO_BOISERIE` della pianta)
+  if (lb) {
+    const fascia = (lungo, x, z, ry) => {
+      const t = tieni(tramaBoiserie());
+      t.anisotropy = anis;
+      t.repeat.set(Math.max(1, Math.round(lungo / 1.1)), 1);
+      t.flipY = true;
+      piano(lungo, ALTO_BOISERIE, tieni(new MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0 })), x, ALTO_BOISERIE / 2, z, 0, ry);
+    };
+    fascia(larga, 0, p.confini.z0 + 0.01, 0);
+    fascia(larga, 0, p.confini.z1 - 0.01, Math.PI);
+    fascia(lunga, p.confini.x0 + 0.01, zMezzo, Math.PI / 2);
+    fascia(lunga, p.confini.x1 - 0.01, zMezzo, -Math.PI / 2);
+  }
+  // il cielo stellato sopra le volte; nella fumetteria un soffitto piatto, scuro
+  if (fu) piano(larga, lunga, tieni(new MeshLambertMaterial({ color: new Color("#1d1b22") })), 0, SOFFITTO, zMezzo, Math.PI / 2, 0);
+  else {
+    const cielo = tieni(tramaCielo(colori.fondo, colori.accento, colori.arcano));
+    cielo.repeat.set(Math.max(1, Math.round(larga / 7)), Math.max(1, Math.round(lunga / 7)));
+    piano(larga, lunga, tieni(new MeshBasicMaterial({ map: cielo, fog: false })), 0, SOFFITTO, zMezzo, Math.PI / 2, 0);
+  }
 
-  // il tappeto lungo la navata (sul tatami no)
-  if (!mg) {
+  // il tappeto lungo la navata (sul tatami e sugli scacchi no)
+  if (!mg && !fu) {
     const tappeto = tieni(tramaTappeto(colori.accento));
     tappeto.repeat.set(1, (lunga - 1.2) / 3.2);
     piano(1.6, lunga - 1.2, tieni(new MeshLambertMaterial({ map: tappeto })), 0, 0.004, zMezzo, -Math.PI / 2, 0);
   }
 
-  scena.add(wh ? new HemisphereLight(new Color("#6a5a50"), new Color("#1a1410"), 0.6) : mg ? new HemisphereLight(new Color("#8a7266"), new Color("#2a1a14"), 0.8) : new HemisphereLight(new Color("#7c76a0"), new Color("#3a2818"), 0.9));
+  }
+
+  scena.add(
+    wh
+      ? new HemisphereLight(new Color("#6a5a50"), new Color("#1a1410"), 0.6)
+      : mg
+      ? new HemisphereLight(new Color("#8a7266"), new Color("#2a1a14"), 0.8)
+      : lb
+      ? new HemisphereLight(new Color("#8a6c58"), new Color("#2a1810"), 0.75)
+      : fu
+      ? new HemisphereLight(new Color("#e6e4f2"), new Color("#4a4050"), 1.25)
+      : new HemisphereLight(new Color("#7c76a0"), new Color("#3a2818"), 0.9)
+  );
   // nella stanza di Warhammer ogni meta' ha il suo chiarore: rosso di forgia
   // a sinistra, verde di bosco a destra
   if (wh) {
@@ -922,7 +1127,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       scena.add(l);
     }
   }
-  const LUCE_FIAMMA = wh ? "#ffa860" : mg ? TEMA_MANGA.luce : "#ffb86b";
+  const LUCE_FIAMMA = wh ? "#ffa860" : tm ? tm.luce : "#ffb86b";
 
   // ---- il legno di tutti gli scaffali, in una geometria sola --------------
   const chiaro = new Color(1, 1, 1);
@@ -1289,7 +1494,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   // della loro meta' al posto delle vetrate, riempite da `poster`
   const cornici = [];
   const matCornice = {};
-  const metalloDi = (lato) => (matCornice[lato] ||= tieni(new MeshStandardMaterial({ color: new Color(temaQui(lato).metallo).multiplyScalar(mg ? 1 : 0.6), roughness: mg ? 0.7 : 0.4, metalness: mg ? 0 : 0.7 })));
+  const metalloDi = (lato) => {
+    const t = temaQui(lato);
+    return (matCornice[lato] ||= tieni(new MeshStandardMaterial({ color: new Color(t.cornice || t.metallo).multiplyScalar(t.opaco ? 1 : 0.6), roughness: t.opaco ? 0.7 : 0.4, metalness: t.opaco ? 0 : 0.7 })));
+  };
   // un quadro nel suo posto della pianta: nascosto finche' non arriva la sua
   // immagine, poi la cornice prende la forma dell'immagine (il lettore: «non
   // lasciare questo spazio vuoto arancione»)
@@ -1311,6 +1519,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   }
   // dove sta un decoro della pianta: sui muri di lato `x` corre lungo il muro
   function posaSulMuro(d, scosta) {
+    // sul muro tondo un decoro piatto sta un po' piu' in dentro, che gli
+    // spigoli non entrino nella curva
+    if (d.muro === "giro") return posaSullArco(d.x, scosta + (d.w * d.w) / (8 * p.cerchio.r) + 0.02);
     if (d.muro === "sinistra") return { x: p.confini.x0 + scosta, z: d.x, ry: Math.PI / 2 };
     if (d.muro === "destra") return { x: p.confini.x1 - scosta, z: d.x, ry: -Math.PI / 2 };
     if (d.muro === "fondo") return { x: d.x, z: p.confini.z0 + scosta, ry: 0 };
@@ -1333,9 +1544,12 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       vetro.rotation.y = lato < 0 ? Math.PI / 2 : -Math.PI / 2;
       // nelle stanze a tema al posto delle vetrate ci sono i quadri
       vetro.visible = !aTema;
+      scena.add(vetro);
+      // la mensola con le candele (nella fumetteria no: ci sono i neon)
+      if (fu) continue;
       const mensola = new Mesh(geoMensola, matLegno);
       mensola.position.set(lato * (p.confini.x1 - 0.08), 1.2, z);
-      scena.add(vetro, mensola);
+      scena.add(mensola);
       candela(lato * (p.confini.x1 - 0.09), 1.215, z - 0.14);
       candela(lato * (p.confini.x1 - 0.09), 1.215, z + 0.14);
     }
@@ -1344,12 +1558,28 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   p.file.forEach((z, j) => {
     // la prima e l'ultima fila hanno una faccia sola: la candela sta sul loro legno
     const sulLegno = z + (j === 0 ? -S.fondo / 2 : j === p.file.length - 1 ? S.fondo / 2 : 0);
-    for (const lato of [-1, 1]) candela(lato * (NAVATA / 2 + 0.22), S.alto, sulLegno);
+    if (!fu) for (const lato of [-1, 1]) candela(lato * (NAVATA / 2 + 0.22), S.alto, sulLegno);
   });
 
   // ---- la sala gotica: colonne, archi a sesto acuto, volte ----------------
   const matPietra = tieni(new MeshStandardMaterial({ map: intonaco, color: new Color("#9c9284").lerp(new Color(colori.fondo), 0.25), roughness: 0.92, metalness: 0 }));
   const imposta = Math.max(ALTEZZA_PIANO, SOFFITTO - 2.4);
+  // una colonna a fascio col suo capitello e la sua base
+  function cilindroDiPietra(x, z, alta) {
+    const m = new Mesh(tieni(new CylinderGeometry(0.15, 0.17, alta, 12)), matPietra);
+    m.position.set(x, alta / 2, z);
+    scena.add(m);
+    for (const [dx, dz] of [[0.17, 0], [-0.17, 0], [0, 0.17], [0, -0.17]]) {
+      const f = new Mesh(tieni(new CylinderGeometry(0.07, 0.08, alta, 8)), matPietra);
+      f.position.set(x + dx, alta / 2, z + dz);
+      scena.add(f);
+    }
+    for (const y of [0.11, alta - 0.11]) {
+      const c = new Mesh(tieni(new BoxGeometry(0.62, 0.22, 0.62)), matPietra);
+      c.position.set(x, y, z);
+      scena.add(c);
+    }
+  }
   {
     // una colonna a fascio alla testata di ogni fila, dal pavimento alle volte
     const colonne = [];
@@ -1400,13 +1630,44 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       const zb = p.file[j + 1];
       for (const lato of [-1, 1]) arco(new Vector3(lato * mezzaNavata, 2.55, za), new Vector3(lato * mezzaNavata, imposta, (za + zb) / 2), new Vector3(lato * mezzaNavata, 2.55, zb), 0.06);
     }
+    // gli archi a sesto acuto sono della biblioteca gotica: nella stanza dei
+    // Manga e nella fumetteria no, e la rotonda non ha corsie
+    if (!mg && !fu && tubi.length) scena.add(new Mesh(tieni(mergeGeometries(tubi)), matPietra));
+    for (const t of tubi) t.dispose();
+    if (!tondo && !fu) {
+      const trave = new Mesh(tieni(new BoxGeometry(0.16, 0.16, lunga)), matPietra);
+      trave.position.set(0, colmo, zMezzo);
+      scena.add(trave);
+    }
+  }
+  // LA ROTONDA: colonne a fascio lungo il muro tondo, fra le porte e le
+  // vetrate, e da ognuna un costolone che sale per la cupola fino all'occhio
+  if (tondo) {
+    const R = p.cerchio.r;
+    const angoli = [0, 1, 2, 3].flatMap((k) => [k * (Math.PI / 2) + Math.PI / 8, k * (Math.PI / 2) - Math.PI / 8]);
+    const tubi = [];
+    for (const a of angoli) {
+      const x = Math.sin(a) * (R - 0.35);
+      const z = Math.cos(a) * (R - 0.35);
+      cilindroDiPietra(x, z, SOFFITTO);
+      const punti = [];
+      for (let k = 0; k <= 16; k++) {
+        const f = (k / 16) * (Math.PI / 2 - 0.08);
+        const r = (R - 0.15) * Math.cos(f);
+        punti.push(new Vector3(Math.sin(a) * r, SOFFITTO + (R - 0.15) * Math.sin(f), Math.cos(a) * r));
+      }
+      tubi.push(new TubeGeometry(new CatmullRomCurve3(punti), 32, 0.09, 6, false));
+    }
     const geo = tieni(mergeGeometries(tubi));
     for (const t of tubi) t.dispose();
-    // gli archi a sesto acuto sono della biblioteca gotica: nella stanza dei Manga no
-    if (!mg) scena.add(new Mesh(geo, matPietra));
-    const trave = new Mesh(tieni(new BoxGeometry(0.16, 0.16, lunga)), matPietra);
-    trave.position.set(0, colmo, zMezzo);
-    scena.add(trave);
+    scena.add(new Mesh(geo, matPietra));
+    // la cornice in cima al muro, lo zoccolo in basso e l'occhio della cupola
+    for (const [r, y, spesso] of [[R - 0.1, SOFFITTO, 0.16], [R - 0.06, 0.25, 0.1], [(R - 0.15) * Math.cos(Math.PI / 2 - 0.08), SOFFITTO + (R - 0.15) * Math.sin(Math.PI / 2 - 0.08), 0.1]]) {
+      const anello = new Mesh(tieni(new TorusGeometry(r, spesso, 8, 96)), matPietra);
+      anello.rotation.x = Math.PI / 2;
+      anello.position.y = y;
+      scena.add(anello);
+    }
   }
 
   // ---- LE LANTERNE DI CARTA della stanza dei Manga (scelte dal lettore):
@@ -1449,41 +1710,75 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       scena.add(cordino);
       lanternaDiCarta(0, y, z, 1.2, i % 2 ? 0 : 10);
     }
-  } else {
+  } else if (fu) {
+    // I TUBI AL NEON della fumetteria, a coppie lungo la navata, appesi a due fili
     const davanti = p.file[0] + 1.5;
     const dietro = p.file[p.file.length - 1];
-    const quanti = tra(Math.round((davanti - dietro) / 6), 2, 4);
+    const quanti = tra(Math.round((davanti - dietro) / 3), 3, 8);
+    const geoTubo = tieni(new BoxGeometry(0.07, 0.05, 2.2));
+    const matTubo = tieni(new MeshBasicMaterial({ color: new Color(1.4, 1.4, 1.5), toneMapped: false }));
+    const geoFilo = tieni(new BoxGeometry(0.01, 1, 0.01));
+    const y = Math.min(SOFFITTO - 0.6, 4.2);
+    for (let i = 0; i < quanti; i++) {
+      const z = davanti - ((i + 0.5) * (davanti - dietro)) / quanti;
+      for (const dx of [-0.28, 0.28]) {
+        const tubo = new Mesh(geoTubo, matTubo);
+        tubo.position.set(dx, y, z);
+        scena.add(tubo);
+        for (const dz of [-0.9, 0.9]) {
+          const filo = new Mesh(geoFilo, matNero);
+          filo.scale.y = SOFFITTO - y;
+          filo.position.set(dx, (SOFFITTO + y) / 2, z + dz);
+          scena.add(filo);
+        }
+      }
+      fiamma(0, y - 0.05, z, 1.2);
+      const l = new PointLight(new Color(TEMA_FUMETTI.luce), 16, 14, 2);
+      l.position.set(0, y - 0.2, z);
+      scena.add(l);
+    }
+  } else {
+    // nella rotonda quattro lampadari attorno all'albero, sopra i leggii;
+    // nelle sale lungo la navata
+    let dove;
+    if (tondo) dove = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([sx, sz]) => ({ x: sx * 3.3, z: sz * 3.3, y: 5.4 }));
+    else {
+      const davanti = p.file[0] + 1.5;
+      const dietro = p.file[p.file.length - 1];
+      const quanti = tra(Math.round((davanti - dietro) / 6), 2, 4);
+      dove = [...Array(quanti).keys()].map((i) => ({ x: 0, z: davanti - ((i + 0.5) * (davanti - dietro)) / quanti, y: Math.min(SOFFITTO - 1.2, 3.05) }));
+    }
     const geoAnello = tieni(new TorusGeometry(0.75, 0.025, 6, 40));
     const geoAnellino = tieni(new TorusGeometry(0.4, 0.02, 6, 28));
     const geoCatena = tieni(new BoxGeometry(0.02, 1, 0.02));
-    for (let i = 0; i < quanti; i++) {
-      const z = davanti - ((i + 0.5) * (davanti - dietro)) / quanti;
-      const y = Math.min(SOFFITTO - 1.2, 3.05);
+    dove.forEach(({ x: cx, z, y }, i) => {
+      // la catena sale fino alla volta, o alla cupola sopra di lui
+      const cima = tondo ? SOFFITTO + Math.sqrt(Math.max(0, p.cerchio.r ** 2 - cx * cx - z * z)) - 0.2 : SOFFITTO;
       const grande = new Mesh(geoAnello, matFerro);
       grande.rotation.x = Math.PI / 2;
-      grande.position.set(0, y, z);
+      grande.position.set(cx, y, z);
       const piccolo = new Mesh(geoAnellino, matFerro);
       piccolo.rotation.x = Math.PI / 2;
-      piccolo.position.set(0, y + 0.4, z);
+      piccolo.position.set(cx, y + 0.4, z);
       const catena = new Mesh(geoCatena, matFerro);
-      catena.scale.y = SOFFITTO - y;
-      catena.position.set(0, (SOFFITTO + y) / 2, z);
+      catena.scale.y = cima - y;
+      catena.position.set(cx, (cima + y) / 2, z);
       scena.add(grande, piccolo, catena);
       for (let k = 0; k < 10; k++) {
         const a = (k / 10) * Math.PI * 2;
-        candela(Math.cos(a) * 0.75, y + 0.02, z + Math.sin(a) * 0.75);
+        candela(cx + Math.cos(a) * 0.75, y + 0.02, z + Math.sin(a) * 0.75);
       }
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2 + 0.3;
-        candela(Math.cos(a) * 0.4, y + 0.42, z + Math.sin(a) * 0.4);
+        candela(cx + Math.cos(a) * 0.4, y + 0.42, z + Math.sin(a) * 0.4);
       }
-      fiamma(0, y + 0.2, z, 1.5);
+      fiamma(cx, y + 0.2, z, 1.5);
       const l = new PointLight(new Color(LUCE_FIAMMA), 14, 14, 2);
-      l.position.set(0, y - 0.1, z);
+      l.position.set(cx, y - 0.1, z);
       l.userData = { forza: 14, fase: i * 2.3 };
       scena.add(l);
       lumi.push(l);
-    }
+    });
   }
 
   {
@@ -1507,8 +1802,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     return m;
   };
   const latoDi = (x) => (x < 0 ? -1 : 1);
-  const emblemaDi = (lato) => (mg ? immagini.emmanga : lato < 0 ? immagini.em40k : immagini.emfan) || null;
-  const nomeDelLato = (lato) => (mg ? "Manga" : (p.sezioni || [])[lato < 0 ? 0 : 1]?.nome || "");
+  const emblemaDi = (lato) => (tm ? immagini[tm.emblema] : lato < 0 ? immagini.em40k : immagini.emfan) || null;
+  const nomeDelLato = (lato) => (tm ? tm.nome : (p.sezioni || [])[lato < 0 ? 0 : 1]?.nome || "");
   const stendardoDi = (nome, lato, emblema = null) => tieni(new MeshLambertMaterial({ map: tieni(tramaStendardoSerie(nome, carattere, temaQui(lato), emblema)), transparent: true, alphaTest: 0.5 }));
   const delLato = {};
   // LE SCRITTE SUPERFLUE NO (il lettore: «visto che già l'immagine dice
@@ -1539,6 +1834,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       const luce = new PointLight(new Color(colori.arcano).lerp(new Color("#cfd8ff"), 0.5), 5, 9, 2);
       luce.position.set(d.x, 2.2, p.confini.z0 + 0.9);
       scena.add(luce);
+    } else if (d.cosa === "vetrata") {
+      sulMuro(d, d.w, d.h, vetrate[Math.abs(Math.round(d.x)) % vetrate.length]);
     } else if (d.cosa === "stendardo") {
       sulMuro(d, d.w, d.h, aTema ? stendardoDelLato(latoDi(d.x)) : matStendardo, 0.015);
     } else if (d.cosa === "ritratto") {
@@ -1570,6 +1867,16 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       const cappello = new Mesh(tieni(new BoxGeometry(d.w + 0.16, 0.16, 0.5)), matPietra);
       cappello.position.set(d.x, d.y + d.h / 2 + 0.08, p.confini.z0 + 0.25);
       scena.add(cappello);
+    } else if (d.cosa === "neon") {
+      // l'insegna al neon in fondo alla fumetteria, col suo chiarore rosa
+      const m = sulMuro(d, d.w, d.h, tieni(new MeshBasicMaterial({ map: tieni(tramaNeon(NOMI_DELLE_STANZE[p.stanza].replace(/^La /, ""), carattere)), transparent: true, toneMapped: false, fog: false, depthWrite: false })), 0.03);
+      m.renderOrder = 2;
+      const luce = new PointLight(new Color(TEMA_FUMETTI.fuoco), 4, 6, 2);
+      luce.position.set(d.x, d.y, p.confini.z0 + 0.8);
+      scena.add(luce);
+    } else if (d.cosa === "insegna" && d.nome) {
+      // la rotonda: il nome della stanza sopra la sua porta, in oro
+      sulMuro(d, d.w, d.h, tieni(new MeshBasicMaterial({ map: tieni(tramaInsegna(d.nome, carattere, { metallo: "#d4ad62" })), color: new Color(0.9, 0.9, 0.9), toneMapped: false })), 0.03);
     } else if (d.cosa === "insegna") {
       if (emblemaDi(d.lato)) continue;
       sulMuro(d, d.w, d.h, tieni(new MeshBasicMaterial({ map: tieni(tramaInsegna(nomeDelLato(d.lato), carattere, TEMI_WARHAMMER[d.lato])), color: new Color(0.9, 0.9, 0.9), toneMapped: false })), 0.03);
@@ -1703,9 +2010,187 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   const matFiori = tieni(new MeshStandardMaterial({ color: new Color("#f4b3c6"), emissive: new Color("#5a2a36"), roughness: 0.9, metalness: 0 }));
   const matFoglie = tieni(new MeshStandardMaterial({ color: new Color("#3f6a3a"), roughness: 0.9, metalness: 0 }));
   const geoFiori = tieni(new SphereGeometry(0.16, 10, 8));
+  // L'ALBERO DEI LIBRI con la scala a chiocciola attorno al tronco (scelti
+  // dal lettore per il centro della rotonda): radici, un tronco che sale
+  // verso la cupola, i rami, e al posto delle foglie libri a centinaia; la
+  // scala gira attorno al tronco fino ai rami, col corrimano
+  function alberoDeiLibri(a) {
+    const r = caso(7);
+    const ALTO = 9.5;
+    const matCorteccia = tieni(new MeshStandardMaterial({ map: legno, color: new Color(0.42, 0.3, 0.22), roughness: 0.95, metalness: 0 }));
+    const tronco = new Mesh(tieni(new CylinderGeometry(0.55, 0.95, ALTO, 20)), matCorteccia);
+    tronco.position.set(a.x, ALTO / 2, a.z);
+    scena.add(tronco);
+    const tubi = [];
+    // le radici, che affondano nel pavimento
+    for (let k = 0; k < 7; k++) {
+      const ang = (k / 7) * Math.PI * 2 + r() * 0.4;
+      const fuori = 1.2 + r() * 0.5;
+      tubi.push(new TubeGeometry(new CatmullRomCurve3([new Vector3(a.x + Math.sin(ang) * 0.6, 0.9, a.z + Math.cos(ang) * 0.6), new Vector3(a.x + Math.sin(ang) * 1.0, 0.35, a.z + Math.cos(ang) * 1.0), new Vector3(a.x + Math.sin(ang) * fuori, -0.05, a.z + Math.cos(ang) * fuori)]), 10, 0.13, 6, false));
+    }
+    // i rami, e in punta una chioma di libri
+    const chiome = [];
+    for (let k = 0; k < 9; k++) {
+      const ang = (k / 9) * Math.PI * 2 + r() * 0.5;
+      const da = 6.2 + r() * 3;
+      const lungo = 2.4 + r() * 1.8;
+      const su = 0.8 + r() * 1.4;
+      const punta = new Vector3(a.x + Math.sin(ang) * lungo, Math.min(da + su, ALTO + 1.2), a.z + Math.cos(ang) * lungo);
+      tubi.push(new TubeGeometry(new CatmullRomCurve3([new Vector3(a.x, da, a.z), new Vector3(a.x + Math.sin(ang) * lungo * 0.5, da + su * 0.3, a.z + Math.cos(ang) * lungo * 0.5), punta]), 14, 0.11, 6, false));
+      chiome.push(punta);
+    }
+    chiome.push(new Vector3(a.x, ALTO + 1, a.z));
+    const geo = tieni(mergeGeometries(tubi));
+    for (const t of tubi) t.dispose();
+    scena.add(new Mesh(geo, matCorteccia));
+    // le foglie: libri di tutti i colori attorno alle punte
+    const PER_CHIOMA = 70;
+    const foglie = new InstancedMesh(geoTomo, tieni(new MeshStandardMaterial({ roughness: 0.65, metalness: 0 })), chiome.length * PER_CHIOMA);
+    const m4 = new Matrix4();
+    const q = new Quaternion();
+    const e = new Euler();
+    const colore = new Color();
+    let n = 0;
+    for (const c of chiome) {
+      for (let k = 0; k < PER_CHIOMA; k++) {
+        const raggio = 1.3 * Math.cbrt(r());
+        const t = r() * Math.PI * 2;
+        const f = Math.acos(2 * r() - 1);
+        e.set(r() * Math.PI, r() * Math.PI, r() * Math.PI);
+        q.setFromEuler(e);
+        m4.compose(new Vector3(c.x + raggio * Math.sin(f) * Math.cos(t), c.y + raggio * Math.cos(f) * 0.7, c.z + raggio * Math.sin(f) * Math.sin(t)), q, new Vector3(0.05, 0.24, 0.17));
+        foglie.setMatrixAt(n, m4);
+        foglie.setColorAt(n, colore.set(CUOI[Math.floor(r() * CUOI.length)]));
+        n++;
+      }
+    }
+    scena.add(foglie);
+    // LA SCALA A CHIOCCIOLA: gradini attorno al tronco, il corrimano e i
+    // colonnini, fino ai primi rami
+    const GRADINI = 44;
+    const PASSO = 0.165;
+    const giro = 0.3;
+    const gradini = new InstancedMesh(tieni(new BoxGeometry(1.0, 0.06, 0.4)), matScuro, GRADINI);
+    const colonnini = new InstancedMesh(tieni(new CylinderGeometry(0.018, 0.018, 0.9, 6)), matFerro, GRADINI);
+    const curva = [];
+    for (let k = 0; k < GRADINI; k++) {
+      const ang = k * giro;
+      const y = (k + 1) * PASSO;
+      q.setFromEuler(e.set(0, ang + Math.PI / 2, 0));
+      m4.compose(new Vector3(a.x + Math.sin(ang) * 1.45, y, a.z + Math.cos(ang) * 1.45), q, new Vector3(1, 1, 1));
+      gradini.setMatrixAt(k, m4);
+      m4.makeTranslation(a.x + Math.sin(ang) * 1.92, y + 0.45, a.z + Math.cos(ang) * 1.92);
+      colonnini.setMatrixAt(k, m4);
+      curva.push(new Vector3(a.x + Math.sin(ang) * 1.92, y + 0.92, a.z + Math.cos(ang) * 1.92));
+    }
+    scena.add(gradini, colonnini);
+    const corrimano = new Mesh(tieni(new TubeGeometry(new CatmullRomCurve3(curva), GRADINI * 4, 0.025, 6, false)), matFerro);
+    scena.add(corrimano);
+    // la luce calda fra i rami, e lanterne appese
+    const l = new PointLight(new Color(LUCE_FIAMMA), 12, 12, 2);
+    l.position.set(a.x, ALTO - 0.5, a.z);
+    l.userData = { forza: 12, fase: 1.3 };
+    scena.add(l);
+    lumi.push(l);
+    for (const c of chiome.slice(0, 5)) fiamma(c.x * 0.8, c.y - 0.9, c.z * 0.8, 0.9);
+  }
   const globi = [];
+  // i colori dei pouf e delle copertine della fumetteria: quelli dei fumetti
+  const POP = ["#e23a2e", "#f5c518", "#1f6fd1", "#2fa84f", "#f07a1a", "#8e3fd0"];
+  const matPop = POP.map((c) => tieni(new MeshStandardMaterial({ color: new Color(c), roughness: 0.55, metalness: 0 })));
+  const matCartone = tieni(new MeshStandardMaterial({ color: new Color("#e8e0cc"), roughness: 0.95, metalness: 0 }));
+  const matCuoio = CUOI.map((c) => tieni(new MeshStandardMaterial({ color: new Color(c), roughness: 0.6, metalness: 0 })));
+  const geoTomo = tieni(new BoxGeometry(1, 1, 1));
+  // una pila di tomi, uno sull'altro e un po' storti
+  const pilaDiTomi = (x, y, z, quanti, seme) => {
+    const r = caso(seme);
+    let h = y;
+    for (let k = 0; k < quanti; k++) {
+      const alto = 0.05 + r() * 0.04;
+      const t = new Mesh(geoTomo, matCuoio[Math.floor(r() * matCuoio.length)]);
+      t.scale.set(0.24 + r() * 0.08, alto, 0.17 + r() * 0.06);
+      t.position.set(x + (r() - 0.5) * 0.04, h + alto / 2, z + (r() - 0.5) * 0.04);
+      t.rotation.y = (r() - 0.5) * 0.7;
+      scena.add(t);
+      h += alto;
+    }
+    return h;
+  };
   for (const a of p.arredi) {
-    if (a.tipo === "tavolo") {
+    if (a.tipo === "albero") {
+      alberoDeiLibri(a);
+    } else if (a.tipo === "scrittoio") {
+      // LO SCRITTOIO DEL MAGO: legno scuro, tomi aperti e impilati, un
+      // rotolo, la clessidra, la penna d'oca e le candele
+      const lungo = (a.lungo || a.mezzo) * 2;
+      const largo = a.mezzo * 2;
+      cubo(largo, 0.07, lungo, matScuro, a.x, 0.78, a.z);
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) cubo(0.09, 0.75, 0.09, matScuro, a.x + dx * (largo / 2 - 0.08), 0.375, a.z + dz * (lungo / 2 - 0.08));
+      libroAperto(a.x, 0.83, a.z - 0.35, 0.12, Math.PI / 2);
+      pilaDiTomi(a.x - 0.1, 0.815, a.z + 0.45, 5, Math.round(a.x * 7));
+      const rotolo = cilindro(0.04, 0.04, 0.5, tieni(new MeshStandardMaterial({ color: new Color("#d9c9a0"), roughness: 0.9, metalness: 0 })), a.x + 0.25, 0.86, a.z + 0.05);
+      rotolo.rotation.x = Math.PI / 2;
+      // la clessidra
+      cilindro(0.08, 0.08, 0.02, matScuro, a.x - 0.25, 0.825, a.z + 0.1);
+      cilindro(0.08, 0.08, 0.02, matScuro, a.x - 0.25, 1.07, a.z + 0.1);
+      const vetro = tieni(new MeshStandardMaterial({ color: new Color("#d8e4e8"), transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0 }));
+      cilindro(0.005, 0.065, 0.11, vetro, a.x - 0.25, 1.005, a.z + 0.1);
+      cilindro(0.065, 0.005, 0.11, vetro, a.x - 0.25, 0.89, a.z + 0.1);
+      cilindro(0.04, 0.005, 0.05, tieni(new MeshStandardMaterial({ color: new Color("#c8a060"), roughness: 0.9, metalness: 0 })), a.x - 0.25, 0.86, a.z + 0.1);
+      const penna = cubo(0.01, 0.01, 0.3, tieni(new MeshStandardMaterial({ color: new Color("#f0ece0"), roughness: 0.9, metalness: 0 })), a.x + 0.12, 0.83, a.z - 0.05);
+      penna.rotation.set(0.5, 0.4, 0);
+      for (const dz of [-0.75, 0.75]) candela(a.x + 0.3, 0.81, a.z + dz);
+      const luce = new PointLight(new Color(LUCE_FIAMMA), 2.4, 5, 2);
+      luce.position.set(a.x, 1.3, a.z);
+      luce.userData = { forza: 2.4, fase: 3.3 + a.x };
+      scena.add(luce);
+      lumi.push(luce);
+    } else if (a.tipo === "pila") {
+      // pile di tomi per terra, negli angoli, e una candela in cima
+      const r = caso(Math.round(a.x * 13) + 5);
+      for (const [dx, dz] of [[-0.12, -0.1], [0.14, 0.05], [-0.02, 0.16]]) {
+        const cima = pilaDiTomi(a.x + dx, 0, a.z + dz, 4 + Math.floor(r() * 5), Math.round(r() * 1000));
+        if (dx > 0) candela(a.x + dx, cima, a.z + dz);
+      }
+    } else if (a.tipo === "bancone") {
+      // IL BANCONE DELLA FUMETTERIA: rosso, col piano scuro, la cassa e una
+      // fila di albi in vetrina
+      const lungo = (a.lungo || a.mezzo) * 2;
+      const largo = a.mezzo * 2;
+      cubo(largo, 0.95, lungo, matPop[0], a.x, 0.475, a.z);
+      cubo(largo + 0.08, 0.05, lungo + 0.08, matNero, a.x, 0.975, a.z);
+      cubo(0.32, 0.22, 0.3, matNero, a.x, 1.11, a.z - lungo / 2 + 0.3);
+      cubo(0.28, 0.12, 0.02, tieni(new MeshBasicMaterial({ color: new Color("#3cff8a") })), a.x, 1.25, a.z - lungo / 2 + 0.16);
+      for (let k = 0; k < 6; k++) {
+        const albo = cubo(0.17, 0.26, 0.012, matPop[k % matPop.length], a.x + (a.x < 0 ? 0.2 : -0.2), 1.13, a.z - 0.2 + k * 0.17);
+        albo.rotation.set(-0.25, a.x < 0 ? Math.PI / 2 : -Math.PI / 2, 0, "YXZ");
+      }
+    } else if (a.tipo === "espositore") {
+      // L'ESPOSITORE GIREVOLE degli albi: un palo e quattro file di tasche
+      // su ogni faccia
+      cilindro(0.025, 0.025, 1.7, matFerro, a.x, 0.85, a.z);
+      cilindro(0.22, 0.25, 0.05, matFerro, a.x, 0.025, a.z);
+      let k = 0;
+      for (let fila = 0; fila < 4; fila++) {
+        for (let faccia = 0; faccia < 4; faccia++) {
+          const ang = (faccia * Math.PI) / 2;
+          const albo = cubo(0.17, 0.26, 0.012, matPop[k++ % matPop.length], a.x + Math.sin(ang) * 0.14, 0.45 + fila * 0.36, a.z + Math.cos(ang) * 0.14);
+          albo.rotation.set(-0.12, ang, 0, "YXZ");
+        }
+      }
+    } else if (a.tipo === "pouf") {
+      // un pouf a sacco, di un colore acceso
+      const pouf = new Mesh(tieni(new SphereGeometry(a.mezzo, 18, 12)), matPop[(Math.round(Math.abs(a.x * 3 + a.z)) % (matPop.length - 1)) + 1]);
+      pouf.scale.set(1, 0.6, 1);
+      pouf.position.set(a.x, a.mezzo * 0.55, a.z);
+      scena.add(pouf);
+    } else if (a.tipo === "scatoloni") {
+      // gli scatoloni lunghi degli albi, due file una sull'altra
+      for (const dy of [0, 1]) for (const dx of [-0.14, 0.14]) {
+        cubo(0.26, 0.28, 0.5, matCartone, a.x + dx, 0.14 + dy * 0.29, a.z);
+        cubo(0.27, 0.03, 0.51, matCartone, a.x + dx, 0.29 + dy * 0.29, a.z);
+      }
+    } else if (a.tipo === "tavolo") {
       // il tavolo lungo della sala di lettura, con libri aperti e candele
       const lungo = (a.lungo || a.mezzo) * 2;
       const largo = a.mezzo * 2;
@@ -1851,6 +2336,50 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
   }
 
+  // IL CAMINO del vecchio mago, in fondo alla sala dei Libri (dove lo mette
+  // la pianta, `CAMINO`): stipiti e architrave di pietra, la mensola con le
+  // candele e i tomi, il focolare, i ceppi e il fuoco che trema
+  for (const d of p.decori || []) {
+    if (d.cosa !== "camino") continue;
+    const z0 = p.confini.z0;
+    const fondo = CAMINO.fondo;
+    const matSasso = tieni(new MeshStandardMaterial({ map: intonaco, color: new Color("#8a7a68"), roughness: 0.95, metalness: 0 }));
+    const blocco = (w, h, dz, x, y, z, mat = matSasso) => {
+      const m = new Mesh(tieni(new BoxGeometry(w, h, dz)), mat);
+      m.position.set(x, y, z);
+      scena.add(m);
+      return m;
+    };
+    const bocca = 1.25;
+    const stipite = 0.34;
+    for (const lato of [-1, 1]) blocco(stipite, bocca, fondo, d.x + lato * (d.w / 2 - stipite / 2), bocca / 2, z0 + fondo / 2);
+    blocco(d.w, d.h - bocca - 0.12, fondo - 0.04, d.x, (bocca + d.h - 0.12) / 2, z0 + (fondo - 0.04) / 2);
+    // la mensola, un dito più larga e più fonda
+    blocco(d.w + 0.24, 0.12, fondo + 0.14, d.x, d.h - 0.06, z0 + (fondo + 0.14) / 2, matLegno);
+    // dentro, il nero della cappa e il focolare
+    blocco(d.w - 2 * stipite, bocca, 0.02, d.x, bocca / 2, z0 + 0.02, tieni(new MeshBasicMaterial({ color: new Color("#070504") })));
+    blocco(d.w + 0.3, 0.05, fondo + 0.35, d.x, 0.025, z0 + (fondo + 0.35) / 2);
+    const matCeppo = tieni(new MeshStandardMaterial({ map: legno, color: new Color(0.38, 0.24, 0.14), roughness: 0.9, metalness: 0 }));
+    for (const [dx, ry, y] of [[-0.12, 0.3, 0.1], [0.12, -0.35, 0.1], [0, 0.05, 0.22]]) {
+      const ceppo = new Mesh(tieni(new CylinderGeometry(0.06, 0.07, 0.75, 8)), matCeppo);
+      ceppo.rotation.set(0, ry, Math.PI / 2);
+      ceppo.position.set(d.x + dx, y, z0 + fondo * 0.45);
+      scena.add(ceppo);
+    }
+    for (const [dx, y, g] of [[0, 0.42, 1.1], [-0.18, 0.34, 0.7], [0.18, 0.34, 0.75], [0, 0.6, 0.6]]) fiamma(d.x + dx, y, z0 + fondo * 0.45, g);
+    const fuoco = new PointLight(new Color(TEMA_LIBRI.fuoco), 9, 9, 2);
+    fuoco.position.set(d.x, 0.6, z0 + fondo + 0.3);
+    fuoco.userData = { forza: 9, fase: 0.7 };
+    scena.add(fuoco);
+    lumi.push(fuoco);
+    // sulla mensola: le candele ai lati e due pile di tomi
+    for (const lato of [-1, 1]) {
+      candela(d.x + lato * (d.w / 2 - 0.05), d.h, z0 + fondo / 2 + 0.05);
+      candela(d.x + lato * (d.w / 2 - 0.16), d.h, z0 + fondo / 2 + 0.12);
+      pilaDiTomi(d.x + lato * 0.45, d.h, z0 + fondo / 2 + 0.05, 2 + (lato > 0 ? 1 : 0), lato > 0 ? 3 : 8);
+    }
+  }
+
   // le cere e le fiammelle, tutte insieme
   const cere = new InstancedMesh(tieni(new CylinderGeometry(0.014, 0.016, 0.12, 8)), matCera, lumini.length);
   const posa = new Matrix4();
@@ -1877,14 +2406,24 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   // verso Warhammer), e il nome sulla soglia; chi ci spinge contro passa
   for (const porta of p.porte || []) {
     const alta = 2.4;
-    const z = porta.z - 0.03;
+    // la porta guarda fuori lungo (nx, nz): l'arco sta un dito dentro dal
+    // muro, voltato verso la stanza, e i suoi stipiti ai lati
+    const dentro = (d) => ({ x: porta.x - porta.nx * d, z: porta.z - porta.nz * d });
+    const ry = Math.atan2(-porta.nx, -porta.nz);
+    const lx = porta.nz;
+    const lz = -porta.nx;
+    const sulla = dentro(0.03);
     const luce = new Mesh(tieni(new PlaneGeometry(porta.largo, alta)), tieni(new MeshBasicMaterial({ map: tieni(tramaPorta(porta.verso, porta.nome, carattere)), transparent: true, fog: false })));
-    luce.position.set(porta.x, alta / 2, z);
-    luce.rotation.y = Math.PI;
+    luce.position.set(sulla.x, alta / 2, sulla.z);
+    luce.rotation.y = ry;
     scena.add(luce);
-    for (const lato of [-1, 1]) cubo(0.14, alta * 0.78, 0.12, matPietra, porta.x + lato * (porta.largo / 2 + 0.07), (alta * 0.78) / 2, porta.z - 0.06);
-    const chiave = cubo(0.2, 0.2, 0.14, matPietra, porta.x, alta + 0.08, porta.z - 0.06);
-    chiave.rotation.z = Math.PI / 4;
+    const pietra = dentro(0.06);
+    for (const lato of [-1, 1]) {
+      const st = cubo(0.14, alta * 0.78, 0.12, matPietra, pietra.x + lato * lx * (porta.largo / 2 + 0.07), (alta * 0.78) / 2, pietra.z + lato * lz * (porta.largo / 2 + 0.07));
+      st.rotation.y = ry;
+    }
+    const chiave = cubo(0.2, 0.2, 0.14, matPietra, pietra.x, alta + 0.08, pietra.z);
+    chiave.rotation.set(0, ry, Math.PI / 4, "YXZ");
     // IL PORTALE di legno rosso attorno alla porta della stanza dei Manga:
     // sopra i suoi pilastri (nella pianta) la trave larga e quella sottile
     const pilastri = p.arredi.filter((a) => a.tipo === "pilastro" && Math.abs(a.x - porta.x) < porta.largo);
@@ -1897,7 +2436,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       cubo(a - da + 0.3, 0.1, 0.12, matVermiglio, (da + a) / 2, 2.7, zp);
     }
     const bagliore = new PointLight(new Color(porta.verso === STANZA.warhammer ? "#ff4a1a" : "#ffc070"), 3, 4, 2);
-    bagliore.position.set(porta.x, 1.4, porta.z - 0.6);
+    const avanti = dentro(0.6);
+    bagliore.position.set(avanti.x, 1.4, avanti.z);
     bagliore.userData = { forza: 3, fase: 4.4 };
     scena.add(bagliore);
     lumi.push(bagliore);
