@@ -116,6 +116,9 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   const warhammer = p.stanza === STANZA.warhammer;
   // le stanze con le immagini scelte dal lettore
   const aTema = postiDellaStanza(p.stanza).length > 0;
+  // nella rotonda gli stendardi alla porta di Warhammer portano gli emblemi
+  // delle due metà: le scelte si leggono anche lì
+  const conImmagini = aTema || p.stanza === STANZA.biblioteca;
   // UNA TELA NUOVA PER OGNI SALA: chi se ne va rende il contesto 3D
   // (`forceContextLoss`), e una sala ricostruita sulla stessa tela (cambio di
   // disposizione) lo trovava perso e diceva che il browser non sa disegnare
@@ -135,8 +138,8 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
         setScelte(nuove);
       });
   useEffect(() => {
-    if (aTema && !scelte) rileggiImmagini();
-  }, [aTema, scelte]);
+    if (conImmagini && !scelte) rileggiImmagini();
+  }, [conImmagini, scelte]);
   useEffect(
     () => () => {
       for (const l of Object.values(scelte || {})) for (const x of l) URL.revokeObjectURL(x.url);
@@ -157,7 +160,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     await togliImmagine(chiave).catch(() => null);
     rileggiImmagini();
   };
-  const immaginiScena = aTema ? scelte : null;
+  const immaginiScena = conImmagini ? scelte : null;
 
   const costruzioni = useRef(0);
   const versione = useMemo(() => ++costruzioni.current, [p, immaginiScena]);
@@ -172,7 +175,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
     setPronta(false);
     setGuasto(null);
     // le stanze a tema aspettano le immagini scelte dal lettore
-    if (aTema && !immaginiScena) return () => {};
+    if (conImmagini && !immaginiScena) return () => {};
     const urlDi = (posto) => (immaginiScena?.[posto] || []).map((x) => x.url);
     // le scritte dei dorsi si disegnano col carattere dei titoli: prima deve esserci
     Promise.all([

@@ -830,6 +830,28 @@ function piantaLibri(libri, modo) {
 // lettura coi leggii della biblioteca intera. Niente scaffali.
 export const RAGGIO_ROTONDA = 8;
 export const ALBERO = { raggio: 2.0 };
+// L'ENTRATA DI OGNI STANZA nella rotonda: gli arredi ai lati della porta
+// (misure per porta: `dentro` dal muro, `accanto` dal mezzo, `mezzo`
+// d'ingombro) e i decori sul muro (`accanto` sull'arco). I Libri: due
+// librerie murate, piene, con le candele sopra; i Manga: il portale rosso
+// e le lanterne di pietra, come alla porta della loro stanza; i Fumetti: le
+// scritte dei fumetti e la cornice al neon (la disegna la porta); Warhammer:
+// il portale gotico coi contrafforti (lo disegna la porta), gli stendardi
+// delle due metà e i bracieri accesi
+export const ENTRATE = {
+  [STANZA.libri]: { decori: [{ cosa: "libreriaMuro", accanto: 1.45, y: 1.3, w: 1.2, h: 2.6 }] },
+  [STANZA.manga]: {
+    arredi: [
+      ["pilastro", { dentro: 0.2, accanto: 0.7, mezzo: 0.1 }],
+      ["lanterna", { dentro: 0.55, accanto: 1.3, mezzo: 0.2 }],
+    ],
+  },
+  [STANZA.fumetti]: { decori: [{ cosa: "boom", accanto: 1.45, y: 2.1, w: 1.2, h: 1.2 }] },
+  [STANZA.warhammer]: {
+    arredi: [["braciere", { dentro: 0.85, accanto: 1.1, mezzo: 0.25 }]],
+    decori: [{ cosa: "stendardo", accanto: 1.75, y: 2.2, w: 0.8, h: 2.2 }],
+  },
+};
 const PORTE_DELLA_ROTONDA = [
   { verso: STANZA.libri, nx: 0, nz: -1 },
   { verso: STANZA.manga, nx: 1, nz: 0 },
@@ -879,21 +901,37 @@ function rotonda(quanti) {
     { tipo: "poltrona", x: diag, z: diag + 1.7, mezzo: 0.42, verso: 0 },
     { tipo: "poltrona", x: diag, z: diag - 1.7, mezzo: 0.42, verso: Math.PI },
   ];
+  // OGNI STANZA HA LA SUA ENTRATA (il lettore, davanti alla facciata del
+  // negozio: «non riesci a metterci una facciata ad impronta warhammer?», e
+  // poi «puoi mettere per ogni stanza una sua entrata in tema e
+  // caratteristica»): ai lati di ogni porta quel che dice la stanza dietro.
+  // Gli arredi stanno fuori dal passaggio; `accanto` e' quanto di lato dal
+  // mezzo della porta, `dentro` quanto dentro dal muro
+  const arredoAllaPorta = (x, tipo, lato, { dentro, accanto, mezzo }) => ({
+    tipo,
+    x: x.x - x.nx * dentro + lato * x.nz * accanto,
+    z: x.z - x.nz * dentro - lato * x.nx * accanto,
+    mezzo,
+    porta: x.verso,
+    lato,
+  });
+  for (const x of porte)
+    for (const lato of [-1, 1])
+      for (const [tipo, misure] of ENTRATE[x.verso].arredi || []) arredi.push(arredoAllaPorta(x, tipo, lato, misure));
   const ostacoli = arredi.map((a) => ({ x0: a.x - a.mezzo, x1: a.x + a.mezzo, z0: a.z - (a.lungo || a.mezzo), z1: a.z + (a.lungo || a.mezzo), arredo: a.tipo }));
-  // sul muro tondo: le porte col loro nome, uno stendardo per parte, l'icona
-  // dell'app sopra la porta dei Libri e una vetrata fra una porta e l'altra
+  // sul muro tondo: le porte col loro nome, l'entrata di ogni stanza, l'icona
+  // dell'app sopra la porta dei Libri e una vetrata fra una porta e l'altra.
+  // L'arco del muro cresce verso la sinistra di chi guarda la porta dal
+  // centro: alla porta di Warhammer il 40K sta a sinistra (`meta` -1)
   const decori = [];
-  for (const x of porte) {
+  porte.forEach((x, i) => {
     const s = arcoDi(x.x, x.z);
     decori.push({ muro: "giro", cosa: "porta", x: s, y: 1.33, w: x.largo + 0.3, h: 2.66, verso: x.verso });
-    // la porta del negozio di miniature sta in una facciata di pietra con
-    // una vetrina per parte (scelto dal lettore: «ingresso in pietra»), al
-    // posto degli stendardi
     for (const lato of [-1, 1])
-      decori.push(x.verso === STANZA.warhammer ? { muro: "giro", cosa: "vetrinaNegozio", lato, x: s + lato * 1.5, y: 1.3, w: 1.3, h: 2.6 } : { muro: "giro", cosa: "stendardo", lato, x: s + lato * 1.45, y: 2.15, w: 0.8, h: 2 });
+      for (const d of ENTRATE[x.verso].decori || []) decori.push({ muro: "giro", ...d, lato, meta: lato > 0 ? -1 : 1, porta: x.verso, x: s + lato * d.accanto, n: i * 2 + (lato > 0) });
     // sopra la porta il nome della stanza, da leggere dal centro
     decori.push({ muro: "giro", cosa: "insegna", nome: NOMI_DELLE_STANZE[x.verso], x: s, y: 3.1, w: 1.7, h: 0.5 });
-  }
+  });
   decori.push({ muro: "giro", cosa: "ritratto", x: arcoDi(0, -R), y: 4.1, w: 1.1, h: 1.1 });
   for (const [vx, vz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) decori.push({ muro: "giro", cosa: "vetrata", x: arcoDi(vx, vz), y: 2.9, w: 1.1, h: 3.2 });
   return {

@@ -360,7 +360,8 @@ export default async function (t) {
     let versoAlbero = { ...ro.partenza };
     for (let i = 0; i < 400; i++) versoAlbero = muovi(versoAlbero, 0, -0.04, ro);
     t.c("e l'albero nemmeno", versoAlbero.z >= ALBERO.raggio + RAGGIO - 1e-9, JSON.stringify(versoAlbero));
-    t.c("gli arredi della rotonda stanno dentro il muro tondo", ro.arredi.every((a) => Math.hypot(a.x, a.z) + Math.hypot(a.mezzo, a.lungo || a.mezzo) < RAGGIO_ROTONDA - 0.5), "");
+    // quelli dell'entrata di ogni stanza stanno contro il muro, gli altri lontani
+    t.c("gli arredi della rotonda stanno dentro il muro tondo", ro.arredi.every((a) => Math.hypot(a.x, a.z) + Math.hypot(a.mezzo, a.lungo || a.mezzo) < RAGGIO_ROTONDA - (a.porta ? 0 : 0.5)), "");
     const tocchi = ro.ostacoli.filter((a, i) => ro.ostacoli.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1));
     t.eq("e non si toccano fra loro", tocchi.map((a) => a.arredo).join(), "");
     for (const x of ro.porte) {
@@ -927,9 +928,25 @@ export default async function (t) {
       const porta = ro.porte.find((x) => x.verso === STANZA.warhammer);
       const s0 = arcoDi(porta.x, porta.z);
       const vicini = ro.decori.filter((d) => d.cosa !== "porta" && d.cosa !== "insegna" && Math.abs(d.x - s0) < 2.5);
-      t.eq("la porta del negozio ha una vetrina per parte", vicini.map((d) => `${d.cosa}${d.lato}`).sort().join(), "vetrinaNegozio-1,vetrinaNegozio1");
-      t.eq("… e solo lei", ro.decori.filter((d) => d.cosa === "vetrinaNegozio").length, 2);
-      t.eq("le altre porte tengono gli stendardi", ro.decori.filter((d) => d.cosa === "stendardo").length, 2 * (ro.porte.length - 1));
+      t.eq("la porta di Warhammer ha uno stendardo per metà, il 40K a sinistra di chi la guarda", vicini.map((d) => `${d.cosa}${d.meta}@${Math.sign(d.x - s0)}`).sort().join(), "stendardo-1@1,stendardo1@-1");
+    }
+    // OGNI STANZA HA LA SUA ENTRATA (il lettore: «puoi mettere per ogni
+    // stanza una sua entrata in tema e caratteristica»): ai lati di ogni
+    // porta, uno per parte, quel che dice la stanza dietro
+    {
+      const ro = pianta([], "saga");
+      const entrata = (verso) => {
+        const porta = ro.porte.find((x) => x.verso === verso);
+        const s0 = arcoDi(porta.x, porta.z);
+        const muro = ro.decori.filter((d) => d.porta && Math.abs(d.x - s0) < 2.5).map((d) => `${d.cosa}${Math.sign(d.x - s0)}`);
+        const accanto = ro.arredi.filter((a) => Math.hypot(a.x - porta.x, a.z - porta.z) < 2).map((a) => `${a.tipo}${Math.sign((a.x - porta.x) * porta.nz - (a.z - porta.z) * porta.nx)}`);
+        return [...muro, ...accanto].sort().join();
+      };
+      t.eq("i Libri: due librerie murate", entrata(STANZA.libri), "libreriaMuro-1,libreriaMuro1");
+      t.eq("i Manga: il portale rosso e le lanterne di pietra", entrata(STANZA.manga), "lanterna-1,lanterna1,pilastro-1,pilastro1");
+      t.eq("i Fumetti: le scritte dei fumetti", entrata(STANZA.fumetti), "boom-1,boom1");
+      t.eq("Warhammer: gli stendardi delle metà e i bracieri", entrata(STANZA.warhammer), "braciere-1,braciere1,stendardo-1,stendardo1");
+      t.eq("le scritte dei fumetti alla porta sono due diverse", new Set(ro.decori.filter((d) => d.cosa === "boom").map((d) => d.n)).size, 2);
     }
     // IN NESSUNA STANZA UN ARREDO NE TOCCA UN ALTRO (il braciere entrava
     // nella poltrona, e con lui il mappamondo, l'espositore, il ciliegio)
