@@ -66,10 +66,21 @@ function tastiDi(file) {
       n.arguments[0].name === "TastoBarra" &&
       n.arguments[1]?.type === "ObjectExpression"
     ) {
-      const chiavi = n.arguments[1].properties
-        .filter((p) => p.type === "Property")
-        .map((p) => (p.key.type === "Identifier" ? p.key.name : p.key.value));
-      trovati.push(chiavi);
+      const props = n.arguments[1].properties.filter((p) => p.type === "Property");
+      const chiavi = props.map((p) => (p.key.type === "Identifier" ? p.key.name : p.key.value));
+      // le scritte dentro il glifo (letterali, anche nei rami di un `? :`)
+      const scritte = [];
+      const glifo = props.find((p) => (p.key.name || p.key.value) === "glifo")?.value;
+      (function cerca(x) {
+        if (!x || typeof x !== "object") return;
+        if (x.type === "Literal" && typeof x.value === "string") scritte.push(x.value);
+        for (const k of Object.keys(x)) {
+          const v = x[k];
+          if (Array.isArray(v)) v.forEach(cerca);
+          else if (v && typeof v === "object" && v.type) cerca(v);
+        }
+      })(glifo);
+      trovati.push(Object.assign(chiavi, { scritte }));
     }
     for (const k of Object.keys(n)) {
       const v = n[k];
@@ -91,6 +102,11 @@ export default async function (t) {
       t.c(`${f} · tasto ${i + 1} ha un nome`, chiavi.includes("nome"), chiavi.join(", "));
       // e un glifo: un tasto vuoto si tocca e non si vede
       t.c(`${f} · tasto ${i + 1} ha un glifo`, chiavi.includes("glifo"), chiavi.join(", "));
+      // E IL GLIFO E' DISEGNATO (`IconeBarra.jsx`), mai un'emoji: su
+      // Android un 🔍 e' l'emoji colorata di Samsung, e accanto alle icone
+      // a tratto i tasti non sembrano una famiglia (il giro di controllo)
+      const emoji = chiavi.scritte.filter((x) => /\p{Extended_Pictographic}/u.test(x));
+      t.eq(`${f} · tasto ${i + 1} non ha un'emoji per glifo`, emoji.join(" "), "");
       // un tasto che apre un pannello dice se è acceso, o non si sa mai
       // quale dei due pannelli aperti si sta guardando — questo NON si
       // pretende da tutti: chi non apre niente (la bussola) non ha stato

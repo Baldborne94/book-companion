@@ -1,9 +1,8 @@
 // IL MANIFEST E' IL CONTRATTO COL SISTEMA, e nessun errore lo legge: un
 // campo sbagliato non fa fallire la build, fa fallire l'installazione, o
-// «Apri con» che non compare nel menu di Android, o la barra del browser
-// che resta in cima al guscio. Qui si pinna quel che il guscio Android
-// (TWA) e lo store pretendono, e che le due porte dichiarate qui dentro
-// portino davvero a qualcosa che l'app sa servire.
+// «Apri con» che non compare nel menu. Qui si pinna quel che l'app
+// installata pretende, e che le due porte dichiarate qui dentro portino
+// davvero a qualcosa che l'app sa servire.
 import { readFileSync, existsSync } from "node:fs";
 import { SECTIONS } from "../src/data/constants.js";
 import { sezioneDaUrl } from "../src/lib/lancio.js";
@@ -28,7 +27,7 @@ export default async function (t) {
   t.eq("… e prima fra le scelte, col ripiego subito dietro", (manifest.display_override || []).slice(0, 2).join(","), "fullscreen,standalone");
   t.c("nome, nome corto e descrizione", manifest.name && manifest.short_name && manifest.description);
   // il nome corto e' l'etichetta sotto l'icona: Android lo tronca oltre i
-  // dodici caratteri, e Bubblewrap lo rifiuta — «Book Companion» ne ha 14
+  // dodici caratteri — «Book Companion» ne ha 14
   t.c("il nome corto sta in dodici caratteri", manifest.short_name.length <= 12, manifest.short_name);
   t.c("colori di fondo e di tema", /^#[0-9a-f]{6}$/i.test(manifest.background_color) && /^#[0-9a-f]{6}$/i.test(manifest.theme_color));
   t.c("lingua italiana", manifest.lang === "it");
@@ -41,9 +40,8 @@ export default async function (t) {
   for (const i of manifest.icons) {
     t.c(`l'icona ${i.src} sta in public/`, existsSync(new URL(`public${i.src}`, radice)), i.src);
   }
-  // Bubblewrap prende la PRIMA icona adatta e la rasterizza con una
-  // libreria che l'SVG non lo legge: con l'SVG in testa `init` lo sceglie
-  // e il `build` casca su «could not load icon» (visto dal vivo)
+  // chi costruisce l'app installata prende la PRIMA icona adatta, e non
+  // tutti leggono l'SVG: in testa un PNG
   t.c("la prima icona e' un PNG, non l'SVG", manifest.icons[0].type === "image/png", manifest.icons[0].src);
   for (const s of manifest.shortcuts || []) {
     for (const i of s.icons || []) t.c(`l'icona della scorciatoia «${s.name}» esiste`, existsSync(new URL(`public${i.src}`, radice)));
@@ -75,32 +73,12 @@ export default async function (t) {
   // sopra farebbe comparire l'app nel menu per poi non aprire niente
   t.c("App.jsx registra il consumatore di launchQueue", /launchQueue\?\.setConsumer/.test(leggi("src/App.jsx")));
 
-  // ---- IL COLLEGAMENTO COL GUSCIO ANDROID -----------------------------------
-  const al = JSON.parse(leggi("public/.well-known/assetlinks.json"));
-  t.c("assetlinks e' un elenco con una voce", Array.isArray(al) && al.length === 1);
-  t.eq("delega la gestione degli URL", al[0]?.relation?.[0], "delegate_permission/common.handle_all_urls");
-  // senza `use_as_origin` Chrome non apre alla pagina il canale postMessage
-  // del guscio, e la copertina non arriva alla schermata di blocco
-  t.c("e l'uso come origine, per il canale col guscio", al[0]?.relation?.includes("delegate_permission/common.use_as_origin"));
-  t.eq("namespace android_app", al[0]?.target?.namespace, "android_app");
-  t.c("il package e' un nome Java valido", /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(al[0]?.target?.package_name || ""));
-  const impronte = al[0]?.target?.sha256_cert_fingerprints || [];
-  t.c("un'impronta (o il segnaposto) c'e'", impronte.length >= 1);
-  // il segnaposto e' lecito nel repository — l'impronta ce l'ha solo chi
-  // firma l'APK — ma un'impronta vera dev'essere nella forma di Android
-  for (const i of impronte) {
-    t.c("impronta nella forma AA:BB:… o segnaposto", /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(i) || /IMPRONTA/.test(i), i);
-  }
-
   // ---- LE PAGINE FUORI DALL'APP NON PASSANO DAL RIPIEGO DEL WORKER -------
   // `navigateFallback` serve `index.html` a ogni navigazione che non
-  // conosce: la privacy diventerebbe l'app, e `assetlinks.json` — che
-  // Android viene a leggere — pure, e la barra del browser resterebbe in
-  // cima al guscio per sempre
+  // conosce: la privacy diventerebbe l'app
   const vite = leggi("vite.config.js");
   const denylist = /navigateFallbackDenylist:\s*\[([^\]]*)\]/.exec(vite)?.[1] || "";
   t.c("la privacy e' fuori dal ripiego", /privacy/.test(denylist));
-  t.c("e `.well-known` pure", /well-known/.test(denylist));
   // il dizionario non sta piu' nel sito (scende da GitHub, `lib/fonteDizionari.js`):
   // niente pagine sue da tenere fuori dal ripiego, e niente 32 MB in ogni build
   t.c("il dizionario non sta piu' nel sito", !existsSync(new URL("public/dizionario", radice)));

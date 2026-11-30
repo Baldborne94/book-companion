@@ -277,3 +277,19 @@ export function corpiDelDorso(titolo, { larga, spazio, tetto, autore = 0 }, misu
   }
   return { titolo: corpoTitolo, autore: corpoAutore };
 }
+
+// I SEGNI SOPRA IL DORSO DISEGNATO (il giro di controllo alla misura del
+// tablet: la sigla del formato copriva il titolo, il conto dei volumi e la
+// nuvola coprivano l'autore). Dove un segno sta in un angolo, il testo
+// comincia dopo di lui, come gia' per il numero del volume: `sopra` e
+// `sotto` dicono se c'e' un segno in alto o in basso, `corpo` e' quello
+// dei segni (cresce con la scrittura). Un segno sta a `BORDO_SEGNO` dal
+// bordo, alto una riga e il suo riquadro.
+export const BORDO_SEGNO = 6;
+export const MARGINI_LIBERI = { su: 16, giu: 14 };
+export const altezzaSegno = (corpo) => Math.ceil(corpo * 1.3) + 6;
+export function marginiDelDorso({ sopra = false, sotto = false, corpo }) {
+  const segno = BORDO_SEGNO + altezzaSegno(corpo) + 4;
+  return { su: sopra ? Math.max(segno, MARGINI_LIBERI.su) : MARGINI_LIBERI.su, giu: sotto ? Math.max(segno, MARGINI_LIBERI.giu) : MARGINI_LIBERI.giu };
+}
+

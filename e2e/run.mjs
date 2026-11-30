@@ -3928,176 +3928,6 @@ const SCENE = [
     },
   },
   {
-    // chiesto dal lettore: «mi appare anche se decido di spegnere io il
-    // dispositivo?» — lo sfondo della schermata di blocco lo mette il guscio
-    // Android; qui si recita il guscio (il saluto con la porta) e si guarda
-    // cosa la pagina gli manda
-    nome: "la copertina per la schermata di blocco: il guscio saluta, la pagina la manda a pezzi, alla misura dello schermo, intera, e cambia col libro",
-    async fai({ browser }) {
-      const libri = [{ id: "lb", title: "Il libro di ieri", author: "Qualcuno", fileType: "epub", addedAt: 1 }];
-      const d = await dispositivo(browser, {
-        misura: TABLET,
-        prima: `
-          Object.defineProperty(document, "referrer", { configurable: true, get: () => "android-app://it.bookcompanion.app/" });
-          localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_lastopen", "lb"));`,
-      });
-      const copertina = (id, colore) =>
-        d.p.evaluate(
-          ([id, colore]) =>
-            new Promise((ok, ko) => {
-              const c = document.createElement("canvas");
-              c.width = 300;
-              c.height = 450;
-              const g = c.getContext("2d");
-              g.fillStyle = colore;
-              g.fillRect(0, 0, 300, 450);
-              c.toBlob((blob) => {
-                const r = indexedDB.open("bc_library", 3);
-                r.onsuccess = () => {
-                  const tx = r.result.transaction("covers", "readwrite");
-                  tx.objectStore("covers").put(blob, id);
-                  tx.oncomplete = ok;
-                  tx.onerror = () => ko(tx.error);
-                };
-                r.onerror = () => ko(r.error);
-              }, "image/jpeg");
-            }),
-          [id, colore]
-        );
-      await d.p.goto(URL_APP);
-      await copertina("lb", "#d01010");
-      await d.p.goto(URL_APP);
-      // senza il saluto, le Impostazioni dicono cosa manca e non promettono niente
-      await d.p.getByRole("button", { name: /^Impostazioni/ }).first().click();
-      await finche(() => d.p.getByText(/serve l'app Android più recente/).count(), 5000, "senza il guscio non si dice cosa manca");
-      if (await d.p.getByRole("switch", { name: /schermata di blocco/ }).count()) throw new Error("l'interruttore c'è prima del saluto");
-      // il guscio saluta: una porta, come fa Chrome — e lo rifa' a ogni
-      // pagina caricata, perche' la porta di prima muore con lei
-      const ricevuti = () => d.p.evaluate(() => window.__ricevuti.splice(0));
-      // come fa Chrome davvero (l'APK 1110 l'ha insegnato): prima la porta
-      // del canale con un messaggio vuoto, poi il saluto SULLA porta
-      const saluta = () =>
-        d.p.evaluate(() => {
-          const canale = new MessageChannel();
-          window.__ricevuti = [];
-          window.__porta = canale.port1;
-          canale.port1.onmessage = (m) => window.__ricevuti.push(m.data);
-          // l'origine com'e' davvero sul tablet: android-app:// con l'host del sito
-          window.dispatchEvent(new MessageEvent("message", { data: "", origin: `android-app://${location.host}`, ports: [canale.port2] }));
-          canale.port1.postMessage("grimorio:pronto");
-        });
-      await saluta();
-      const interruttore = d.p.getByRole("switch", { name: /schermata di blocco/ });
-      await finche(() => interruttore.count(), 5000, "dopo il saluto l'interruttore non compare");
-      await aspetta(800);
-      // al saluto la pagina risponde (o il guscio risaluta), e nient'altro parte
-      const primi = await ricevuti();
-      if (!primi.length || primi.some((x) => x !== "grimorio:ciao")) throw new Error(`al saluto la pagina ha mandato: ${JSON.stringify(primi)}`);
-      await interruttore.click();
-      const intera = async (id, dove = "") => {
-        const pezzi = [];
-        await finche(async () => {
-          // nel mucchio c'e' anche il «ciao» al saluto: non e' un pezzo, e
-          // un'esplosione qui dentro buttava via tutto il mucchio preso
-          pezzi.push(...(await ricevuti()).filter((s) => s.startsWith("{")).map((s) => JSON.parse(s).sfondo));
-          const miei = pezzi.filter((p) => p.id === id);
-          return miei.length && miei.length === miei[0].n;
-        }, 15000, `la copertina di «${id}» non arriva intera ${dove} (visti: ${pezzi.map((p) => `${p.i}/${p.n}`).join(" ")}; invio: ${await d.p.evaluate(() => sessionStorage.getItem("bc_sfondo_invio"))})`);
-        const miei = pezzi.filter((p) => p.id === id).sort((a, b) => a.i - b.i);
-        if (miei.some((p, i) => p.i !== i || p.n !== miei.length)) throw new Error(`pezzi storti: ${miei.map((p) => `${p.i}/${p.n}`).join()}`);
-        return miei.map((p) => p.dati).join("");
-      };
-      const b64 = await intera("lb");
-      const m = await d.p.evaluate(async (b64) => {
-        const img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
-        const c = new OffscreenCanvas(img.width, img.height);
-        const g = c.getContext("2d");
-        g.drawImage(img, 0, 0);
-        const a = (x, y) => [...g.getImageData(x, y, 1, 1).data.slice(0, 3)];
-        const attesa = { w: Math.round(Math.min(screen.width, screen.height) * devicePixelRatio), h: Math.round(Math.max(screen.width, screen.height) * devicePixelRatio) };
-        return { lato: [img.width, img.height], attesa: [attesa.w, attesa.h], mezzo: a(Math.round(img.width / 2), Math.round(img.height / 2)), alto: a(Math.round(img.width / 2), 5) };
-      }, b64);
-      if (m.lato.join() !== m.attesa.join()) throw new Error(`lo sfondo è ${m.lato.join("×")}, lo schermo ${m.attesa.join("×")}`);
-      if (!(m.mezzo[0] > 180 && m.mezzo[1] < 60)) throw new Error(`in mezzo non c'è la copertina: ${m.mezzo}`);
-      if (m.alto[0] > 60) throw new Error(`in alto la copertina è stata ritagliata invece che messa intera: ${m.alto}`);
-      // la risposta del guscio: la prima volta si dice, un guasto sempre
-      await d.p.evaluate(() => window.__porta.postMessage("grimorio:sfondo:ok"));
-      await finche(() => testoAvviso(d.p, /La copertina è sulla schermata di blocco/), 5000, "l'ok del guscio non si dice");
-      await d.p.evaluate(() => window.__porta.postMessage("grimorio:sfondo:errore:non permesso qui"));
-      await finche(() => testoAvviso(d.p, /non è andata sulla schermata di blocco: non permesso qui/), 5000, "il guasto del guscio non si dice");
-      // e le Impostazioni dicono l'ultima mandata e cosa ne ha detto il
-      // guscio: sul tablet la schermata di blocco mostrava il libro di prima
-      await finche(() => d.p.getByText(/Ultima copertina mandata: «Il libro di ieri».*guasto: non permesso qui/).count(), 5000, "l'ultimo invio e la sua risposta non si dicono");
-      // IL GUSCIO RISALUTA (la scheda torna davanti) e la pagina non
-      // rimanda una copertina che aveva avuto l'ok: ce l'ha gia'
-      await d.p.evaluate(() => window.__porta.postMessage("grimorio:sfondo:ok"));
-      await d.p.evaluate(() => window.__porta.postMessage("grimorio:pronto"));
-      await aspetta(1500);
-      const dopoIlSaluto = await ricevuti();
-      if (dopoIlSaluto.some((x) => x !== "grimorio:ciao")) throw new Error(`al risaluto la pagina ha rimandato una copertina gia' messa: ${dopoIlSaluto.length} messaggi`);
-      if (!dopoIlSaluto.includes("grimorio:ciao")) throw new Error("al risaluto la pagina non risponde");
-      // SPEGNENDO SI TOGLIE (il lettore: «ho bloccato la feature e vedo ancora
-      // Asterix»): la pagina lo chiede al guscio, e la risposta si dice
-      await interruttore.click();
-      await finche(async () => (await ricevuti()).includes("grimorio:sfondo:togli"), 5000, "spento l'interruttore, la pagina non chiede di togliere lo sfondo");
-      await d.p.evaluate(() => window.__porta.postMessage("grimorio:sfondo:rimesso"));
-      await finche(() => testoAvviso(d.p, /tornata allo sfondo di prima/), 5000, "lo sfondo rimesso non si dice");
-      await finche(() => d.p.getByText(/Sfondo rimesso alle .* quello di prima/).count(), 5000, "sotto l'interruttore spento non si legge che lo sfondo e' stato rimesso");
-      // e riacceso, la copertina riparte da capo
-      await interruttore.click();
-      await intera("lb", "riacceso l'interruttore");
-      // e un altro libro in mano manda la sua — GRANDE, dal file: la
-      // copertina salvata e' da 800 pixel e a 2000 arrivava morbida («riesci
-      // a rendermi l'immagine full HD?»). Righe blu da 4 pixel: ingrandite
-      // da 800 si sciolgono, dal file restano righe
-      await d.p.keyboard.press("Escape").catch(() => {});
-      await importa(d.p, "La nebbia.epub", await epub({ quanti: 20, copertina: pngRighe(1200, 1800, 4, [16, 64, 208], [0, 0, 40]) }), "application/epub+zip");
-      const nuovo = (await libriDi(d.p)).find((b) => b.title === "La nebbia").id;
-      await copertina(nuovo, "#1040d0");
-      await saluta();
-      await d.p.getByText("La nebbia").first().click();
-      await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().click();
-      const b2 = await intera(nuovo, "aperto l'altro libro");
-      const blu = await d.p.evaluate(async (b64) => {
-        const img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
-        const c = new OffscreenCanvas(img.width, img.height);
-        const g = c.getContext("2d");
-        g.drawImage(img, 0, 0);
-        const x = Math.round(img.width / 2);
-        const y0 = Math.round(img.height / 2);
-        const col = [];
-        for (let y = y0 - 30; y < y0 + 30; y++) col.push([...g.getImageData(x, y, 1, 1).data.slice(0, 3)]);
-        return { maxB: Math.max(...col.map((p) => p[2])), minB: Math.min(...col.map((p) => p[2])), maxR: Math.max(...col.map((p) => p[0])) };
-      }, b2);
-      if (!(blu.maxB > 150 && blu.maxR < 80)) throw new Error(`aperto l'altro libro, lo sfondo non è la sua copertina: ${JSON.stringify(blu)}`);
-      if (blu.maxB - blu.minB < 100) throw new Error(`la copertina è arrivata morbida: le righe da 4 pixel si sono sciolte (contrasto ${blu.maxB - blu.minB}), cioe' e' quella salvata da 800 e non quella del file`);
-      // UNA PORTA NUOVA (la sessione di Chrome e' cambiata) mentre quella
-      // copertina non ha avuto l'ok: si rimanda, perche' la porta di prima
-      // era morta — e' il caso del tablet, che mostrava il libro di prima
-      await saluta();
-      await intera(nuovo, "sulla porta nuova, senza l'ok");
-      // e con l'ok un altro saluto non la rimanda
-      await d.p.evaluate(() => window.__porta.postMessage("grimorio:sfondo:ok"));
-      await saluta();
-      await aspetta(1500);
-      const dopoLOk = await ricevuti();
-      if (dopoLOk.some((x) => x !== "grimorio:ciao")) throw new Error(`con l'ok gia' avuto, la porta nuova ha ricevuto di nuovo la copertina: ${dopoLOk.length} messaggi`);
-      // e l'indirizzo di avvio del guscio racconta l'ultimo tentativo: la
-      // pagina dice fin dove e' arrivato, al posto di «serve l'app nuova»
-      await d.p.goto(`${URL_APP}?guscio=1099&esito=${encodeURIComponent("l=1;k=1;n=1;u=6;s=1;c=1;r=1;v=0;p=0;a=0;f=0;e=")}`);
-      await d.p.getByRole("button", { name: /^Impostazioni/ }).first().click();
-      await finche(() => d.p.getByText(/L'app Android installata è la 1099/).count(), 5000, "la versione del guscio non si legge");
-      if (!(await d.p.getByText(/non ha verificato l'origine/).count())) throw new Error("l'esito dell'ultimo tentativo non si dice");
-      if (!(await d.p.getByText("l=1;k=1;n=1;u=6;s=1;c=1;r=1;v=0;p=0;a=0;f=0;e=").count())) throw new Error("il resoconto grezzo non si vede");
-      // e una ricarica (l'aggiornamento automatico) non fa dimenticare il guscio
-      await d.p.goto(URL_APP);
-      await d.p.evaluate(() => { Object.defineProperty(document, "referrer", { configurable: true, get: () => "" }); });
-      await d.p.getByRole("button", { name: /^Impostazioni/ }).first().click();
-      await finche(() => d.p.getByText(/L'app Android installata è la 1099/).count(), 5000, "dopo una ricarica la pagina ha dimenticato il guscio");
-      return { guasti: d.guasti, nota: `sfondo ${m.lato.join("×")} intero, poi quello del libro aperto; esito del guscio letto` };
-    },
-  },
-  {
     // chiesto dal lettore: «non mi toccare quelli già presenti ma solo i
     // libri che non sono già nelle raccolte», e poi «fai lasciare stare le
     // raccolte anche al giro automatico»
@@ -5115,112 +4945,58 @@ const SCENE = [
     },
   },
   {
-    // chiesto dal lettore, tolta la parte manga: «notifiche quando esce un
-    // nuovo libro, un nuovo capitolo, delle mie serie e dei miei autori» —
-    // solo quel che sceglie lui. La notifica la manda il guscio (Novita.java);
-    // qui si recita il guscio e si guarda cosa gli arriva
-    nome: "le novità: dalla raccolta si segue una saga, la lista va al guscio, le Impostazioni dicono lo stato e si smette con un tocco",
+    // I SEGNI NON COPRONO IL DORSO DISEGNATO (il giro di controllo alla
+    // misura del tablet: la sigla «CBZ» copriva il titolo, il pallino del
+    // conto e la nuvola coprivano l'autore). Si misurano i rettangoli veri:
+    // le righe di testo del titolo e dell'autore contro ogni segno sopra la
+    // copertina, sullo scaffale e nelle raccolte.
+    nome: "le copertine disegnate: sigla, conto e segni non coprono titolo e autore, alla misura del tablet",
     async fai({ browser }) {
-      const libri = [1, 2].map((i) => ({ id: `bk${i}`, title: `Berserk ${i}`, author: "Kentaro Miura", saga: "Berserk", sagaOrder: i, fileType: "cbz", tipo: "manga", addedAt: i }));
-      const d = await dispositivo(browser, {
-        misura: TABLET,
-        prima: `
-          Object.defineProperty(document, "referrer", { configurable: true, get: () => "android-app://it.bookcompanion.app/" });
-          localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});
-          localStorage.setItem("bc_vista", JSON.stringify({ aspetto: "raccolte" }));`,
-      });
+      const libri = [
+        ...[1, 2, 3].map((n) => ({ id: `hb${n}`, title: `Hellboy Vol. ${n}`, author: "Mike Mignola, John Byrne", saga: "Hellboy", sagaOrder: n, tipo: "fumetti", fileType: "cbz", addedAt: n })),
+        ...[1, 2].map((n) => ({ id: `sm${n}`, title: `Sandman Vol. ${n}`, author: "Neil Gaiman", saga: "Sandman", sagaOrder: n, tipo: "fumetti", fileType: "cbz", addedAt: 10 + n })),
+        { id: "gf", title: "Il guardiano del faro e la sua ultima notte", author: "Elena Marchi", saga: "", fileType: "epub", addedAt: 20 },
+      ];
+      // il guardiano in lettura: in alto a destra il suo 40%
+      const d = await dispositivo(browser, { misura: TABLET, prima: `if (!localStorage.getItem("bc_books")) { localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}); localStorage.setItem("bc_status_gf", "reading"); localStorage.setItem("bc_prog_gf", "0.4"); }` });
       const { p } = d;
-      await p.goto(`${URL_APP}?apri=libreria`);
-      // il guscio saluta, e alle novita' risponde lo stato delle notifiche
-      await p.evaluate(() => {
-        const canale = new MessageChannel();
-        window.__novita = [];
-        canale.port1.onmessage = (m) => {
-          if (typeof m.data !== "string" || !m.data.startsWith('{"novita"')) return;
-          window.__novita.push(JSON.parse(m.data).novita);
-          canale.port1.postMessage("grimorio:novita:si");
-        };
-        window.dispatchEvent(new MessageEvent("message", { data: "", origin: `android-app://${location.host}`, ports: [canale.port2] }));
-        canale.port1.postMessage("grimorio:pronto");
-      });
-      await aspetta(500);
-      if ((await p.evaluate(() => window.__novita.length)) !== 0) throw new Error("al saluto, senza niente da seguire, la lista e' partita");
-      await p.getByRole("button", { name: /^Berserk/ }).first().click();
-      const tasto = p.getByRole("button", { name: "🔕 Avvisami delle novità" });
-      await finche(() => tasto.count(), 5000, "nella raccolta di una saga non c'e' il tasto delle novita'");
-      if ((await tasto.getAttribute("title")) !== "Avviso: i capitoli nuovi") throw new Error(`il tasto di una saga di manga promette altro: ${await tasto.getAttribute("title")}`);
-      await tasto.click();
-      await finche(() => p.evaluate(() => window.__novita.some((l) => l.length === 1 && l[0].id === "saga:berserk" && l[0].tipo === "manga" && l[0].titolo === "Berserk")), 5000, "la saga seguita non arriva al guscio");
-      await finche(() => p.getByRole("button", { name: "🔔 Ti avviso delle novità" }).count(), 3000, "il tasto non dice che la saga e' seguita");
-      // le Impostazioni: lo stato che il guscio ha detto, e cosa si segue
-      await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
-      await finche(() => p.getByText(/🔔 1 raccolta seguita: ogni qualche ora/).count(), 5000, "le Impostazioni non dicono che gli avvisi sono accesi");
-      if (!(await p.getByText("capitoli nuovi · MangaDex").count())) throw new Error("le Impostazioni non dicono cosa si guarda della saga");
-      await p.getByRole("button", { name: "Smetti di seguire Berserk" }).click();
-      await finche(() => p.evaluate(() => window.__novita.at(-1)?.length === 0), 5000, "smettendo, la lista vuota non arriva al guscio");
-      await finche(() => p.getByText(/Non segui ancora niente/).count(), 3000, "smettendo, le Impostazioni non lo dicono");
-      if ((await p.evaluate(() => localStorage.getItem("bc_novita"))) !== "[]") throw new Error("la lista non si e' svuotata");
-      return { guasti: d.guasti };
-    },
-  },
-  {
-    // chiesto dal lettore: «come fa a sapere della raccolta Cosmoverse chi
-    // e' l'autore e cosa ne uscira' dopo? … non riesci a riconoscermi
-    // nessuna saga?». Seguita, la saga si cerca su Wikidata dai TITOLI (il
-    // nome «Cosmoverse» Wikidata non lo conosce) e al guscio va la serie
-    nome: "le novità di una saga: Wikidata la riconosce dai titoli dei volumi, la raccolta lo dice e al guscio va la serie",
-    async fai({ browser }) {
-      const libri = ["The Way of Kings", "Words of Radiance"].map((title, i) => ({ id: `sl${i}`, title, author: "Brandon Sanderson", saga: "Cosmoverse", sagaOrder: i + 1, fileType: "epub", addedAt: i + 1 }));
-      const chieste = [];
-      const etichetta = (en) => ({ labels: { en: { value: en } } });
-      const d = await dispositivo(browser, {
-        misura: TABLET,
-        prima: `
-          Object.defineProperty(document, "referrer", { configurable: true, get: () => "android-app://it.bookcompanion.app/" });
-          localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});
-          localStorage.setItem("bc_vista", JSON.stringify({ aspetto: "raccolte" }));`,
-        wikidata: async (q) => {
-          chieste.push(q.get("action"));
-          if (q.get("action") === "wbsearchentities") return { search: q.get("search") === "The Way of Kings" ? [{ id: "Q1" }] : [] };
-          if (q.get("action") === "query") return { query: { search: /P179=Q7766706/.test(q.get("srsearch")) ? [{ title: "Q1" }, { title: "Q2" }, { title: "Q3" }] : [] } };
-          const tutte = {
-            Q1: { ...etichetta("The Way of Kings"), claims: { P179: [{ mainsnak: { datavalue: { value: { id: "Q7766706" } } } }] } },
-            Q2: etichetta("Words of Radiance"),
-            Q3: etichetta("Oathbringer"),
-            Q7766706: etichetta("The Stormlight Archive"),
+      const tocchi = () =>
+        p.evaluate(() => {
+          const dentro = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+          const righe = (el) => {
+            const r = document.createRange();
+            r.selectNodeContents(el);
+            return [...r.getClientRects()];
           };
-          return { entities: Object.fromEntries(q.get("ids").split("|").filter((id) => tutte[id]).map((id) => [id, tutte[id]])) };
-        },
-      });
-      const { p } = d;
+          const out = [];
+          let copertine = 0;
+          // ogni copertina disegnata: le sue righe di testo, e i segni suoi e del suo contenitore
+          for (const cop of document.querySelectorAll("div")) {
+            if (cop.style.aspectRatio !== "2 / 3") continue;
+            const testi = [...cop.querySelectorAll("div")].filter((x) => x.style.webkitLineClamp && x.textContent.trim());
+            if (!testi.length) continue;
+            copertine += 1;
+            const segni = [...cop.querySelectorAll("div"), ...(cop.parentElement?.children || [])].filter((x) => x !== cop && getComputedStyle(x).position === "absolute" && x.textContent.trim() && !x.contains(testi[0]));
+            for (const sg of segni) {
+              const rs = sg.getBoundingClientRect();
+              for (const t of testi) for (const rr of righe(t)) if (dentro(rs, rr)) out.push(`«${sg.textContent.trim()}» copre «${t.textContent.trim()}»`);
+            }
+          }
+          return { out, copertine };
+        });
       await p.goto(`${URL_APP}?apri=libreria`);
-      await p.evaluate(() => {
-        const canale = new MessageChannel();
-        window.__novita = [];
-        canale.port1.onmessage = (m) => {
-          if (typeof m.data !== "string" || !m.data.startsWith('{"novita"')) return;
-          window.__novita.push(JSON.parse(m.data).novita);
-          canale.port1.postMessage("grimorio:novita:si");
-        };
-        window.dispatchEvent(new MessageEvent("message", { data: "", origin: `android-app://${location.host}`, ports: [canale.port2] }));
-        canale.port1.postMessage("grimorio:pronto");
-      });
-      await p.getByRole("button", { name: /^Cosmoverse/ }).first().click();
-      const tasto = p.getByRole("button", { name: "🔕 Avvisami delle novità" });
-      await finche(() => tasto.count(), 5000, "nella raccolta della saga non c'e' il tasto delle novita'");
-      if (chieste.length) throw new Error("Wikidata si e' chiesto prima di seguire la saga");
-      await tasto.click();
-      await finche(() => p.getByText("Su Wikidata: «The Stormlight Archive», 3 volumi. Ti avviso dei volumi nuovi e dei libri nuovi di Brandon Sanderson, anche fuori dalla saga.").count(), 8000, "la raccolta non dice la serie trovata su Wikidata");
-      await finche(() => p.evaluate(() => window.__novita.some((l) => l.length === 1 && l[0].tipo === "serie" && l[0].wikidata.join() === "Q7766706" && l[0].autori.join() === "Brandon Sanderson")), 5000, "la serie e i suoi autori non arrivano al guscio");
-      if ((await p.getByRole("button", { name: "🔔 Ti avviso delle novità" }).getAttribute("title")) !== "Avviso: i volumi nuovi di «The Stormlight Archive» (Wikidata) e i libri nuovi di Brandon Sanderson") throw new Error("il tasto non dice cosa guarda");
-      const quante = chieste.length;
-      await p.getByRole("button", { name: /Tutte le raccolte/ }).click();
-      await p.getByRole("button", { name: /^Cosmoverse/ }).first().click();
-      await finche(() => p.getByText(/Su Wikidata: «The Stormlight Archive»/).count(), 5000, "riaperta, la raccolta non dice piu' la serie");
-      if (chieste.length !== quante) throw new Error("riaperta la raccolta, la saga si e' cercata di nuovo");
-      await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
-      await finche(() => p.getByText("volumi nuovi di «The Stormlight Archive» · Wikidata; libri nuovi di Brandon Sanderson · Open Library").count(), 5000, "le Impostazioni non dicono la serie seguita");
-      return { guasti: d.guasti };
+      await finche(() => p.locator("div").filter({ hasText: /^Il guardiano del faro/ }).count(), 15000, "la Libreria non si apre");
+      await caratteriPronti(p);
+      await aspetta(800);
+      const scaffale = await tocchi();
+      if (scaffale.copertine < 4) throw new Error(`sullo scaffale non si vedono le copertine disegnate: ${scaffale.copertine}`);
+      if (scaffale.out.length) throw new Error(`sullo scaffale: ${scaffale.out.join("; ")}`);
+      await p.getByRole("button", { name: "🗂 Raccolte" }).tap();
+      await finche(() => p.getByRole("button", { name: /^Hellboy: 3 volumi/ }).count(), 10000, "le raccolte non si vedono");
+      await aspetta(800);
+      const raccolte = await tocchi();
+      if (raccolte.out.length) throw new Error(`nelle raccolte: ${raccolte.out.join("; ")}`);
+      return { guasti: d.guasti, nota: `${scaffale.copertine} copertine sullo scaffale, ${raccolte.copertine} nelle raccolte` };
     },
   },
   {

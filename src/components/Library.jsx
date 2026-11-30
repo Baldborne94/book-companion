@@ -40,8 +40,6 @@ import { puoEssereSciolta, contoDaEliminare, fraseEliminaRaccolta, sciogliRaccol
 import Disposizione from "./Disposizione.jsx";
 import EmptyState from "./EmptyState.jsx";
 import { partenza, dopoIlDisegno, segnaTempo, vocePerTempo } from "../lib/tempi.js";
-import { leggiNovita, scriviNovita, seguiNovita, smettiNovita, vocePerRaccolta, tastoNovita, conSerie } from "../lib/novita.js";
-import SerieDellaRaccolta from "./SerieDellaRaccolta.jsx";
 import { leggiVoti, scriviVoti, segnaVoto, votoMio, votoDaMostrare, mediaDeiVolumi, dettoVoto, puoEssereVotata, daSegnare } from "../lib/votiRaccolte.js";
 import Stars from "./Stelle.jsx";
 import { leggiDispositivi, scriviDispositivi, altroveDa, sulDispositivo, aggiornaDisco, sulDiscoDa } from "../lib/dispositivi.js";
@@ -192,6 +190,7 @@ function Shelf({ books, onOpenBook, localIds, idLassu, altrove = null, norma = "
                 haCopertina={conCopertina ? conCopertina.has(b.id) : undefined}
                 onDisegnata={conCopertina ? undefined : (v) => segnaDorso(b.id, v)}
                 numerato={showOrder && b.sagaOrder != null}
+                segni={{ sopra: (status === "reading" && pct > 0) || status === "read" || status === "abandoned", sotto: !!SEGNI_DORSO[segnoDorso(b, localIds, idLassu, altrove, norma)] }}
               />
               {status === "reading" && pct > 0 && (
                 <span
@@ -501,7 +500,7 @@ function Ripiano({ nome, sotto, quanti, spento, azione = null, children }) {
   );
 }
 
-function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, altrove = null, coverV = 0, conCopertina = null, riconosciuti, onCammino, raccolte = false, aperta = null, onApri, preferite = new Set(), onCuore, voti = [], onVoto, onTutti, novita = [], onAvvisami, onSerie, notify, onSciogli, onElimina, onRinomina, onRinominaRaccolta }) {
+function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, altrove = null, coverV = 0, conCopertina = null, riconosciuti, onCammino, raccolte = false, aperta = null, onApri, preferite = new Set(), onCuore, voti = [], onVoto, onTutti, notify, onSciogli, onElimina, onRinomina, onRinominaRaccolta }) {
   // LO SCAFFALE VERO: saghe e autori, ognuno sul suo ripiano. I libri
   // arrivano già ordinati dalla Libreria e `disponi` non li rimescola
   // (l'ordinamento è stabile): dentro un ripiano comanda solo il numero
@@ -621,7 +620,6 @@ function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, alt
   const dentro = aperta != null ? ripiani.find((r) => r.id === aperta) : null;
   if (dentro) {
     const amata = preferite.has(dentro.id);
-    const avviso = tastoNovita(dentro, novita);
     return (
       <>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
@@ -653,31 +651,7 @@ function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, alt
               {amata ? "♥ Fra i preferiti" : "♡ Metti fra i preferiti"}
             </button>
           )}
-          {/* LE NOVITA' (`lib/novita.js`): si segue solo quel che si sceglie,
-              e la notifica la manda il guscio Android */}
-          {avviso && (
-            <button
-              onClick={() => onAvvisami?.(dentro, !avviso.si)}
-              aria-pressed={avviso.si}
-              title={avviso.spiega}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                minHeight: 44,
-                padding: "0 14px",
-                borderRadius: R.tondo,
-                border: `1px solid ${avviso.si ? C.green : C.border}`,
-                background: avviso.si ? `${C.green}1f` : "transparent",
-                color: avviso.si ? C.green : C.muted,
-                fontSize: F.nota,
-              }}
-            >
-              {avviso.testo}
-            </button>
-          )}
         </div>
-        {avviso?.si && <SerieDellaRaccolta r={dentro} lista={novita} onCercata={onSerie} />}
         <TuttaLaRaccolta r={dentro} tutti={tutti} voti={voti} onVoto={onVoto} onTutti={onTutti} localIds={localIds} onSciogli={onSciogli} onElimina={onElimina} onRinominaRaccolta={onRinominaRaccolta} />
         {/* la chiave non e' quella della raccolta: lo scaffale qui sotto
             (`mostra`, un `Ripiano`) porta gia' quella, e due fratelli con la
@@ -729,7 +703,7 @@ function Raccolta({ r, amata = false, voto = null, onApri, coverV, conCopertina 
         <div aria-hidden style={{ position: "absolute", top: 0, left: "14%", right: "14%", height: 3, borderRadius: R.minimo, background: C.border }} />
         <div aria-hidden style={{ position: "absolute", top: 5, left: "7%", right: "7%", height: 3, borderRadius: R.minimo, background: C.muted }} />
         <div style={{ position: "relative" }}>
-          <BookCover book={b} version={coverV} haCopertina={conCopertina ? conCopertina.has(b.id) : undefined} />
+          <BookCover book={b} version={coverV} haCopertina={conCopertina ? conCopertina.has(b.id) : undefined} segni={{ sopra: amata, sotto: true }} />
           {/* un segno, non un tasto: un bersaglio minuscolo sopra una
               copertina da toccare si prende per sbaglio */}
           {amata && (
@@ -1010,8 +984,6 @@ export default function Library({
   // un cambio che non tocca le schede (il cuore, il voto di una raccolta)
   // parte lo stesso verso gli altri dispositivi
   onCambiate,
-  // le raccolte da seguire per le novita' cambiate: App le manda al guscio
-  onNovita,
   onTogliEbook,
   onRiordina,
   onMettiDaParte,
@@ -1071,24 +1043,6 @@ export default function Library({
     setCuori((n) => n + 1);
     onCambiate?.();
     notify?.(si ? `♥ «${r.nome}» fra i preferiti` : `«${r.nome}» non è più fra i preferiti`);
-  };
-  // LE NOVITA' DA SEGUIRE si rileggono a ogni disegno, come il cuore; ogni
-  // cambio va al guscio (`onNovita`), che le guarda ad app chiusa
-  const novita = leggiNovita();
-  const avvisami = (r, si) => {
-    const voce = vocePerRaccolta(r);
-    if (!voce) return;
-    const lista = scriviNovita(si ? seguiNovita(leggiNovita(), voce) : smettiNovita(leggiNovita(), r.id));
-    setCuori((n) => n + 1);
-    onNovita?.(lista);
-    notify?.(si ? `🔔 Ti avviso delle novità di «${r.nome}»` : `Niente più avvisi per «${r.nome}»`);
-  };
-  // la saga trovata (o non trovata) su Wikidata: la lista cambia, e va al
-  // guscio come ogni cambio
-  const serieCercata = (id, serie) => {
-    const lista = scriviNovita(conSerie(leggiNovita(), id, serie));
-    setCuori((n) => n + 1);
-    onNovita?.(lista);
   };
   // IL VOTO DELLE RACCOLTE si rilegge a ogni disegno, come il cuore
   const voti = leggiVoti();
@@ -2442,9 +2396,6 @@ export default function Library({
         voti={voti}
         onVoto={vota}
         onTutti={tuttiQuanti}
-        novita={novita}
-        onAvvisami={avvisami}
-        onSerie={serieCercata}
         notify={notify}
         onSciogli={sciogli}
         onRinominaRaccolta={rinominaLaRaccolta}

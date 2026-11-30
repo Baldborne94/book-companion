@@ -154,6 +154,7 @@ Deciso dal lettore («vai di TWA»). L'app resta la PWA: il guscio è un APK che
 - `version` in `package.json` (1.0.0) dentro il timbro in fondo alla Libreria e nel reader.
 - Test: `manifest.test.mjs` (il contratto col sistema: scope, icone che esistono, scorciatoie verso sezioni vere, «Apri con» che accetta quel che `importFiles` accetta, forma di `assetlinks`, denylist), `lancio.test.mjs`, `markdown.test.mjs` (il documento vero passa senza segni crudi e la pagina in `public/` è in pari).
 - Fuori, e dichiarato in `docs/TWA.md`: `share_target` con POST (vorrebbe un service worker scritto a mano), la musica a schermo spento (Capacitor, e non per YouTube).
+- **Il guscio è stato tolto** (novembre 2026, scelto dal lettore: «l'apk non credo serva più»): via `android/`, `scripts/apk.mjs`, `apk.yml`, `assetlinks.json` e `docs/TWA.md`, con la copertina sulla schermata di blocco e le novità delle raccolte seguite, che vivevano solo lì. Restano manifest, scorciatoie, «Apri con» (`lancio.js`) e la privacy a un URL: servono all'app installata da Chrome.
 
 ### Fase I — La sala: la biblioteca in cui si cammina (I1 ✅)
 

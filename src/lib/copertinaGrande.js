@@ -1,10 +1,10 @@
-// LA COPERTINA GRANDE, PER LO SCHERMO INTERO. Chiesto dal lettore, davanti
-// alla schermata di blocco: «riesci a rendermi l'immagine full HD?».
+// LA COPERTINA GRANDE, PER LO SCHERMO INTERO (il salvaschermo). Chiesto dal
+// lettore: «riesci a rendermi l'immagine full HD?».
 //
 // Le copertine salvate (`bookStore`, store `covers`) sono al massimo 800
 // pixel di lato (`LATO` in `copertina.js`): bastano alla scheda e allo
-// scaffale, e si portano dietro in ogni sincronizzazione. Sul tablet la
-// schermata di blocco e il salvaschermo sono 1200×2000 pixel veri: la
+// scaffale, e si portano dietro in ogni sincronizzazione. Sul tablet il
+// salvaschermo e' 1200×2000 pixel veri: la
 // copertina da 800 ci arriva ingrandita due volte e mezza, cioe' morbida.
 // Ma la copertina vera sta nel file del libro, alla sua misura: si riestrae
 // da li' (`copertinaOriginale`, lo stesso giro del tasto ↺ della scheda),

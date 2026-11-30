@@ -30,10 +30,9 @@ import { loadBooks, saveBooks, removeBookMeta, setLastOpened, getLastOpened, get
 import { segnaposto } from "./lib/segnaposto.js";
 import { libroDellaScheda } from "./lib/schedaMusica.js";
 import { leggiSalvaschermo, fase, prossimoCambio } from "./lib/salvaschermo.js";
-import Salvaschermo, { SezioneSalvaschermo, SezioneSfondo } from "./components/Salvaschermo.jsx";
-import { portaDelGuscio, annotaMessaggio, risposta, pezzi, misuraSchermo, copertinaPerSchermo, leggiSfondo, scriviSfondo, infoDalLancio, ricordaLancio, lancioRicordato, segnaInvio, segnaRisposta, ultimoInvio, dopoIlSaluto, SALUTO, CIAO, TOGLI, LATO_MAX, fraseSenzaPrima, inPiedi } from "./lib/sfondo.js";
+import Salvaschermo, { SezioneSalvaschermo } from "./components/Salvaschermo.jsx";
 import { ascoltaCopertine } from "./lib/miniature.js";
-import { copertinaGrande, dimenticaGrande } from "./lib/copertinaGrande.js";
+import { dimenticaGrande } from "./lib/copertinaGrande.js";
 import { removeBookData, removeFileOnly, requestPersistence, listCoverIds, putCover, getFile } from "./lib/bookStore.js";
 import { cercaNuovaVersione, cercaInSilenzio, siAggiornaNascosta, siAggiornaAllAvvio, attesaPrimaDiRicaricare } from "./lib/aggiornamenti.js";
 import Guasto from "./components/Guasto.jsx";
@@ -62,8 +61,6 @@ import { rifaiCammino } from "./lib/cammino.js";
 import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, vociDalDisco, schedeDalDisco, controllaDisco } from "./lib/disco.js";
 import { conICambi, senzaINuovi, fraseAllineamento, nelCestino } from "./lib/allineaNas.js";
 import { importaDaFuori, resoconto, importFiles } from "./lib/importBook.js";
-import { leggiNovita, scriviNovita, smettiNovita, messaggioNovita, statoNovita } from "./lib/novita.js";
-import SezioneNovita from "./components/SezioneNovita.jsx";
 import SezioneNas from "./components/SezioneNas.jsx";
 // quanto aspetta un libro preso dal NAS di essere entrato, prima di non aprirsi piu' da solo
 const APRI_DAL_NAS_ENTRO = 120_000;
@@ -630,7 +627,7 @@ function MisuraPicker({ current, onPick, consigliata }) {
   );
 }
 
-function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, guscioPronto = false, infoGuscio = null, invioGuscio = null, sfondo = false, onSfondo = () => {}, novita = [], statoNovita: statoAvvisi = null, onSmettiNovita, libri = [], onGuardaNas }) {
+function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, libri = [], onGuardaNas }) {
   return (
     <div
       onClick={onClose}
@@ -745,22 +742,6 @@ function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata,
             Il salvaschermo
           </h3>
           <SezioneSalvaschermo />
-          <SezioneSfondo pronto={guscioPronto} info={infoGuscio} invio={invioGuscio} acceso={sfondo} onCambia={onSfondo} />
-        </div>
-
-        <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
-          <h3
-            style={{
-              fontFamily: FONT_TITLE,
-              fontSize: F.titoletto,
-              fontWeight: 600,
-              color: C.text,
-              marginBottom: 8,
-            }}
-          >
-            Le novità
-          </h3>
-          <SezioneNovita lista={novita} stato={statoAvvisi} nelGuscio={guscioPronto} onSmetti={onSmettiNovita} />
         </div>
 
         <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
@@ -988,10 +969,6 @@ export default function App() {
       webgl: !!window.WebGLRenderingContext,
     })
   );
-  // LE NOVITA' (`lib/novita.js`): la lista sta nel dispositivo, il guscio la
-  // guarda ad app chiusa e dice lo stato delle notifiche
-  const [novita, setNovita] = useState(leggiNovita);
-  const [statoAvvisi, setStatoAvvisi] = useState(null);
   // il cammino di una saga: la guida intera con dentro i tuoi volumi
   const [cammino, setCammino] = useState(null);
   // la raccolta aperta in Libreria (vedi `Grouped`): qui perche' e' un
@@ -1057,157 +1034,6 @@ export default function App() {
   const svegliaRef = useRef(() => {});
   const segnoRef = useRef(() => {});
   const [salva, setSalva] = useState(false);
-  // IL GUSCIO ANDROID CHE SALUTA (`lib/sfondo.js`): la porta su cui mandargli
-  // la copertina per la schermata di blocco, e la scelta di farlo
-  const [guscio, setGuscio] = useState(null);
-  // la lista delle novita' va al guscio a ogni porta nuova (il guscio di
-  // prima puo' essere stato ucciso) e a ogni cambio; un guscio vecchio non
-  // la legge e non risponde, e le Impostazioni lo dicono
-  const mandaNovita = (lista) => {
-    setNovita(lista);
-    if (!guscio?.porta) return;
-    try {
-      guscio.porta.postMessage(messaggioNovita(lista));
-    } catch {
-      /* una porta morta: il prossimo saluto rimanda */
-    }
-  };
-  useEffect(() => {
-    // al saluto solo se c'e' qualcosa da seguire: una lista vuota parte dal
-    // tocco che toglie l'ultima, e il saluto resta un saluto
-    if (guscio?.porta && leggiNovita().length) mandaNovita(leggiNovita());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guscio?.porta]);
-  // quale guscio ha aperto la pagina e com'e' andato l'ultimo tentativo di
-  // parlarle: si legge subito, prima che `pulisciUrl` tolga la query
-  const [infoGuscio] = useState(() => {
-    const i = infoDalLancio(window.location.search);
-    if (i.versione) ricordaLancio(i);
-    // dopo una ricarica la query non c'e' piu': vale quel che si ricorda
-    return i.versione ? i : lancioRicordato() || i;
-  });
-  const [sfondo, setSfondo] = useState(leggiSfondo);
-  // IL VERSO DEL TABLET: lo sfondo si manda e si toglie solo in piedi
-  // (Android lo ritaglia per lo schermo com'e' in quel momento), e quando
-  // torna in piedi si rimanda quel che aspettava
-  const [verso, setVerso] = useState(() => inPiedi());
-  const togliInAttesa = useRef(false);
-  useEffect(() => {
-    const mq = window.matchMedia?.("(orientation: portrait)");
-    const aggiorna = () => setVerso(inPiedi());
-    mq?.addEventListener?.("change", aggiorna);
-    window.addEventListener("orientationchange", aggiorna);
-    window.addEventListener("resize", aggiorna);
-    return () => {
-      mq?.removeEventListener?.("change", aggiorna);
-      window.removeEventListener("orientationchange", aggiorna);
-      window.removeEventListener("resize", aggiorna);
-    };
-  }, []);
-  const sfondoMandato = useRef(null);
-  // la copertina che il guscio ha detto di aver messo: quella non si rimanda
-  const sfondoConfermato = useRef(null);
-  const confermaSfondo = useRef(false);
-  // quante volte si e' mandato o risposto: la riga nelle Impostazioni si ridisegna
-  const [invii, setInvii] = useState(0);
-  const invioGuscio = useMemo(() => ultimoInvio(), [invii]);
-  useEffect(() => {
-    // A OGNI SALUTO SI RIPARTE: il guscio saluta a pagina caricata e ogni
-    // volta che la scheda torna davanti, e una copertina mandata senza l'ok
-    // era su una porta morta (il tablet mostrava il libro di prima). Un
-    // oggetto nuovo rifa' l'invio; la chiave confermata lo ferma.
-    const riparti = (porta) => {
-      sfondoMandato.current = dopoIlSaluto(sfondoMandato.current, sfondoConfermato.current);
-      setGuscio({ porta });
-    };
-    const saluto = (e) => {
-      annotaMessaggio(e);
-      const porta = portaDelGuscio(e, window.location.origin);
-      if (!porta) return;
-      porta.onmessage = (m) => {
-        const sn = statoNovita(m.data);
-        if (sn) {
-          setStatoAvvisi(sn);
-          return;
-        }
-        // il saluto viaggia sulla porta: si risponde li', o il guscio risaluta
-        if (m.data === SALUTO) {
-          porta.postMessage(CIAO);
-          riparti(porta);
-          return;
-        }
-        const r = risposta(m.data);
-        if (!r) return;
-        const togliendo = ultimoInvio()?.esito === "togli";
-        segnaRisposta(r);
-        setInvii((v) => v + 1);
-        if (r.errore) notify(togliendo ? `Lo sfondo della schermata di blocco non si è tolto: ${r.errore}` : `La copertina non è andata sulla schermata di blocco: ${r.errore}`);
-        else if (r.rimesso) notify("La schermata di blocco è tornata allo sfondo di prima");
-        else if (r.tolto || togliendo) notify("Sfondo tolto: quello di prima non si era potuto salvare, Android ha messo il suo");
-        else if (r.senzaPrima) {
-          sfondoConfermato.current = sfondoMandato.current;
-          confermaSfondo.current = false;
-          notify(`La copertina è sulla schermata di blocco, ma ${fraseSenzaPrima(infoGuscio?.android)}`);
-        } else {
-          sfondoConfermato.current = sfondoMandato.current;
-          // si dice solo la prima volta dopo l'accensione: poi a ogni libro
-          // sarebbe una riga di troppo
-          if (confermaSfondo.current) {
-            confermaSfondo.current = false;
-            notify("La copertina è sulla schermata di blocco");
-          }
-        }
-      };
-      porta.start?.();
-      // la porta e' la stretta di mano: si risponde subito, e il guscio
-      // smette di risalutare
-      porta.postMessage(CIAO);
-      riparti(porta);
-    };
-    // e quando la pagina torna davanti da sola, quel che aspetta ancora
-    // l'ok si riprova sulla porta che c'e'
-    const davanti = () => {
-      if (document.visibilityState !== "visible") return;
-      setGuscio((g) => {
-        if (!g || !sfondoMandato.current || sfondoMandato.current === sfondoConfermato.current) return g;
-        sfondoMandato.current = null;
-        return { ...g };
-      });
-    };
-    window.addEventListener("message", saluto);
-    document.addEventListener("visibilitychange", davanti);
-    return () => {
-      window.removeEventListener("message", saluto);
-      document.removeEventListener("visibilitychange", davanti);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  function accendiSfondo(acceso) {
-    setSfondo(scriviSfondo(acceso));
-    // riacceso si rimanda da capo; spento, il guscio toglie lo sfondo che
-    // ha messo lui (il lettore: «ho bloccato la feature e vedo ancora
-    // Asterix»), e la schermata di blocco torna a quello della iniziale
-    sfondoMandato.current = null;
-    sfondoConfermato.current = null;
-    confermaSfondo.current = acceso;
-    if (!acceso && guscio) {
-      if (!inPiedi()) {
-        togliInAttesa.current = true;
-        segnaInvio({ quando: Date.now(), esito: "togli sdraiato" });
-      } else {
-        guscio.porta.postMessage(TOGLI);
-        segnaInvio({ quando: Date.now(), esito: "togli" });
-      }
-      setInvii((v) => v + 1);
-    }
-  }
-  useEffect(() => {
-    if (!verso || !togliInAttesa.current || !guscio) return;
-    togliInAttesa.current = false;
-    guscio.porta.postMessage(TOGLI);
-    segnaInvio({ quando: Date.now(), esito: "togli" });
-    setInvii((v) => v + 1);
-  }, [verso, guscio]);
   const [updateReady, setUpdateReady] = useState(false);
   const flags = useRef({ reading: false, updateReady: false, lavoroLungo: false, registrata: false, lancio: false, aggiornando: false });
   const swReg = useRef(null);
@@ -2432,53 +2258,9 @@ export default function App() {
   const openBook = books.find((b) => b.id === openId);
   const readingBook = books.find((b) => b.id === readingId);
   const libroScheda = libroDellaScheda({ aperto: readingBook, ultimoId: getLastOpened(), libri: books, statoDi: getStatus });
-  // LA COPERTINA VA AL GUSCIO quando cambia il libro in mano o la sua
-  // copertina, se il lettore l'ha chiesto e il guscio ha salutato. Composta
-  // qui per lo schermo di QUESTO dispositivo (`misuraSchermo`), a pezzi.
-  const idScheda = libroScheda?.id || null;
-  const [copVScheda, setCopVScheda] = useState(0);
-  useEffect(
-    () =>
-      ascoltaCopertine((id) => {
-        dimenticaGrande(id);
-        if (id === idScheda) setCopVScheda((v) => v + 1);
-      }),
-    [idScheda]
-  );
-  useEffect(() => {
-    if (!guscio || !sfondo || !idScheda) return;
-    let vivo = true;
-    const titolo = libroScheda?.title || "";
-    // ogni invio si segna, anche quello che non parte: le Impostazioni lo dicono
-    const segna = (esito) => {
-      segnaInvio({ id: idScheda, titolo, quando: Date.now(), esito });
-      setInvii((v) => v + 1);
-    };
-    (async () => {
-      const { getCover, getFile } = await import("./lib/bookStore.js");
-      const { copertinaOriginale } = await import("./lib/copertina.js");
-      // la copertina grande, dal file (`copertinaGrande.js`): quella
-      // salvata e' da 800 e sullo schermo da 2000 arrivava morbida
-      const blob = await copertinaGrande(libroScheda, { leggiFile: getFile, leggiCover: getCover, estrai: copertinaOriginale, max: LATO_MAX, verso: versoDelLibro(libroScheda) });
-      if (!vivo) return;
-      if (!blob) return segna("senza copertina");
-      const chiave = `${idScheda}:${blob.size}:${copVScheda}`;
-      if (sfondoMandato.current === chiave) return;
-      if (!inPiedi()) return segna("sdraiato");
-      const base64 = await copertinaPerSchermo(blob, misuraSchermo({ width: window.screen?.width, height: window.screen?.height, dpr: window.devicePixelRatio || 1 }));
-      if (!vivo) return;
-      if (!base64) return segna("illeggibile");
-      sfondoMandato.current = chiave;
-      for (const p of pezzi(idScheda, base64)) guscio.porta.postMessage(p);
-      segna("mandata");
-    })().catch(() => {
-      // senza canvas: lo sfondo resta quello di prima, e lo si dice
-      if (vivo) segna("illeggibile");
-    });
-    return () => {
-      vivo = false;
-    };
-  }, [guscio, sfondo, idScheda, copVScheda, verso]);
+  // una copertina cambiata si dimentica dalla memoria delle grandi: il
+  // salvaschermo la riprende dal file (`copertinaGrande.js`)
+  useEffect(() => ascoltaCopertine((id) => dimenticaGrande(id)), []);
   const nextBook = readingBook ? nextInSaga(readingBook, books) : null;
   flags.current.reading = !!readingBook;
   flags.current.lavoroLungo = !!(lex || fan || imm || ill || wikt || lavoro || importo || hdd);
@@ -2680,7 +2462,6 @@ export default function App() {
           <Suspense fallback={null}>
           <Library
             onCambiate={() => presto.current?.()}
-            onNovita={mandaNovita}
             onTogliEbook={togliEbook}
             books={books}
             updateBooks={updateBooks}
@@ -2816,14 +2597,6 @@ export default function App() {
           wikt={wikt}
           onWikt={scaricaWikt}
           onFermaWikt={fermaWikt}
-          guscioPronto={!!guscio}
-          infoGuscio={infoGuscio}
-          invioGuscio={invioGuscio}
-          sfondo={sfondo}
-          onSfondo={accendiSfondo}
-          novita={novita}
-          statoNovita={statoAvvisi}
-          onSmettiNovita={(id) => mandaNovita(scriviNovita(smettiNovita(leggiNovita(), id)))}
         />
       )}
       {/* le stanze di rado arrivano da un pacchetto loro: finche' non c'e',

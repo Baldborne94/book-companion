@@ -74,7 +74,7 @@ export default async (t) => {
   });
   t.eq("…una miniatura qualunque piu' pesante resta l'intera, come prima", url2, "url:intera");
 
-  // ---- LA COPERTINA GRANDE (schermata di blocco, salvaschermo) ----------------------
+  // ---- LA COPERTINA GRANDE (il salvaschermo) ----------------------
   const visti = [];
   const ritaglia = async (b, verso, max) => (visti.push(`${b}|${verso}|${max}`), `fronte di ${b}`);
   dimenticaGrande();

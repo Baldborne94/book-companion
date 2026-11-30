@@ -119,4 +119,3 @@ sudo docker compose -f docker-compose.yml -f docker-compose.costruisci.yml --env
 ## Ancora da fare
 
 - **Installare l'app su Android.** Chrome fa costruire l'app installata (WebAPK) dai server di Google, che non vedono la rete Tailscale: per ora si usa «Aggiungi a schermata Home → Crea scorciatoia». La strada è Tailscale Funnel con `/libri/` e Supabase riservati a chi arriva da Tailscale, da provare.
-- **L'APK** (`scripts/apk.mjs` → `SITO`) è legato a Vercel per lo stesso motivo.

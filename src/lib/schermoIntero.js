@@ -10,10 +10,6 @@
 // l'avviso toccandolo. Nella scheda del browser invece resta: li' lo schermo
 // intero si ottiene solo col tasto, e il prezzo e' l'avviso.
 //
-// L'APK invece tiene la barra di Android (`guscio` in `scripts/apk.mjs`: a
-// tutto schermo la pagina saltava a ogni barra che ricompariva), e li' il
-// tasto torna: si legge a tutto schermo quando si vuole.
-//
 // Un browser che la domanda non la capisce (o esplode a farla) vale «non a
 // tutto schermo»: il tasto resta, che e' il lato sicuro — al peggio c'e' un
 // tasto in piu', mai uno schermo intero irraggiungibile.
@@ -23,9 +19,7 @@
 // lo schermo intero questo non mi permette di tornare fuori»). Chrome risponde
 // `display-mode: fullscreen` anche mentre un elemento e' a tutto schermo per
 // conto della pagina: toccato «Schermo» il tasto si credeva inutile e spariva,
-// e «Esci» con lui. Nel browser bastava il gesto indietro; nell'APK, da quando
-// tiene la barra di Android, il tasto e' la sola porta e la porta si chiudeva
-// alle spalle. Aperta a tutto schermo vuol dire: lo dice il modo, e nessun
+// e «Esci» con lui, e la porta si chiudeva alle spalle. Aperta a tutto schermo vuol dire: lo dice il modo, e nessun
 // elemento lo ha chiesto.
 export function apertaATuttoSchermo(finestra = globalThis) {
   try {
