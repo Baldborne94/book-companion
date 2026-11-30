@@ -1,6 +1,6 @@
 // LE IMMAGINI DELLA STANZA DI WARHAMMER scelte dal lettore: un emblema per
 // meta' (quello nuovo prende il posto del vecchio), i poster in fila
-import { aggiungiImmagini, immaginiDellaStanza, chiaviDellaStanza, togliImmagine, POSTI_IMMAGINE } from "../src/lib/immaginiStanza.js";
+import { aggiungiImmagini, immaginiDellaStanza, chiaviDellaStanza, togliImmagine, POSTI_IMMAGINE, postiDellaStanza } from "../src/lib/immaginiStanza.js";
 
 const byte = (l) => l.map((x) => x.blob).join();
 
@@ -17,8 +17,9 @@ const deposito = () => {
 
 export default async (t) => {
   const d = deposito();
-  t.eq("i posti: un emblema e i poster per ogni metà", POSTI_IMMAGINE.map((x) => x.id).join(), "em40k,emfan,p40k,pfan");
-  t.eq("niente scelto, niente immagini", JSON.stringify(await immaginiDellaStanza(d)), JSON.stringify({ em40k: [], emfan: [], p40k: [], pfan: [] }));
+  t.eq("i posti di Warhammer: un emblema e i poster per ogni metà", postiDellaStanza("warhammer").map((x) => x.id).join(), "em40k,emfan,p40k,pfan");
+  t.eq("e quelli dei Manga: un emblema e i poster", postiDellaStanza("manga").map((x) => x.id).join(), "emmanga,pmanga");
+  t.eq("niente scelto, niente immagini", JSON.stringify(await immaginiDellaStanza(d)), JSON.stringify(Object.fromEntries(POSTI_IMMAGINE.map((x) => [x.id, []]))));
   await aggiungiImmagini("em40k", ["aquila1"], d);
   await aggiungiImmagini("em40k", ["aquila2"], d);
   t.eq("un emblema nuovo prende il posto del vecchio", byte((await immaginiDellaStanza(d)).em40k), "aquila2");
@@ -35,4 +36,6 @@ export default async (t) => {
   t.eq("e dopo, il nuovo va in fondo", byte((await immaginiDellaStanza(d)).p40k), "b,c,d");
   t.eq("un posto che non c'è non scrive niente", await aggiungiImmagini("boh", ["x"], d), 0);
   t.eq("le metà non si mischiano", (await immaginiDellaStanza(d)).emfan.length, 0);
+  await aggiungiImmagini("pmanga", ["m1", "m2"], d);
+  t.eq("le stanze nemmeno", `${byte((await immaginiDellaStanza(d)).pmanga)}|${byte((await immaginiDellaStanza(d)).p40k)}`, "m1,m2|b,c,d");
 };

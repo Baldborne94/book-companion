@@ -1,4 +1,4 @@
-// LE IMMAGINI DELLA STANZA DI WARHAMMER, scelte dal lettore (le figure
+// LE IMMAGINI DELLE STANZE A TEMA (Warhammer, i Manga), scelte dal lettore (le figure
 // disegnate dal codice, l'aquila e i teschi, erano «ridicole»; quelle
 // ufficiali non possono stare nell'app, che e' pubblica su GitHub e nelle
 // immagini del NAS). Il lettore sceglie dal suo dispositivo l'emblema di
@@ -7,12 +7,18 @@
 // non ha scelto niente, niente figure finte.
 import { getAux, putAux, removeAux, chiaviAuxPrefisso } from "./bookStore.js";
 
+// i posti di ogni stanza a tema: nella stanza di Warhammer un emblema e i
+// poster per meta', in quella dei Manga un emblema e i poster per tutta la
+// stanza (`lato` 0)
 export const POSTI_IMMAGINE = [
-  { id: "em40k", nome: "L'emblema del 40K", lato: -1, uno: true },
-  { id: "emfan", nome: "L'emblema del Fantasy", lato: 1, uno: true },
-  { id: "p40k", nome: "I poster del 40K", lato: -1, uno: false },
-  { id: "pfan", nome: "I poster del Fantasy", lato: 1, uno: false },
+  { id: "em40k", stanza: "warhammer", nome: "L'emblema del 40K", lato: -1, uno: true },
+  { id: "emfan", stanza: "warhammer", nome: "L'emblema del Fantasy", lato: 1, uno: true },
+  { id: "p40k", stanza: "warhammer", nome: "I poster del 40K", lato: -1, uno: false },
+  { id: "pfan", stanza: "warhammer", nome: "I poster del Fantasy", lato: 1, uno: false },
+  { id: "emmanga", stanza: "manga", nome: "L'emblema dei Manga", lato: 0, uno: true },
+  { id: "pmanga", stanza: "manga", nome: "I poster dei Manga", lato: 0, uno: false },
 ];
+export const postiDellaStanza = (stanza) => POSTI_IMMAGINE.filter((x) => x.stanza === stanza);
 export const LATO_IMMAGINE_STANZA = 1024;
 const PREFISSO = "stanza_img:";
 export const chiaveImmagine = (posto, n) => `${PREFISSO}${posto}:${String(n).padStart(4, "0")}`;

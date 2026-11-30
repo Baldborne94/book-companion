@@ -22,4 +22,7 @@ export default async (t) => {
   t.eq("una copertina che non si legge non ferma le altre", rotto.join("|"), "cop:h1|cop:h3");
   const stessa = await posterDellaStanza({ lati: [-1, -1, -1], libri40k: [{ id: "a", copertina: true }, { id: "a", copertina: true }], copertina });
   t.eq("e la stessa immagine non due volte", stessa.filter(Boolean).length, 1);
+  // nella stanza dei Manga un pool solo, in fila, da qualunque muro
+  const tutta = await posterDellaStanza({ lati, tutta: { scelte: ["mio:1"], libri: libri40k }, copertina });
+  t.eq("nella stanza dei Manga le scelte e poi le copertine, in fila su tutti i muri", tutta.join("|"), "mio:1|cop:h1|cop:h3|||");
 };
