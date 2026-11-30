@@ -674,6 +674,10 @@ function decoriDeiMuri({ stanza, porte, soffitto, ingombri = [], file = [], conf
     for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "insegna", lato, x: lato * 1.1, y: 1.9, w: 1.36, h: 0.4 });
     for (const lato of [-1, 1]) metti({ muro: "fondo", cosa: "stendardo", lato, x: lato * 2.75, y: 2.35, w: 0.5, h: 1.24 });
     for (const lato of [-1, 1]) sopra({ muro: "fondo", cosa: "emblema", lato, x: lato * 1.1, w: 1.3, h: 1.3 });
+    // il focolare della sala d'arme, sul muro di destra nella sala di
+    // lettura, sotto i quadri, fra i barili e il baule: davanti al tavolo da
+    // guerra il tavolo lo nascondeva a chi guarda dalla navata (preso dagli scatti)
+    if (confini) metti({ muro: "destra", cosa: "focolare", lato: 1, x: (file[0] + 1.38 + (file[0] + 1.4 + confini.z1) / 2 - 2) / 2, y: FOCOLARE.alto / 2, w: FOCOLARE.largo, h: FOCOLARE.alto });
     quadri();
   } else {
     // in fondo alla navata: nella sala dei Libri il camino del vecchio mago,
@@ -896,8 +900,24 @@ export const ARREDI = {
   [STANZA.libri]: { tavolo: "scrittoio", seduta: "poltrona", accanto: "mappamondo", angolo: "pila" },
   [STANZA.fumetti]: { tavolo: "bancone", seduta: "pouf", accanto: "espositore", angolo: "scatoloni" },
   [STANZA.manga]: { tavolo: "tavolino", seduta: "cuscino", accanto: "ciliegio", angolo: "bonsai" },
-  [STANZA.warhammer]: { tavolo: "tavolo", seduta: "poltrona", accanto: "braciere", angolo: null },
+  // nella stanza di Warhammer ogni meta' della sala di lettura ha i suoi (il
+  // lettore: «rendiamola più ricca», e la sala di lettura «divisa in due»):
+  // nel 40K lo scriptorium, l'altare votivo, la console del Mechanicus e il
+  // candelabro; nel Fantasy il tavolo da guerra, la rastrelliera d'armi, i
+  // barili e il baule
+  [STANZA.warhammer]: {
+    [-1]: { tavolo: "scriptorium", seduta: "poltrona", accanto: "altare", angolo: "console", vicino: "candelabro" },
+    [1]: { tavolo: "guerra", seduta: "sgabello", accanto: "rastrelliera", angolo: "barili", vicino: "baule" },
+  },
 };
+// la tavola degli arredi di una meta' della stanza (una stanza sola ne ha una)
+export const arrediDi = (stanza, lato) => {
+  const t = ARREDI[stanza] || ARREDI[STANZA.libri];
+  return t[lato] || t;
+};
+// IL FOCOLARE della meta' Fantasy, contro il muro di destra nella sala di
+// lettura: `fondo` e' quanto sporge
+export const FOCOLARE = { largo: 1.4, alto: 1.2, fondo: 0.5 };
 
 // OGNI STANZA E' LARGA ALMENO TRE SCAFFALI PER FACCIA anche con pochi libri:
 // la sala di lettura coi suoi arredi ci sta intera («belle curate e ricche di
@@ -1002,19 +1022,24 @@ function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zona
   // espositori girevoli, pouf, scatoloni), la sala da tè dei Manga, i
   // bracieri di Warhammer
   const mg = stanza === STANZA.manga;
-  const tema = ARREDI[stanza] || ARREDI[STANZA.libri];
   const mezzo = (zFila(0) + 1.4 + SALA_LETTURA) / 2;
-  const seduta = (lato, verso, dz) => ({ tipo: tema.seduta, x: lato * (mezza + 1.6), z: mezzo + dz, mezzo: tema.seduta === "cuscino" ? 0.32 : tema.seduta === "pouf" ? 0.36 : 0.42, verso });
+  const MEZZO_SEDUTA = { cuscino: 0.32, pouf: 0.36, sgabello: 0.3 };
+  const seduta = (lato, verso, dz) => {
+    const tipo = arrediDi(stanza, lato).seduta;
+    return { tipo, x: lato * (mezza + 1.6), z: mezzo + dz, mezzo: MEZZO_SEDUTA[tipo] || 0.42, verso };
+  };
+  // l'accanto sta fra la poltrona e il muro dell'ingresso, senza toccarla
+  // (preso dalla prova: a `SALA_LETTURA - 1.6` il braciere entrava nella poltrona)
   const arredi = [
-    { tipo: tema.tavolo, x: -(mezza + 1.6), z: mezzo, mezzo: 0.6, lungo: 1.2 },
-    { tipo: tema.tavolo, x: mezza + 1.6, z: mezzo, mezzo: 0.6, lungo: 1.2 },
+    ...[-1, 1].map((lato) => ({ tipo: arrediDi(stanza, lato).tavolo, x: lato * (mezza + 1.6), z: mezzo, mezzo: 0.6, lungo: 1.2 })),
     { tipo: "leggio", x: -1.4, z: SALA_LETTURA - 2.4, mezzo: 0.35, stat: 0 },
     { tipo: "leggio", x: 1.4, z: SALA_LETTURA - 2.4, mezzo: 0.35, stat: 1 },
     { tipo: "leggio", x: -1.4, z: mezzo - 0.6, mezzo: 0.35, stat: 2 },
-    { tipo: tema.accanto, x: -(fuori - 0.8), z: SALA_LETTURA - 1.6, mezzo: 0.4 },
-    { tipo: tema.accanto, x: fuori - 0.8, z: SALA_LETTURA - 1.6, mezzo: 0.4 },
+    ...[-1, 1].map((lato) => ({ tipo: arrediDi(stanza, lato).accanto, x: lato * (fuori - 0.65), z: SALA_LETTURA - 1.1, mezzo: 0.4 })),
     ...[-1, 1].flatMap((lato) => [seduta(lato, 0, 1.7), seduta(lato, Math.PI, -1.7)]),
-    ...(tema.angolo ? [-1, 1].map((lato) => ({ tipo: tema.angolo, x: lato * (fuori - 0.6), z: zFila(0) + 1.1, mezzo: 0.28 })) : []),
+    ...[-1, 1].filter((lato) => arrediDi(stanza, lato).angolo).map((lato) => ({ tipo: arrediDi(stanza, lato).angolo, x: lato * (fuori - 0.6), z: zFila(0) + 1.1, mezzo: 0.28 })),
+    // accanto alla seduta lontana dalla porta, verso il muro
+    ...[-1, 1].filter((lato) => arrediDi(stanza, lato).vicino).map((lato) => ({ tipo: arrediDi(stanza, lato).vicino, x: lato * (fuori - 0.55), z: mezzo - 1.7, mezzo: 0.3, lato })),
     ...(mg
       ? porte.flatMap((x) =>
           [-1, 1].flatMap((d) => [
@@ -1082,8 +1107,12 @@ function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zona
   const partenza = { x: 0, z: SALA_LETTURA - 1.1, verso: 0 };
   const soffitto = ALTEZZA_PIANO + VOLTA;
   const decori = decoriDeiMuri({ stanza, porte, soffitto, ingombri: ingombriDeiMuri({ moduli, confini }), file: [...Array(perLato + 1).keys()].map(zFila), confini });
-  // il focolare del camino sporge dal muro: non si attraversa
-  for (const d of decori) if (d.cosa === "camino") ostacoli.push({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, z0: confini.z0, z1: confini.z0 + CAMINO.fondo, arredo: "camino" });
+  // il focolare del camino (e quello della meta' Fantasy) sporge dal muro:
+  // non si attraversa
+  for (const d of decori) {
+    if (d.cosa === "camino") ostacoli.push({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, z0: confini.z0, z1: confini.z0 + CAMINO.fondo, arredo: "camino", dalMuro: true });
+    if (d.cosa === "focolare") ostacoli.push({ x0: confini.x1 - FOCOLARE.fondo, x1: confini.x1, z0: d.x - d.w / 2, z1: d.x + d.w / 2, arredo: "focolare", dalMuro: true });
+  }
   return {
     stanza,
     decori,

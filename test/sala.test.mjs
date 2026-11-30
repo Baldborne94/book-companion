@@ -19,6 +19,8 @@ import {
   arcoDi,
   posaSullArco,
   ARREDI,
+  arrediDi,
+  FOCOLARE,
   ALTO_SHOJI,
   CAMINO,
   TRAVE_SHOJI,
@@ -397,7 +399,7 @@ export default async function (t) {
         t.eq(`${chi} davanti alla porta ${x.verso}, per due metri, niente arredi`, davanti.map((a) => a.tipo).join(), "");
       }
     }
-    t.c("nel braciere niente mappamondi", wh.arredi.some((a) => a.tipo === "braciere") && !wh.arredi.some((a) => a.tipo === "mappamondo"), "");
+    t.c("nella stanza di Warhammer niente mappamondi", wh.arredi.some((a) => a.tipo === "altare") && !wh.arredi.some((a) => a.tipo === "mappamondo"), "");
 
     // la porta: chi spinge contro il muro davanti a lei la attraversa
     const soglia = { x: wh.porte[0].x, z: wh.porte[0].z - RAGGIO - 0.01, y: 0 };
@@ -697,7 +699,7 @@ export default async function (t) {
     );
     // gli arredi dell'ingresso non si attraversano, e non chiudono niente:
     // stanno nella stanza, fuori dalla navata e lontano dagli scaffali
-    t.eq("ogni arredo è un ostacolo", p.ostacoli.filter((o) => o.arredo && o.arredo !== "camino").length, p.arredi.length);
+    t.eq("ogni arredo è un ostacolo", p.ostacoli.filter((o) => o.arredo && !o.dalMuro).length, p.arredi.length);
     // il focolare del camino non si attraversa: la navata finisce davanti a lui
     const focolare = p.ostacoli.filter((o) => o.arredo === "camino");
     t.eq("il camino è un ostacolo, contro il muro di fondo in mezzo alla navata", focolare.map((o) => [o.x0, o.x1, o.z0 === p.confini.z0, +(o.z1 - o.z0).toFixed(2)].join()).join(" | "), `${-CAMINO.largo / 2},${CAMINO.largo / 2},true,${CAMINO.fondo}`);
@@ -705,7 +707,7 @@ export default async function (t) {
     // e nella stanza dei Manga (sala da tè, bonsai, il portale alla porta)
     const sm = pianta([...libri.slice(0, 40), ...Array.from({ length: 30 }, (_, i) => ({ id: `km${i}`, title: `Kingdom v${i + 1}`, author: "Yasuhisa Hara", saga: "Kingdom", sagaOrder: i + 1, tipo: "manga", fileType: "cbz" }))], "genere", STANZA.manga);
     for (const q of [p, sm]) {
-      for (const o of q.ostacoli.filter((x) => x.arredo && x.arredo !== "camino")) {
+      for (const o of q.ostacoli.filter((x) => x.arredo && !x.dalMuro)) {
         // il portale e le lanterne di pietra stanno contro il muro dell'ingresso, ai lati della porta
         const allaPorta = o.arredo === "pilastro" || o.arredo === "lanterna";
         t.c(`${q.stanza}: il ${o.arredo} sta dentro la stanza`, o.x0 > q.confini.x0 && o.x1 < q.confini.x1 && (allaPorta || o.z1 < q.confini.z1 - 2 * RAGGIO), JSON.stringify(o));
@@ -875,7 +877,38 @@ export default async function (t) {
     t.eq("nella sala dei Libri scrittoi, pile di tomi, mappamondi e poltrone", tipi(p), "leggio,mappamondo,pila,poltrona,scrittoio");
     t.eq("nella fumetteria bancone, espositori girevoli, pouf e scatoloni", tipi(fumetti), "bancone,espositore,leggio,pouf,scatoloni");
     t.eq("e ogni stanza ha la sua tavola degli arredi", Object.keys(ARREDI).sort().join(), "fumetti,libri,manga,warhammer");
-    t.c("una stanza a tema ha la sala di lettura intera anche con un libro solo", ["tavolino", "cuscino", "bonsai"].every((x) => pianta(tre.slice(-2), "saga", STANZA.manga).arredi.some((a) => a.tipo === x)) && pianta(tre.slice(-1), "saga", STANZA.warhammer).arredi.some((a) => a.tipo === "tavolo"), "");
+    // LA STANZA DI WARHAMMER PIU' RICCA (il lettore: «rendiamola più ricca»,
+    // la sala di lettura «divisa in due»): ogni meta' i suoi arredi
+    const whr = pianta(
+      [
+        { id: "h1", title: "Horus Rising", author: "Dan Abnett", saga: "The Horus Heresy", sagaOrder: 1, fileType: "epub" },
+        { id: "g1", title: "Trollslayer", author: "William King", saga: "Gotrek & Felix", sagaOrder: 1, fileType: "epub" },
+      ],
+      "saga",
+      STANZA.warhammer
+    );
+    const diLato = (lato) => whr.arredi.filter((a) => a.tipo !== "leggio" && Math.sign(a.x) === lato).map((a) => a.tipo).sort().join();
+    t.eq("nel 40K lo scriptorium, l'altare votivo, la console e il candelabro", diLato(-1), "altare,candelabro,console,poltrona,poltrona,scriptorium");
+    t.eq("nel Fantasy il tavolo da guerra, la rastrelliera, i barili e il baule", diLato(1), "barili,baule,guerra,rastrelliera,sgabello,sgabello");
+    t.eq("e una stanza sola ha una tavola sola", arrediDi(STANZA.manga, -1).tavolo + arrediDi(STANZA.manga, 1).tavolo, "tavolinotavolino");
+    const foc = whr.decori.find((d) => d.cosa === "focolare");
+    t.c("il focolare sta sul muro di destra, nella sala di lettura, sotto i quadri", foc?.muro === "destra" && foc.x > whr.file[0] + 1 && foc.y - foc.h / 2 === 0 && whr.decori.filter((d) => d.muro === "destra" && d.cosa === "poster").every((d) => d.y - d.h / 2 > foc.y + foc.h / 2), JSON.stringify(foc));
+    const fuoco = whr.ostacoli.find((o) => o.arredo === "focolare");
+    t.c("e non si attraversa", fuoco && fuoco.x1 === whr.confini.x1 && Math.abs(fuoco.x1 - fuoco.x0 - FOCOLARE.fondo) < 1e-9 && Math.abs(fuoco.z0 - (foc.x - foc.w / 2)) < 1e-9, JSON.stringify(fuoco));
+    let alFuoco = { x: whr.confini.x1 - 1.5, z: foc.x };
+    for (let i = 0; i < 200; i++) alFuoco = muovi(alFuoco, 0.03, 0, whr);
+    t.c("chi ci cammina contro si ferma davanti", alFuoco.x <= whr.confini.x1 - FOCOLARE.fondo - RAGGIO + 1e-9, String(alFuoco.x));
+    // e dalla navata si vede: niente arredo fra lui e la navata, alla sua altezza
+    const nascosto = whr.ostacoli.filter((o) => o.arredo && !o.dalMuro && o.x1 > 0 && o.z0 < foc.x + foc.w / 2 && o.z1 > foc.x - foc.w / 2);
+    t.eq("e dalla navata il focolare si vede", nascosto.map((o) => o.arredo).join(), "");
+    // IN NESSUNA STANZA UN ARREDO NE TOCCA UN ALTRO (il braciere entrava
+    // nella poltrona, e con lui il mappamondo, l'espositore, il ciliegio)
+    for (const q of [whr, pianta(biblioteca(), "genere", STANZA.libri), pianta([], "saga", STANZA.fumetti), pianta([], "saga", STANZA.manga)]) {
+      const os = q.ostacoli.filter((o) => o.arredo);
+      const attaccati = os.filter((a, i) => os.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1));
+      t.eq(`${q.stanza}: nessun arredo ne tocca un altro`, attaccati.map((a) => a.arredo).join(), "");
+    }
+    t.c("una stanza a tema ha la sala di lettura intera anche con un libro solo", ["tavolino", "cuscino", "bonsai"].every((x) => pianta(tre.slice(-2), "saga", STANZA.manga).arredi.some((a) => a.tipo === x)) && pianta(tre.slice(-1), "saga", STANZA.warhammer).arredi.some((a) => a.tipo === "scriptorium"), "");
     t.c("il portale sta ai lati della porta, mai davanti", manga.arredi.filter((a) => a.tipo === "pilastro").every((a) => Math.abs(a.x - manga.porte[0].x) - a.mezzo >= PORTA.largo / 2), "");
     // davanti a ogni scaffale ci si può stare, in ogni stanza
     for (const [chi, q] of [["la sala dei Libri", p], ["la fumetteria", fumetti], ["la stanza dei Manga", manga]]) {
