@@ -8,19 +8,15 @@ import { voltateAnnotate, svuotaVoltate } from "../lib/voltate.js";
 import { visiteAnnotate, svuotaVisite } from "../lib/fotogrammiSala.js";
 import { tempiAnnotati, svuotaTempi } from "../lib/tempi.js";
 import { leggiPause, svuotaPause } from "../lib/pauseLettura.js";
-import { lancioRicordato, fraseAvvio } from "../lib/sfondo.js";
 
 function ambiente() {
   const n = globalThis.navigator;
   const s = globalThis.screen;
   const installata = globalThis.matchMedia?.("(display-mode: standalone)")?.matches;
-  const lancio = lancioRicordato();
   return {
     navigatore: n?.userAgent || "",
     schermo: s ? `${s.width}×${s.height} · densità ${globalThis.devicePixelRatio || 1}` : "",
-    guscio: String(globalThis.document?.referrer || "").startsWith("android-app://") ? "app Android" : installata ? "app installata" : "browser",
-    // com'e' andato l'avvio del guscio (la schermata d'avvio passata a Chrome o no)
-    avvio: lancio?.versione ? `guscio ${lancio.versione}${fraseAvvio(lancio.esito) ? ` · ${fraseAvvio(lancio.esito)}` : ""}` : "",
+    guscio: installata ? "app installata" : "browser",
   };
 }
 
@@ -29,7 +25,7 @@ async function copia(testo) {
     await globalThis.navigator.clipboard.writeText(testo);
     return true;
   } catch {
-    // il guscio Android a volte nega gli appunti: la vecchia strada
+    // Chrome a volte nega gli appunti: la vecchia strada
     try {
       const t = document.createElement("textarea");
       t.value = testo;

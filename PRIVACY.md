@@ -32,10 +32,9 @@ si cancellano cancellando i dati del sito dal browser o disinstallando
 l'app. Il tasto **«Esporta biblioteca»** ne fa un archivio `.zip` che resta
 tuo: dove lo salvi lo decidi tu, l'app non lo vede più.
 
-L'app installata dallo store Android è **la stessa pagina web** dentro un
-guscio (Trusted Web Activity): i dati stanno nel profilo del browser del
-dispositivo, esattamente come nella versione installata da Chrome, e il
-guscio non aggiunge nessun accesso, nessun permesso e nessun servizio.
+L'app installata da Chrome è **la stessa pagina web**: i dati stanno nel
+profilo del browser del dispositivo, e l'installazione non aggiunge nessun
+accesso, nessun permesso e nessun servizio.
 Quando apri un file EPUB o PDF «con» Book Companion, il sistema passa
 all'app quel solo file, che entra in biblioteca come se l'avessi caricato
 dal tasto.
@@ -175,7 +174,6 @@ qualunque richiesta web porta con sé.
 | Scarichi le immagini di un wiki dalle Impostazioni | `warhammer40k.fandom.com` e `static.wikia.nocookie.net` (Fandom), `wh40k.lexicanum.com` (Lexicanum) | niente di tuo: si chiede quale sia l'immagine principale di ogni voce, tutte in ordine alfabetico, e si scaricano quelle |
 | Scarichi le altre illustrazioni di Fandom dalle Impostazioni | `warhammer40k.fandom.com` e `static.wikia.nocookie.net` | niente di tuo: si chiede quali file contiene ogni voce, tutte in ordine alfabetico, poi le miniature di quei file alla misura che scegli |
 | Tocchi «Apri su Fandom» nella voce | `warhammer40k.fandom.com` | il nome della voce (apri tu il link) |
-| Quando cominci a seguire le novità di una saga di libri o di fumetti, aperta la sua raccolta, una volta | `www.wikidata.org` | il nome della raccolta e i titoli dei suoi primi volumi, per trovare la serie di cui sono parte. Niente altro: né chi sei né cosa hai letto |
 | Cerchi una saga per nome in «📥 Senza file», se non è una delle guide dell'app | `www.wikidata.org` | il nome della saga che hai scritto, per trovare la serie e i suoi libri. Quali libri hai non parte: il confronto si fa sul dispositivo |
 | Cerchi le saghe di un autore in «📥 Senza file» | `www.wikidata.org` | il nome dell'autore che hai scritto, per trovare i suoi libri e le loro serie; poi, se ne tocchi una, il numero di quella serie |
 | Tocchi «🔍 Di che saga è?» per un libro solo in «📥 Senza file», se le guide dell'app e i tuoi libri non bastano | `www.wikidata.org` | il titolo che hai scritto, per trovare il libro e la sua serie; poi il numero della serie, per leggerne i libri. Il nome delle tue raccolte e quali libri hai non partono: il confronto si fa sul dispositivo |
@@ -183,7 +181,6 @@ qualunque richiesta web porta con sé.
 | Tocchi «🖼 Copertine dal catalogo» in una raccolta aperta, o scegli una raccolta in «🖼 Copertina dal catalogo» della Manutenzione | `openlibrary.org`, `covers.openlibrary.org` (che rimanda ad `archive.org`) | il nome della raccolta e l'autore scritto nei suoi volumi (una domanda sola; in una raccolta numerata per parte, come JoJo, una per parte col nome della parte; e se il catalogo scrive la serie nella sua lingua, fino a tre col nome che il catalogo stesso dà, «ジョジョの奇妙な冒険»), poi il numero dell'opera di ogni volume nel catalogo (per le sue edizioni), e le immagini delle copertine proposte e di quelle che scegli |
 | Scegli un libro in «🖼 Copertina dal catalogo» della Manutenzione | `openlibrary.org`, `covers.openlibrary.org` (che rimanda ad `archive.org`) | la sua saga e l'autore se ha un numero nella saga, se no (o se la saga non lo trova) il suo titolo e l'autore; poi il numero della sua opera nel catalogo (per le sue edizioni) e le immagini proposte |
 | Apri l'app, se in biblioteca hai libri del 40K (al più una volta ogni sei ore) | `wh40k.lexicanum.com` | niente di tuo: si chiede l'elenco delle pagine aperte di recente sul wiki, e i libri si scelgono sul dispositivo |
-| Ad app chiusa, ogni quattro ore, se segui le novità di almeno una raccolta (solo nell'app Android) | `openlibrary.org`, `api.mangadex.org`, `www.wikidata.org` | per una saga riconosciuta su Wikidata, il suo numero lì (i libri che ne fanno parte) e il nome dei suoi autori a Open Library (i loro libri più nuovi); per un autore o una saga che Wikidata non conosce, il nome degli autori (i loro libri più nuovi); per una saga di manga, il suo titolo una volta e poi il suo numero su MangaDex (gli ultimi capitoli). Le raccolte seguite stanno sul dispositivo; la notifica la manda Android, niente passa da un nostro server |
 | Sempre, per i caratteri della pagina | `fonts.googleapis.com`, `fonts.gstatic.com` | niente, oltre alla richiesta stessa |
 
 Due avvertenze oneste:

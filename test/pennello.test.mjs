@@ -3,10 +3,9 @@
 // di serie del canvas spezza a scalini le linee sottili (misurato in
 // Chromium: 23 dB contro 27 sulla copertina da 800). Qui una tela finta
 // annota con che filtro si disegna, per ogni strada che rimpicciolisce una
-// copertina: quella salvata, la scheda della musica, la schermata di blocco.
+// copertina: quella salvata e la scheda della musica.
 import { preparaCopertina } from "../src/lib/copertina.js";
 import { copertinaQuadrata } from "../src/lib/schedaMusica.js";
-import { copertinaPerSchermo } from "../src/lib/sfondo.js";
 import { NITIDA } from "../src/lib/miniature.js";
 
 export default async (t) => {
@@ -45,8 +44,6 @@ export default async (t) => {
     globalThis.createImageBitmap = async () => ({ width: 1600, height: 2400, close() {} });
     await copertinaQuadrata({ type: "image/jpeg" });
     t.eq("la scheda della musica pure", disegni.pop(), "high");
-    await copertinaPerSchermo({ type: "image/jpeg" }, { w: 1080, h: 2340 });
-    t.eq("e la schermata di blocco", disegni.pop(), "high");
   } finally {
     globalThis.document = prima.document;
     globalThis.createImageBitmap = prima.createImageBitmap;

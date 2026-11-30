@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { C, F, R, FONT_TITLE, px } from "../data/constants.js";
 import { leggiSalvaschermo, scriviSalvaschermo, SCELTE_COPERTINA, SCELTE_SPEGNI, fraseMinuti } from "../lib/salvaschermo.js";
-import { nelGuscio, fraseEsito, fraseAvvio, messaggiVisti, fraseMessaggi, fraseInvio, LATO_MAX, stradaPermesso, nomeAndroid, ultimoStato } from "../lib/sfondo.js";
 import { getCover, getFile } from "../lib/bookStore.js";
 import { copertinaOriginale } from "../lib/copertina.js";
 import { copertinaGrande } from "../lib/copertinaGrande.js";
@@ -24,7 +23,7 @@ export default function Salvaschermo({ libro, onTocco, onSenza }) {
     let mio = null;
     // la copertina grande, dal file: quella salvata e' da 800 pixel e a
     // tutto schermo arrivava morbida (`copertinaGrande.js`)
-    copertinaGrande(libro, { leggiFile: getFile, leggiCover: getCover, estrai: copertinaOriginale, max: LATO_MAX, verso: versoDelLibro(libro) })
+    copertinaGrande(libro, { leggiFile: getFile, leggiCover: getCover, estrai: copertinaOriginale, verso: versoDelLibro(libro) })
       .then((blob) => {
         if (!vivo) return;
         // senza copertina non c'e' niente da appendere: resta solo lo
@@ -135,76 +134,5 @@ export function SezioneSalvaschermo() {
       {fila("Mostra la copertina dopo", SCELTE_COPERTINA, "copertina")}
       {fila("Poi lascia spegnere lo schermo dopo", SCELTE_SPEGNI, "spegni", !(v.copertina > 0))}
     </>
-  );
-}
-
-// LA COPERTINA ANCHE A TABLET SPENTO: lo sfondo della schermata di blocco,
-// che solo il guscio Android sa cambiare (`lib/sfondo.js`). Fuori dal guscio
-// la riga non c'e': un tasto non promette cio' che non puo' dare. Nel
-// guscio senza il saluto — l'APK vecchio, o un processo riaperto dai
-// recenti — si dice cosa fare, senza tasto.
-export function SezioneSfondo({ pronto, info = null, invio = null, acceso, onCambia }) {
-  if (!nelGuscio()) return null;
-  // il guscio nuovo c'e' ma non ha salutato: si dice fin dove e' arrivato
-  // l'ultima volta (`infoDalLancio`), o come farglielo raccontare
-  const ultima = fraseEsito(info?.esito, info?.android);
-  return (
-    <div style={{ marginTop: 14, paddingTop: 12, borderTop: `1px solid ${C.border}` }}>
-      <div style={{ fontSize: F.piccolo, color: C.muted, marginBottom: 6 }}>Anche a tablet spento</div>
-      {pronto ? (
-        <>
-          <button
-            role="switch"
-            aria-checked={acceso}
-            onClick={() => onCambia(!acceso)}
-            style={{
-              minHeight: 44,
-              padding: "8px 14px",
-              borderRadius: R.tondo,
-              border: `1px solid ${acceso ? C.accent : C.border}`,
-              background: acceso ? `${C.accent}22` : "transparent",
-              color: acceso ? C.accent : C.muted,
-              fontSize: F.nota,
-            }}
-          >
-            🔒 Copertina sulla schermata di blocco · {acceso ? "sì" : "no"}
-          </button>
-          <p style={{ fontSize: F.piccolo, color: C.muted, marginTop: 8, lineHeight: 1.45 }}>
-            Lo sfondo della schermata di blocco diventa la copertina del libro che hai in mano, e cambia
-            quando cambi libro. Spegnendolo, la schermata di blocco torna allo sfondo che avevi: la prima volta
-            l'app chiede il permesso di leggerlo (foto e contenuti) con una finestra sopra la pagina; se non
-            compare, chiudi l'app del tutto e riaprila dall'icona, o concedilo in {stradaPermesso(info?.android)}
-            {Number(info?.android) >= 33 ? " (da Android 13 serve l'accesso a tutti i file: un interruttore, non una finestra)" : ""}. Senza permesso
-            la copertina va lo stesso, e spegnendo Android rimette il suo. Dopo un permesso cambiato dalle
-            impostazioni Android l'app va chiusa del tutto e riaperta dall'icona. La copertina si mette e si
-            toglie solo a tablet in piedi: Android la ritaglia per lo schermo com'è in quel momento.
-            {/* l'ultima copertina mandata e cosa ne ha detto il guscio: sul
-                tablet la schermata di blocco mostrava il libro di prima, e da
-                fuori non si vedeva se la pagina avesse mandato o il guscio
-                ascoltato */}
-            {(acceso || invio) && <span style={{ display: "block", marginTop: 4, fontSize: F.minuscolo, opacity: 0.7 }}>{fraseInvio(invio, Date.now(), info?.android)}</span>}
-            {info?.versione && <span style={{ display: "block", marginTop: 2, fontSize: F.minuscolo, opacity: 0.7 }}>Guscio {info.versione}{nomeAndroid(info.android) ? ` · ${nomeAndroid(info.android)}` : ""}{ultimoStato() ? ` · permesso: ${ultimoStato().stato}` : ""}</span>}
-            {/* com'e' andato l'ultimo avvio, anche a guscio vivo: e' li' che
-                finisce il guasto di una lettura rifiutata */}
-            {ultima && <span style={{ display: "block", marginTop: 2, fontSize: F.minuscolo, opacity: 0.7, wordBreak: "break-word" }}>All'ultimo avvio: {ultima}</span>}
-            {fraseAvvio(info?.esito) && <span style={{ display: "block", marginTop: 2, fontSize: F.minuscolo, opacity: 0.7, wordBreak: "break-word" }}>E la {fraseAvvio(info.esito)}</span>}
-          </p>
-        </>
-      ) : (
-        <p style={{ fontSize: F.piccolo, color: C.muted, lineHeight: 1.45 }}>
-          {info?.versione
-            ? `L'app Android installata è la ${info.versione}, ma il suo saluto non è arrivato. ${
-                ultima ? `L'ultima volta: ${ultima}.` : "Chiudi l'app del tutto e riaprila dall'icona: al secondo avvio qui si legge dove si è fermata."
-              }`
-            : "Per la copertina sulla schermata di blocco serve l'app Android più recente (le Releases su GitHub), installata sopra questa. Se ce l'hai già, chiudi l'app e riaprila dall'icona."}
-          {/* il resoconto grezzo, passo per passo: una foto di questa riga
-              dice tutto a chi deve capire da lontano */}
-          {info?.esito?.grezzo && <span style={{ display: "block", marginTop: 4, fontSize: F.minuscolo, opacity: 0.7, wordBreak: "break-all" }}>{info.esito.grezzo}</span>}
-          {/* e cosa la finestra ha visto arrivare: e' la meta' della stretta
-              di mano che il guscio non puo' raccontare */}
-          {info?.versione && <span style={{ display: "block", marginTop: 2, fontSize: F.minuscolo, opacity: 0.7, wordBreak: "break-all" }}>Messaggi alla pagina: {fraseMessaggi(messaggiVisti())}</span>}
-        </p>
-      )}
-    </div>
   );
 }

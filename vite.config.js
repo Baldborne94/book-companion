@@ -17,10 +17,8 @@ export default defineConfig({
   },
   // il timbro di versione visibile in app: senza, e' impossibile sapere
   // quale build gira davvero sul tablet (il service worker in modalita'
-  // prompt puo' restare indietro di parecchi rilasci). Da quando l'app ha
-  // un guscio Android il timbro porta anche la VERSIONE di `package.json`:
-  // e' quella che si dichiara allo store, e la data della build da sola
-  // non dice a quale rilascio corrisponde.
+  // prompt puo' restare indietro di parecchi rilasci). Il timbro porta la
+  // VERSIONE di `package.json` e la data della build.
   define: {
     __BC_VERSIONE__: JSON.stringify(
       `${JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version} · ${new Date().toLocaleString("it-IT", {
@@ -53,12 +51,9 @@ export default defineConfig({
         clientsClaim: false,
         navigateFallback: "index.html",
         // LE PAGINE FUORI DALL'APP NON PASSANO DAL RIPIEGO: la privacy, che
-        // e' una pagina a se' (lo store la vuole a un indirizzo pubblico), e
-        // `.well-known`, dove Android viene a leggere `assetlinks.json` per
-        // fidarsi del guscio: servirgli l'app al posto del file lascerebbe la
-        // barra del browser in cima per sempre.
-        // e, con l'app ospitata sul NAS, `/libri/`: le cartelle dei libri (deploy/nas)
-        navigateFallbackDenylist: [/^\/privacy/, /^\/\.well-known\//, /^\/libri\//],
+        // e' una pagina a se', e, con l'app ospitata sul NAS, `/libri/`: le
+        // cartelle dei libri (deploy/nas)
+        navigateFallbackDenylist: [/^\/privacy/, /^\/libri\//],
         runtimeCaching: [
           {
             // la rete prima (cambia col posto), la copia di prima senza rete
