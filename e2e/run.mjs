@@ -5303,13 +5303,19 @@ const SCENE = [
   {
     // LA STANZA DI WARHAMMER (chiesta dal lettore: «una sua stanza che quando
     // entri hai solo Warhammer»): i libri del 40K lasciano la sala grande per
-    // la loro stanza, ci si va dalla mappa, e la porta riporta indietro a piedi
-    nome: "la stanza di Warhammer: il 40K ha la sua stanza, ci si va dalla mappa e si torna a piedi dalla porta",
+    // la loro stanza, ci si va dalla mappa, e la porta riporta indietro a
+    // piedi. E LA STANZA DEI MANGA («passiamo alla stanza dei manga»): i manga
+    // lasciano la sala grande per la loro, la porta a destra dell'ingresso
+    nome: "le stanze di Warhammer e dei Manga: ognuna ha i suoi libri, ci si va dalla mappa e si torna a piedi dalla porta",
     async fai() {
       const avvio = await lanciaBrowser(["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]);
       if (avvio.saltato) throw new Error(avvio.saltato);
       try {
-        const d = await dispositivo(avvio.browser, { misura: { viewport: { width: 900, height: 560 } }, prima: "delete Element.prototype.requestPointerLock;" });
+        const manga = JSON.stringify([{ id: "k1", title: "Kingdom, Vol. 1", author: "Yasuhisa Hara", saga: "Kingdom", sagaOrder: 1, fileType: "nessuno", fileTolto: true, tipo: "manga", addedAt: 1 }]);
+        const d = await dispositivo(avvio.browser, {
+          misura: { viewport: { width: 900, height: 560 } },
+          prima: `delete Element.prototype.requestPointerLock; if (!localStorage.getItem("bc_books")) localStorage.setItem("bc_books", ${JSON.stringify(manga)});`,
+        });
         const { p } = d;
         await importa(p, "La nebbia.epub", await epub(), "application/epub+zip");
         await importa(p, "Horus Rising.epub", await epub({ titolo: "Horus Rising", autore: "Dan Abnett" }), "application/epub+zip");
@@ -5319,6 +5325,7 @@ const SCENE = [
         const testo = (await sala.innerText()).replace(/\s+/g, " ");
         if (!/1 libro sugli scaffali/.test(testo)) throw new Error(`nella sala grande c'è ancora il libro del 40K: ${testo.slice(0, 200)}`);
         if (!/hanno una stanza loro/.test(testo)) throw new Error("la sala grande non dice della stanza di Warhammer");
+        if (!/la porta a destra/.test(testo)) throw new Error("la sala grande non dice della stanza dei Manga");
         await sala.getByRole("button", { name: /Vai nella stanza di Warhammer/ }).first().click();
         await finche(() => sala.getByRole("heading", { name: "La stanza di Warhammer" }).count(), 30000, "la mappa non porta nella stanza di Warhammer");
         await finche(async () => /1 libro di Warhammer/.test(await sala.innerText()), 10000, "la stanza non dice il suo libro");
@@ -5332,6 +5339,23 @@ const SCENE = [
         await sala.getByRole("button", { name: "Mappa" }).click();
         await finche(() => sala.getByRole("button", { name: /Vai nella stanza di Warhammer/ }).count(), 10000, "a piedi dalla porta non si torna nella biblioteca");
         if (await sala.getByRole("heading", { name: "La stanza di Warhammer" }).count()) throw new Error("dopo la porta si è ancora nella stanza di Warhammer");
+        // la stanza dei Manga, dalla mappa (gia' entrati: si e' subito dentro,
+        // davanti alla porta); la sua mappa porta a Kingdom e alla biblioteca
+        await sala.getByRole("button", { name: /Vai nella stanza dei Manga/ }).first().click();
+        await finche(async () => (await sala.getByRole("button", { name: "Mappa" }).count()) && !(await sala.getByRole("button", { name: /Vai nella stanza dei Manga/ }).count()), 30000, "la mappa non porta nella stanza dei Manga");
+        await sala.getByRole("button", { name: "Mappa" }).click();
+        await finche(() => sala.getByRole("heading", { name: "La stanza dei Manga" }).count(), 10000, "la mappa non dice la stanza dei Manga");
+        // una serie corta sta nel reparto della sua lettera
+        if (!(await sala.getByRole("button", { name: /^Manga K/ }).count())) throw new Error("la mappa della stanza dei Manga non porta al reparto di Kingdom");
+        if (!(await sala.getByRole("button", { name: /Torna nella biblioteca/ }).count())) throw new Error("dalla stanza dei Manga la mappa non riporta alla biblioteca");
+        await sala.getByRole("button", { name: "Resta dove sei" }).click();
+        await finche(async () => !(await sala.getByRole("heading", { name: "La stanza dei Manga" }).count()), 10000, "il pannello della stanza dei Manga non se ne va");
+        await p.keyboard.down("ArrowDown");
+        await aspetta(1500);
+        await p.keyboard.up("ArrowDown");
+        await finche(() => sala.getByRole("button", { name: "Mappa" }).count(), 30000, "attraversata la porta dei Manga, la sala non torna");
+        await sala.getByRole("button", { name: "Mappa" }).click();
+        await finche(() => sala.getByRole("button", { name: /Vai nella stanza dei Manga/ }).count(), 10000, "a piedi dalla porta dei Manga non si torna nella biblioteca");
         await d.ctx.close();
         return { guasti: d.guasti };
       } finally {

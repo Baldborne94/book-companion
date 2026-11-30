@@ -1,6 +1,6 @@
 // LE STATISTICHE SUI LEGGII DELLA SALA (`lib/statisticheSala.js`), chieste
 // dal lettore per la sua biblioteca gotica: i letti, i generi, le saghe.
-import { statisticheSala, statisticheWarhammer } from "../src/lib/statisticheSala.js";
+import { statisticheSala, statisticheWarhammer, statisticheManga } from "../src/lib/statisticheSala.js";
 import { latoWarhammer } from "../src/lib/sala.js";
 
 const L = (id, o = {}) => ({ id, title: `Titolo ${id}`, fileType: "epub", addedAt: Number(id.slice(1)) || 1, ...o });
@@ -54,5 +54,18 @@ export default async (t) => {
   t.eq("le serie al posto dei generi (una serie scritta in due modi è una), i romanzi a sé a parte", serie.righe.join(" | "), "The Horus Heresy: 2 di 2 | Eisenhorn: 0 di 1 | Gotrek & Felix: 1 di 1 | Romanzi a sé: 1");
   t.c("nessun genere né libro di fuori", !serie.righe.concat(sue.righe).some((r) => /Fantasy:|The First Law|Lovecraft|Hellboy/.test(r)), sue.righe.join(" | "));
   t.eq("le serie complete, iniziate, la più lunga", sue.righe.slice(0, 4).join(" | "), "1 serie completa | ✦ The Horus Heresy | 0 iniziate | La più lunga: The Horus Heresy (2)");
-  t.eq("senza Warhammer lo dice", statisticheWarhammer(libri, { lato: latoWarhammer })[1].righe.join(), "Nessun libro di Warhammer");
+  t.eq("senza Warhammer lo dice", statisticheWarhammer(libri, { lato: latoWarhammer })[1].righe.join(), "Nessun libro qui");
+  // LA STANZA DEI MANGA: solo i manga, per serie (la saga di un manga)
+  const mg = [
+    L("k1", { title: "Kingdom v1", saga: "Kingdom", tipo: "manga", fileType: "cbz" }),
+    L("k2", { title: "Kingdom v2", saga: "Kingdom", tipo: "manga", fileType: "cbz" }),
+    L("j1", { title: "Phantom Blood", saga: "JoJo's Bizarre Adventure", series: "Part 1", tipo: "manga", fileType: "cbz" }),
+    L("s1", { title: "Un volume solo", tipo: "manga", fileType: "cbz" }),
+    ...libri,
+  ];
+  const statoMg = { k1: "read", k2: "read", j1: "reading", a1: "read" };
+  const [deiManga, serieMg, sueMg] = statisticheManga(mg, { manga: (b) => b.tipo === "manga", statoDi: (id) => statoMg[id] || "unread" });
+  t.eq("i letti sui soli manga, senza una riga per metà", deiManga.righe.join(" | ").replace(/nel \d+/, "nel ANNO"), "2 letti su 4 | 0 finiti nel ANNO | 1 in lettura");
+  t.eq("le serie sono le saghe, i volumi soli a parte", serieMg.righe.join(" | "), "Kingdom: 2 di 2 | JoJo's Bizarre Adventure: 0 di 1 | Volumi singoli: 1");
+  t.eq("e le serie complete", sueMg.righe.slice(0, 2).join(" | "), "1 serie completa | ✦ Kingdom");
 };

@@ -85,14 +85,14 @@ export function statisticheSala(libri = [], { statoDi = () => "unread", finitoIl
   return [primo, secondo, terzo];
 }
 
-// I LEGGII DELLA STANZA DI WARHAMMER (il lettore: «mettici solo le info
-// inerenti al Warhammer, non tutto»): gli stessi tre leggii sui soli libri
-// della stanza, e dove nella biblioteca ci sono generi e saghe qui ci sono
-// le metà e le serie (la saga è per tutti «Warhammer 40K»). `lato(libro)`
-// dice la metà, come `latoWarhammer` (la pianta ne decide il posto).
-export const SENZA_SERIE = "Romanzi a sé";
-export function statisticheWarhammer(libri = [], { lato, statoDi = () => "unread", finitoIl = () => 0, oggi = Date.now() } = {}) {
-  const tuoi = libri.filter((b) => posseduto(b) && lato(b));
+// I LEGGII DELLE STANZE (il lettore, nella stanza di Warhammer: «mettici
+// solo le info inerenti al Warhammer, non tutto»): gli stessi tre leggii sui
+// soli libri della stanza, e dove la biblioteca ha generi e saghe la stanza
+// ha le sue serie. `serieDi(libro)` dice la serie (nella stanza di Warhammer
+// la serie scritta, la saga è per tutti «Warhammer 40K»; nella stanza dei
+// Manga la saga, che di un manga è la serie), `altro` una riga in più per il
+// primo leggio.
+function statisticheDelleSerie(tuoi, { titolo, serieDi, senza, altro, statoDi, finitoIl, oggi }) {
   const letto = (b) => statoDi(b.id) === "read";
   const letti = tuoi.filter(letto);
   const anno = new Date(oggi).getFullYear();
@@ -101,20 +101,19 @@ export function statisticheWarhammer(libri = [], { lato, statoDi = () => "unread
     return t > 0 && new Date(t).getFullYear() === anno;
   }).length;
   const lettura = tuoi.filter((b) => statoDi(b.id) === "reading").length;
-  const meta = (id) => `${letti.filter((b) => lato(b) === id).length} di ${tuoi.filter((b) => lato(b) === id).length}`;
   const primo = {
-    titolo: "I tuoi Warhammer",
+    titolo,
     righe: [
       `${quanti(letti.length, "letto", "letti")} su ${tuoi.length}`,
       `${quanti(questAnno, "finito", "finiti")} nel ${anno}`,
       `${quanti(lettura, "in lettura", "in lettura")}`,
-      `40K ${meta("40k")} · Fantasy ${meta("fantasy")}`,
+      ...(altro ? [altro(letti)] : []),
     ],
   };
 
   const serie = new Map();
   for (const b of tuoi) {
-    const nome = String(b.series || "").trim();
+    const nome = String(serieDi(b) || "").trim();
     if (!nome) continue;
     const k = nucleoSerie(nome) || nome.toLowerCase();
     const s = serie.get(k) || { nome, volumi: 0, letti: 0 };
@@ -123,12 +122,12 @@ export function statisticheWarhammer(libri = [], { lato, statoDi = () => "unread
     serie.set(k, s);
   }
   const tutte = [...serie.values()].sort((a, b) => b.volumi - a.volumi || a.nome.localeCompare(b.nome, "it"));
-  const soli = tuoi.filter((b) => !String(b.series || "").trim()).length;
+  const soli = tuoi.filter((b) => !String(serieDi(b) || "").trim()).length;
   const secondo = {
     titolo: "Le serie",
     righe: tutte.length || soli
-      ? [...tutte.slice(0, 6).map((s) => `${s.nome}: ${s.letti} di ${s.volumi}`), ...(soli ? [`${SENZA_SERIE}: ${soli}`] : [])]
-      : ["Nessun libro di Warhammer"],
+      ? [...tutte.slice(0, 6).map((s) => `${s.nome}: ${s.letti} di ${s.volumi}`), ...(soli ? [`${senza}: ${soli}`] : [])]
+      : ["Nessun libro qui"],
   };
 
   const complete = tutte.filter((s) => s.volumi > 1 && s.letti === s.volumi);
@@ -145,4 +144,36 @@ export function statisticheWarhammer(libri = [], { lato, statoDi = () => "unread
     ],
   };
   return [primo, secondo, terzo];
+}
+
+// la stanza di Warhammer: per metà e per serie; `lato(libro)` dice la metà,
+// come `latoWarhammer` (la pianta ne decide il posto)
+export const SENZA_SERIE = "Romanzi a sé";
+export function statisticheWarhammer(libri = [], { lato, statoDi = () => "unread", finitoIl = () => 0, oggi = Date.now() } = {}) {
+  const tuoi = libri.filter((b) => posseduto(b) && lato(b));
+  const meta = (letti, id) => `${letti.filter((b) => lato(b) === id).length} di ${tuoi.filter((b) => lato(b) === id).length}`;
+  return statisticheDelleSerie(tuoi, {
+    titolo: "I tuoi Warhammer",
+    serieDi: (b) => b.series,
+    senza: SENZA_SERIE,
+    altro: (letti) => `40K ${meta(letti, "40k")} · Fantasy ${meta(letti, "fantasy")}`,
+    statoDi,
+    finitoIl,
+    oggi,
+  });
+}
+
+// la stanza dei Manga: per serie, che di un manga è la saga; `manga(libro)`
+// dice chi sta nella stanza (la pianta lo decide col tipo)
+export const MANGA_SINGOLI = "Volumi singoli";
+export function statisticheManga(libri = [], { manga, statoDi = () => "unread", finitoIl = () => 0, oggi = Date.now() } = {}) {
+  const tuoi = libri.filter((b) => posseduto(b) && manga(b));
+  return statisticheDelleSerie(tuoi, {
+    titolo: "I tuoi manga",
+    serieDi: (b) => b.saga || b.series,
+    senza: MANGA_SINGOLI,
+    statoDi,
+    finitoIl,
+    oggi,
+  });
 }
