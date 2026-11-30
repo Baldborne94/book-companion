@@ -6,13 +6,13 @@ import {
   ACESFilmicToneMapping,
   AdditiveBlending,
   BoxGeometry,
+  ConeGeometry,
   BackSide,
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
   CircleGeometry,
   Color,
-  ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
   DoubleSide,
@@ -22,7 +22,6 @@ import {
   Group,
   HemisphereLight,
   InstancedMesh,
-  LatheGeometry,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -83,7 +82,6 @@ import {
   TRAVE_SHOJI,
   ALTO_BOISERIE,
   CAMINO,
-  FOCOLARE,
   NOMI_DELLE_STANZE,
   portaToccata,
 } from "./sala.js";
@@ -442,11 +440,15 @@ function tramaStendardo(accento, arcano) {
 // scelte restano il panno, il metallo e il nome.
 const ORO = "#d9b25e";
 export const TEMI_WARHAMMER = {
-  // il 40K a sinistra: rosso, oro e nero, gotico imperiale, luce di forgia
-  // (`luce`: il chiarore che riempie la meta')
-  [-1]: { luce: "#c2412a", panno: ["#7a1712", "#360806"], metallo: ORO, muro: "#8a4a3c", pietra: "#8a6a62", legno: [0.5, 0.3, 0.27], fuoco: "#ff5a1f", brace: "#ff6a1f" },
-  // il Fantasy a destra: verde, bronzo e pietra, legno scuro, torce
-  [1]: { luce: "#5f9c5a", panno: ["#2c5a34", "#0e2615"], metallo: "#c08a4a", muro: "#6f7a62", pietra: "#8c917c", legno: [0.3, 0.29, 0.2], fuoco: "#ffc46a", brace: "#cfe08a" },
+  // IL NEGOZIO DI MINIATURE (il lettore: «riesci a farmi la stanza che
+  // somigli un po' a un Games Workshop?», tenendo le due meta'): pareti nere
+  // a doghe, scaffali neri, luce bianca; ogni meta' ha il suo colore sulla
+  // fascia in alto, sugli stendardi e sulle scatole (nessun marchio, nessuna
+  // immagine ufficiale: l'app e' pubblica)
+  // il 40K a sinistra: il rosso
+  [-1]: { luce: "#f2f2ff", panno: ["#b3121f", "#4a070c"], metallo: "#c8102e", muro: "#141416", pietra: "#2a2a2e", legno: [0.13, 0.13, 0.14], fuoco: "#ffffff", brace: "#ffffff", fascia: "#b3121f" },
+  // il Fantasy a destra: il verde
+  [1]: { luce: "#f2f2ff", panno: ["#1f6b3a", "#0b2a16"], metallo: "#2e8b57", muro: "#141416", pietra: "#2a2a2e", legno: [0.13, 0.13, 0.14], fuoco: "#ffffff", brace: "#ffffff", fascia: "#1f7a3e" },
 };
 export const temaDelLato = (x) => TEMI_WARHAMMER[x < 0 ? -1 : 1];
 
@@ -468,83 +470,8 @@ export const TEMA_FUMETTI = { nome: "Fumetti", emblema: "emfumetti", opaco: true
 // ---- la stanza di Warhammer piu' ricca (il lettore: «rendiamola più
 // ricca»): le trame delle due meta', tutte disegnate qui, senza figure
 
-// il pavimento del 40K: piastre di ferro a grata, coi rivetti
-function tramaGrata() {
-  const c = tela(256, 256);
-  const g = c.getContext("2d");
-  g.fillStyle = "#1c1a1a";
-  g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 2; i++)
-    for (let j = 0; j < 2; j++) {
-      const x = i * 128;
-      const y = j * 128;
-      g.fillStyle = "#3a3634";
-      g.fillRect(x + 4, y + 4, 120, 120);
-      // la grata: maglie a rombo scure
-      g.fillStyle = "#121010";
-      for (let a = 0; a < 7; a++) for (let b = 0; b < 7; b++) g.fillRect(x + 14 + a * 15, y + 14 + b * 15, 9, 9);
-      g.fillStyle = "#6a625a";
-      for (const [dx, dy] of [[10, 10], [118, 10], [10, 118], [118, 118]]) {
-        g.beginPath();
-        g.arc(x + dx, y + dy, 3, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-  return trama(c);
-}
 
-// lo zoccolo del 40K: piastre rivettate, con le loro macchie di ruggine
-function tramaPiastre() {
-  const c = tela(256, 256);
-  const g = c.getContext("2d");
-  const r = caso(41);
-  g.fillStyle = "#26211f";
-  g.fillRect(0, 0, 256, 256);
-  for (const x of [0, 128]) {
-    g.fillStyle = "#3e3632";
-    g.fillRect(x + 3, 22, 122, 230);
-    g.fillStyle = "rgba(255,230,200,0.08)";
-    g.fillRect(x + 3, 22, 122, 4);
-    g.fillStyle = "#7a6c60";
-    for (let y = 34; y < 250; y += 36) for (const dx of [12, 116]) {
-      g.beginPath();
-      g.arc(x + dx, y, 3.2, 0, Math.PI * 2);
-      g.fill();
-    }
-    for (let i = 0; i < 14; i++) {
-      g.fillStyle = `rgba(${r() < 0.5 ? "110,50,20" : "0,0,0"},${0.08 + r() * 0.12})`;
-      g.fillRect(x + 10 + r() * 100, 30 + r() * 200, 4 + r() * 18, 6 + r() * 30);
-    }
-  }
-  g.fillStyle = "#14110f";
-  g.fillRect(0, 0, 256, 18);
-  return trama(c);
-}
 
-// il pavimento del Fantasy: lastre di pietra irregolari
-function tramaLastre() {
-  const c = tela(256, 256);
-  const g = c.getContext("2d");
-  const r = caso(53);
-  g.fillStyle = "#2a2622";
-  g.fillRect(0, 0, 256, 256);
-  const righe = [0, 70, 150, 256];
-  for (let k = 0; k < 3; k++) {
-    let x = -r() * 60;
-    while (x < 256) {
-      const w = 60 + r() * 70;
-      const v = 78 + r() * 26;
-      g.fillStyle = `rgb(${v},${v - 6},${v - 14})`;
-      g.fillRect(x + 3, righe[k] + 3, w - 6, righe[k + 1] - righe[k] - 6);
-      for (let i = 0; i < 30; i++) {
-        g.fillStyle = `rgba(${r() < 0.5 ? "0,0,0" : "255,240,220"},${r() * 0.06})`;
-        g.fillRect(x + r() * w, righe[k] + r() * (righe[k + 1] - righe[k]), 3 + r() * 9, 2 + r() * 6);
-      }
-      x += w;
-    }
-  }
-  return trama(c);
-}
 
 // la mappa del tavolo da guerra: pergamena, terre a macchia, fiumi, boschi,
 // una griglia e i confini a puntini
@@ -629,91 +556,8 @@ function tramaMappa() {
   return trama(c, false);
 }
 
-// lo schermo verde di una console del Mechanicus: righe di cifre che scorrono
-function tramaSchermo() {
-  const c = tela(128, 256);
-  const g = c.getContext("2d");
-  const r = caso(71);
-  g.fillStyle = "#031408";
-  g.fillRect(0, 0, 128, 256);
-  g.fillStyle = "#4dff7a";
-  g.font = "10px monospace";
-  for (let y = 10; y < 256; y += 11) {
-    let riga = "";
-    const n = 4 + Math.floor(r() * 14);
-    for (let k = 0; k < n; k++) riga += r() < 0.15 ? " " : "0123456789ABCDEF+-:"[Math.floor(r() * 19)];
-    g.globalAlpha = 0.45 + r() * 0.55;
-    g.fillText(riga, 6, y);
-  }
-  g.globalAlpha = 1;
-  const t = trama(c);
-  return t;
-}
 
-// uno stemma da scudo: due colori e una partizione (palo, fascia, inquartato,
-// banda, scaglione), col bordo di metallo
-const SMALTI = [["#8a1e1e", "#e2c86a"], ["#1f3f7a", "#e8e0cc"], ["#2f5a2a", "#e2c86a"], ["#141414", "#c8c8c0"], ["#6a1e6a", "#e8e0cc"], ["#c86a1e", "#1a1a1a"]];
-function tramaStemma(k) {
-  const c = tela(128, 128);
-  const g = c.getContext("2d");
-  const [a, b] = SMALTI[k % SMALTI.length];
-  g.save();
-  g.beginPath();
-  g.arc(64, 64, 60, 0, Math.PI * 2);
-  g.clip();
-  g.fillStyle = a;
-  g.fillRect(0, 0, 128, 128);
-  g.fillStyle = b;
-  const forma = Math.floor(k / SMALTI.length + k) % 5;
-  if (forma === 0) g.fillRect(64, 0, 64, 128);
-  else if (forma === 1) g.fillRect(0, 44, 128, 40);
-  else if (forma === 2) {
-    g.fillRect(64, 0, 64, 64);
-    g.fillRect(0, 64, 64, 64);
-  } else if (forma === 3) {
-    g.beginPath();
-    g.moveTo(0, 20);
-    g.lineTo(20, 0);
-    g.lineTo(128, 108);
-    g.lineTo(108, 128);
-    g.closePath();
-    g.fill();
-  } else {
-    g.beginPath();
-    g.moveTo(0, 110);
-    g.lineTo(64, 40);
-    g.lineTo(128, 110);
-    g.lineTo(128, 80);
-    g.lineTo(64, 10);
-    g.lineTo(0, 80);
-    g.closePath();
-    g.fill();
-  }
-  g.restore();
-  g.strokeStyle = "#8a6a3a";
-  g.lineWidth = 8;
-  g.beginPath();
-  g.arc(64, 64, 59, 0, Math.PI * 2);
-  g.stroke();
-  g.fillStyle = "#b08a4a";
-  g.beginPath();
-  g.arc(64, 64, 9, 0, Math.PI * 2);
-  g.fill();
-  return trama(c, false);
-}
 
-// uno sbuffo di fumo: bianco morbido, che il colore del materiale tinge
-function tramaFumo() {
-  const c = tela(64, 64);
-  const g = c.getContext("2d");
-  const s = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  s.addColorStop(0, "rgba(255,255,255,0.55)");
-  s.addColorStop(0.5, "rgba(255,255,255,0.22)");
-  s.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = s;
-  g.fillRect(0, 0, 64, 64);
-  return trama(c, false);
-}
 
 // la boiserie: pannelli di noce col bordo in rilievo e il corrimano sopra
 function tramaBoiserie() {
@@ -1134,6 +978,100 @@ function tramaBoom(parola, n = 0) {
   return trama(c, false);
 }
 
+// IL CAMPO DI BATTAGLIA sul tavolo da gioco: nel 40K la terra grigia e
+// bruciata coi crateri, nel Fantasy l'erba coi sentieri
+function tramaCampo(fantasy) {
+  const c = tela(256, 512);
+  const g = c.getContext("2d");
+  g.fillStyle = fantasy ? "#4f7a35" : "#6e6a62";
+  g.fillRect(0, 0, 256, 512);
+  const r = caso(fantasy ? 23 : 29);
+  for (let k = 0; k < 900; k++) {
+    g.fillStyle = fantasy ? `rgba(${30 + r() * 60},${80 + r() * 60},${20 + r() * 30},0.35)` : `rgba(${60 + r() * 50},${55 + r() * 45},${45 + r() * 40},0.35)`;
+    g.fillRect(r() * 256, r() * 512, 2 + r() * 6, 2 + r() * 6);
+  }
+  if (fantasy) {
+    g.strokeStyle = "rgba(150,120,80,0.7)";
+    g.lineWidth = 14;
+    g.beginPath();
+    g.moveTo(40, 0);
+    g.bezierCurveTo(200, 160, 40, 330, 210, 512);
+    g.stroke();
+  } else {
+    for (let k = 0; k < 7; k++) {
+      const x = 30 + r() * 196;
+      const y = 30 + r() * 452;
+      const rr = 10 + r() * 18;
+      const gr = g.createRadialGradient(x, y, 2, x, y, rr);
+      gr.addColorStop(0, "rgba(20,18,16,0.85)");
+      gr.addColorStop(1, "rgba(20,18,16,0)");
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(x, y, rr, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  return trama(c, false);
+}
+
+// LA VETRINA DEL NEGOZIO vista da fuori, nella rotonda: dentro la luce
+// bianca, le mensole e le file di scatole dei colori delle due meta'
+function tramaVetrinaNegozio(seme) {
+  const c = tela(256, 384);
+  const g = c.getContext("2d");
+  const luce = g.createLinearGradient(0, 0, 0, 384);
+  luce.addColorStop(0, "#f4f1e8");
+  luce.addColorStop(1, "#b9b4a8");
+  g.fillStyle = luce;
+  g.fillRect(0, 0, 256, 384);
+  const r = caso(seme);
+  // le scatole: tinte spente, ognuna con l'ombra in basso e la fascia
+  // chiara dell'etichetta, non rettangoli di colore pieno
+  const tinte = ["#7a2a2e", "#2f4f3a", "#2f3f62", "#3a3a3e", "#7a6a3a", "#4f3a5a"];
+  for (let y = 60; y < 384; y += 78) {
+    g.fillStyle = "#1a1a1d";
+    g.fillRect(0, y + 44, 256, 8);
+    for (let x = 10; x < 246; ) {
+      const w = 26 + r() * 22;
+      const h = 30 + r() * 10;
+      const top = y + 44 - h;
+      const sc = g.createLinearGradient(0, top, 0, y + 44);
+      const t = tinte[Math.floor(r() * tinte.length)];
+      sc.addColorStop(0, t);
+      sc.addColorStop(1, "#141416");
+      g.fillStyle = sc;
+      g.fillRect(x, top, w, h);
+      g.fillStyle = "rgba(235,230,215,0.55)";
+      g.fillRect(x + 3, top + 4, w - 6, 4);
+      x += w + 4;
+    }
+  }
+  // il riflesso del vetro
+  g.fillStyle = "rgba(255,255,255,0.18)";
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(90, 0);
+  g.lineTo(0, 140);
+  g.fill();
+  return trama(c, false);
+}
+
+// LE PARETI A DOGHE del negozio di miniature: il nero, le scanalature
+// orizzontali dove si agganciano le mensole, un filo di luce su ognuna
+function tramaDoghe() {
+  const c = tela(256, 256);
+  const g = c.getContext("2d");
+  g.fillStyle = "#1a1a1d";
+  g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 32) {
+    g.fillStyle = "#060607";
+    g.fillRect(0, y + 22, 256, 6);
+    g.fillStyle = "rgba(255,255,255,0.06)";
+    g.fillRect(0, y + 28, 256, 2);
+  }
+  return trama(c);
+}
+
 function tramaPagine() {
   const c = tela(256, 180);
   const g = c.getContext("2d");
@@ -1262,7 +1200,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   const aTema = wh || !!tm;
   // LA ROTONDA D'INGRESSO: un muro tondo (`cerchio` della pianta) e la cupola
   const tondo = !!p.cerchio;
-  if (wh) colori = { ...colori, fondo: "#0c0605", accento: ORO, arcano: "#a3241a" };
+  if (wh) colori = { ...colori, fondo: "#121214", accento: "#e8e8ec", arcano: "#c8102e" };
   if (mg) colori = { ...colori, fondo: "#0d0b12", accento: "#e8c27a", arcano: "#d8455a" };
   if (lb) colori = { ...colori, fondo: "#0e0906", accento: "#d9a95a", arcano: "#6a4aa8" };
   if (fu) colori = { ...colori, fondo: "#14121a", accento: "#f5c518", arcano: "#e0245e" };
@@ -1280,7 +1218,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   scena.background = fondo;
   const lunga = p.confini.z1 - p.confini.z0;
   // nella stanza di Warhammer la nebbia e' piu' fitta, il fumo dei bracieri
-  scena.fog = wh ? new Fog(fondo, 3, Math.max(14, lunga)) : new Fog(fondo, 5, Math.max(20, lunga * 1.3));
+  scena.fog = new Fog(fondo, 5, Math.max(20, lunga * 1.3));
 
   const camera = new PerspectiveCamera(VISTA, 1, 0.05, 80);
   camera.rotation.order = "YXZ";
@@ -1350,13 +1288,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     tatami.repeat.set(larga / 1.8, lunga / 1.8);
     piano(larga, lunga, tieni(new MeshStandardMaterial({ map: tatami, roughness: 0.9, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
   } else if (wh) {
-    // nel 40K le grate di ferro, nel Fantasy le lastre di pietra
-    for (const [lato, t, giro, ruvido] of [[-1, tramaGrata(), 1.2, 0.45], [1, tramaLastre(), 1.6, 0.85]]) {
-      const pav = tieni(t);
-      pav.anisotropy = anis;
-      pav.repeat.set(larga / 2 / giro, lunga / giro);
-      piano(larga / 2, lunga, tieni(new MeshStandardMaterial({ map: pav, roughness: ruvido, metalness: lato < 0 ? 0.5 : 0 })), (lato * larga) / 4, 0, zMezzo, -Math.PI / 2, 0);
-    }
+    // il pavimento grigio del negozio
+    piano(larga, lunga, tieni(new MeshStandardMaterial({ color: new Color("#5a5a60"), roughness: 0.55, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
   } else piano(larga, lunga, tieni(new MeshStandardMaterial({ map: assi, roughness: 0.62, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
   intonaco.repeat.set(4, Math.max(2, Math.round(SOFFITTO / 1.8)));
   // nella stanza di Warhammer ogni meta' ha i suoi muri, divisi in mezzo
@@ -1364,6 +1297,12 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     const tinta = muroDi(lato ? TEMI_WARHAMMER[lato].muro : tm ? tm.muro : "#8a7c6c");
     // nella fumetteria i mattoni, una trama per muro (larghezze diverse)
     const mat = (lungo) => {
+      if (wh) {
+        const t = tieni(tramaDoghe());
+        t.anisotropy = anis;
+        t.repeat.set(lungo / 2, SOFFITTO / 2);
+        return tieni(new MeshLambertMaterial({ map: t }));
+      }
       if (!fu) return tinta;
       const t = tieni(tramaMattoni());
       t.anisotropy = anis;
@@ -1376,6 +1315,16 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     piano(w, SOFFITTO, mat(w), x, SOFFITTO / 2, p.confini.z1, 0, Math.PI);
     if (lato <= 0) piano(lunga, SOFFITTO, mat(lunga), p.confini.x0, SOFFITTO / 2, zMezzo, 0, Math.PI / 2);
     if (lato >= 0) piano(lunga, SOFFITTO, mat(lunga), p.confini.x1, SOFFITTO / 2, zMezzo, 0, -Math.PI / 2);
+  }
+  // nel negozio la fascia del colore della meta' in cima ai muri
+  if (wh) {
+    for (const lato of [-1, 1]) {
+      const mat = tieni(new MeshBasicMaterial({ color: new Color(TEMI_WARHAMMER[lato].fascia), toneMapped: false }));
+      const y = SOFFITTO - 0.35;
+      piano(larga / 2, 0.3, mat, (lato * larga) / 4, y, p.confini.z0 + 0.01, 0, 0);
+      piano(larga / 2, 0.3, mat, (lato * larga) / 4, y, p.confini.z1 - 0.01, 0, Math.PI);
+      piano(lunga, 0.3, mat, lato < 0 ? p.confini.x0 + 0.01 : p.confini.x1 - 0.01, y, zMezzo, 0, lato < 0 ? Math.PI / 2 : -Math.PI / 2);
+    }
   }
   // GLI SHOJI lungo i muri della stanza dei Manga, uno zoccolo sotto i
   // quadri (`ALTO_SHOJI` della pianta), e sopra la trave di legno scuro,
@@ -1415,7 +1364,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     fascia(lunga, p.confini.x1 - 0.01, zMezzo, -Math.PI / 2);
   }
   // il cielo stellato sopra le volte; nella fumetteria un soffitto piatto, scuro
-  if (fu) piano(larga, lunga, tieni(new MeshLambertMaterial({ color: new Color("#1d1b22") })), 0, SOFFITTO, zMezzo, Math.PI / 2, 0);
+  if (fu || wh) piano(larga, lunga, tieni(new MeshLambertMaterial({ color: new Color(wh ? "#9c9ca4" : "#1d1b22") })), 0, SOFFITTO, zMezzo, Math.PI / 2, 0);
   else {
     const cielo = tieni(tramaCielo(colori.fondo, colori.accento, colori.arcano));
     cielo.repeat.set(Math.max(1, Math.round(larga / 7)), Math.max(1, Math.round(lunga / 7)));
@@ -1423,7 +1372,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   }
 
   // il tappeto lungo la navata (sul tatami e sugli scacchi no)
-  if (!mg && !fu) {
+  if (!mg && !fu && !wh) {
     const tappeto = tieni(tramaTappeto(colori.accento));
     tappeto.repeat.set(1, (lunga - 1.2) / 3.2);
     piano(1.6, lunga - 1.2, tieni(new MeshLambertMaterial({ map: tappeto })), 0, 0.004, zMezzo, -Math.PI / 2, 0);
@@ -1433,7 +1382,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
 
   scena.add(
     wh
-      ? new HemisphereLight(new Color("#6a5a50"), new Color("#1a1410"), 0.6)
+      ? new HemisphereLight(new Color("#e8e8f0"), new Color("#3a3a40"), 1.2)
       : mg
       ? new HemisphereLight(new Color("#8a7266"), new Color("#2a1a14"), 0.8)
       : lb
@@ -1442,15 +1391,6 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       ? new HemisphereLight(new Color("#e6e4f2"), new Color("#4a4050"), 1.25)
       : new HemisphereLight(new Color("#7c76a0"), new Color("#3a2818"), 0.9)
   );
-  // nella stanza di Warhammer ogni meta' ha il suo chiarore: rosso di forgia
-  // a sinistra, verde di bosco a destra
-  if (wh) {
-    for (const lato of [-1, 1]) {
-      const l = new PointLight(new Color(TEMI_WARHAMMER[lato].luce), 10, lunga * 1.2, 1);
-      l.position.set((lato * larga) / 3, 3, zMezzo);
-      scena.add(l);
-    }
-  }
   const LUCE_FIAMMA = wh ? "#ffa860" : tm ? tm.luce : "#ffb86b";
 
   // ---- il legno di tutti gli scaffali, in una geometria sola --------------
@@ -1882,8 +1822,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       // nelle stanze a tema al posto delle vetrate ci sono i quadri
       vetro.visible = !aTema;
       scena.add(vetro);
-      // la mensola con le candele (nella fumetteria no: ci sono i neon)
-      if (fu) continue;
+      // la mensola con le candele (nella fumetteria e nel negozio no: ci sono i neon)
+      if (fu || wh) continue;
       const mensola = new Mesh(geoMensola, matLegno);
       mensola.position.set(lato * (p.confini.x1 - 0.08), 1.2, z);
       scena.add(mensola);
@@ -1895,7 +1835,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   p.file.forEach((z, j) => {
     // la prima e l'ultima fila hanno una faccia sola: la candela sta sul loro legno
     const sulLegno = z + (j === 0 ? -S.fondo / 2 : j === p.file.length - 1 ? S.fondo / 2 : 0);
-    if (!fu) for (const lato of [-1, 1]) candela(lato * (NAVATA / 2 + 0.22), S.alto, sulLegno);
+    if (!fu && !wh) for (const lato of [-1, 1]) candela(lato * (NAVATA / 2 + 0.22), S.alto, sulLegno);
   });
 
   // ---- la sala gotica: colonne, archi a sesto acuto, volte ----------------
@@ -1968,10 +1908,11 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       for (const lato of [-1, 1]) arco(new Vector3(lato * mezzaNavata, 2.55, za), new Vector3(lato * mezzaNavata, imposta, (za + zb) / 2), new Vector3(lato * mezzaNavata, 2.55, zb), 0.06);
     }
     // gli archi a sesto acuto sono della biblioteca gotica: nella stanza dei
-    // Manga e nella fumetteria no, e la rotonda non ha corsie
-    if (!mg && !fu && tubi.length) scena.add(new Mesh(tieni(mergeGeometries(tubi)), matPietra));
+    // Manga, nella fumetteria e nel negozio di miniature no, e la rotonda non
+    // ha corsie
+    if (!mg && !fu && !wh && tubi.length) scena.add(new Mesh(tieni(mergeGeometries(tubi)), matPietra));
     for (const t of tubi) t.dispose();
-    if (!tondo && !fu) {
+    if (!tondo && !fu && !wh) {
       const trave = new Mesh(tieni(new BoxGeometry(0.16, 0.16, lunga)), matPietra);
       trave.position.set(0, colmo, zMezzo);
       scena.add(trave);
@@ -2058,8 +1999,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       scena.add(cordino);
       lanternaDiCarta(0, y, z, 1.2, i % 2 ? 0 : 10);
     }
-  } else if (fu) {
-    // I TUBI AL NEON della fumetteria, a coppie lungo la navata, appesi a due fili
+  } else if (fu || wh) {
+    // I TUBI AL NEON della fumetteria e del negozio di miniature, a coppie
+    // lungo la navata, appesi a due fili
     const davanti = p.file[0] + 1.5;
     const dietro = p.file[p.file.length - 1];
     const quanti = tra(Math.round((davanti - dietro) / 3), 3, 8);
@@ -2141,6 +2083,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   // disegno). Nella stanza di Warhammer ogni decoro e' del tema della sua meta'.
   const stendardo = tieni(tramaStendardo(colori.accento, colori.arcano));
   const matStendardo = tieni(new MeshLambertMaterial({ map: stendardo, transparent: true, alphaTest: 0.5 }));
+  const matFacciata = tieni(new MeshLambertMaterial({ map: intonaco, color: new Color("#c4c4c8"), emissive: new Color("#2a2a2e") }));
   const sulMuro = (d, w, h, mat, scosta = 0.02) => {
     const m = new Mesh(tieni(new PlaneGeometry(w, h)), mat);
     const { x, z, ry } = posaSulMuro(d, scosta);
@@ -2215,6 +2158,20 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       const cappello = new Mesh(tieni(new BoxGeometry(d.w + 0.16, 0.16, 0.5)), matPietra);
       cappello.position.set(d.x, d.y + d.h / 2 + 0.08, p.confini.z0 + 0.25);
       scena.add(cappello);
+    } else if (d.cosa === "vetrinaNegozio") {
+      // LA FACCIATA DI PIETRA del negozio di miniature, attorno alla sua porta
+      // nella rotonda (scelta dal lettore: «ingresso in pietra»): un blocco di
+      // pietra grigia per parte con la vetrina illuminata dentro
+      const { x, z, ry } = posaSulMuro(d, 0.14);
+      const g = new Group();
+      const sasso = new Mesh(tieni(new BoxGeometry(d.w, d.h, 0.22)), matFacciata);
+      g.add(sasso);
+      const vetro = new Mesh(tieni(new PlaneGeometry(d.w - 0.36, d.h - 0.9)), tieni(new MeshBasicMaterial({ map: tieni(tramaVetrinaNegozio(d.lato > 0 ? 5 : 9)), toneMapped: false })));
+      vetro.position.set(0, 0.15, 0.112);
+      g.add(vetro);
+      g.position.set(x, d.y, z);
+      g.rotation.y = ry;
+      scena.add(g);
     } else if (d.cosa === "boom") {
       sulMuro(d, d.w, d.h, tieni(new MeshBasicMaterial({ map: tieni(tramaBoom(PAROLE_BOOM[(d.n || 0) % PAROLE_BOOM.length], d.n || 0)), transparent: true, toneMapped: false })), 0.02);
     } else if (d.cosa === "neon") {
@@ -2264,51 +2221,6 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       for (const lato of [-1, 1]) lanternaDiCarta(lato * (mezzaNavata - 0.3), 2.2, z, 0.55, j % 2 ? 0 : 3);
     });
   }
-  if (wh) {
-    // SULLE COLONNE, verso la navata: i bracieri della forgia nel 40K, le
-    // lampade a olio nel Fantasy
-    const geoCoppa = tieni(new CylinderGeometry(0.16, 0.07, 0.14, 10, 1, true));
-    const geoBraccio = tieni(new BoxGeometry(0.3, 0.025, 0.025));
-    const geoSbarra = tieni(new BoxGeometry(0.012, 0.3, 0.012));
-    const geoPiatto = tieni(new CylinderGeometry(0.11, 0.11, 0.025, 8));
-    p.file.forEach((z, j) => {
-      for (const lato of [-1, 1]) {
-        const x = lato * (mezzaNavata - 0.3);
-        const forgia = lato < 0;
-        if (forgia) {
-          const coppa = new Mesh(geoCoppa, metalloDi(lato));
-          coppa.position.set(x, 2, z);
-          scena.add(coppa);
-          fiamma(x, 2.12, z, 0.9);
-        } else {
-          // LE LAMPADE A OLIO di ferro battuto (scelte dal lettore), appese a
-          // un braccio: una gabbia di sbarre attorno alla fiamma
-          const braccio = new Mesh(geoBraccio, matFerro);
-          braccio.position.set(x - 0.12, 2.42, z);
-          scena.add(braccio);
-          for (const [dx, dz] of [[-0.07, -0.07], [-0.07, 0.07], [0.07, -0.07], [0.07, 0.07]]) {
-            const sbarra = new Mesh(geoSbarra, matFerro);
-            sbarra.position.set(x - 0.24 + dx, 2.18, z + dz);
-            scena.add(sbarra);
-          }
-          for (const y of [2.04, 2.33]) {
-            const piatto = new Mesh(geoPiatto, matFerro);
-            piatto.position.set(x - 0.24, y, z);
-            scena.add(piatto);
-          }
-          fiamma(x - 0.24, 2.18, z, 0.55);
-        }
-        if (j % 2 === 0) {
-          const l = new PointLight(new Color(TEMI_WARHAMMER[lato].fuoco), 6, 7, 2);
-          l.position.set(x, 2.3, z);
-          l.userData = { forza: 6, fase: j * 1.3 + lato };
-          scena.add(l);
-          lumi.push(l);
-        }
-      }
-    });
-  }
-
   // ---- il tavolo da lettura e il leggio, all'ingresso ----------------------
   const pagine = tieni(tramaPagine());
   const matPagine = tieni(new MeshBasicMaterial({ map: pagine, color: new Color(0.92, 0.9, 0.82), toneMapped: false }));
@@ -2476,7 +2388,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   // lettore: «questi rettangoli un po' così non mi fanno impazzire»)
   // `piatto`: coricato sul tavolo e girato di `giro`; se no in piedi, voltato
   // di `ry` e piegato indietro di `rx`
-  function albo({ x, y, z, w, h, piatto = false, giro = 0, ry = 0, rx = 0 }) {
+  function albo({ x, y, z, w, h, piatto = false, giro = 0, ry = 0, rx = 0, lato = 0, tipo = "poster" }) {
     const g = new Group();
     const mat = tieni(new MeshBasicMaterial({ color: new Color(0.95, 0.95, 0.95), toneMapped: false, side: DoubleSide }));
     const tavola = new Mesh(geoQuadro, mat);
@@ -2489,7 +2401,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     else g.rotation.set(rx, ry, 0, "YXZ");
     g.visible = false;
     scena.add(g);
-    cornici.push({ g, mat, w, h, tavola, bordo, lato: 0, margine: 0.012 });
+    cornici.push({ g, mat, w, h, tavola, bordo, lato, tipo, margine: 0.012 });
   }
   const matCuoio = CUOI.map((c) => tieni(new MeshStandardMaterial({ color: new Color(c), roughness: 0.6, metalness: 0 })));
   const geoTomo = tieni(new BoxGeometry(1, 1, 1));
@@ -2508,90 +2420,6 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
     return h;
   };
-  // ---- gli oggetti della stanza di Warhammer ------------------------------
-  const matAcciaio = tieni(new MeshStandardMaterial({ color: new Color("#3a3634"), roughness: 0.5, metalness: 0.75 }));
-  const matOttone = tieni(new MeshStandardMaterial({ color: new Color("#9a7a3a"), roughness: 0.4, metalness: 0.8 }));
-  const matSasso = tieni(new MeshStandardMaterial({ map: intonaco, color: new Color("#8a8078"), roughness: 0.95, metalness: 0 }));
-  const matCeralacca = tieni(new MeshStandardMaterial({ color: new Color("#8a1010"), roughness: 0.35, metalness: 0 }));
-  const matStriscia = tieni(new MeshLambertMaterial({ color: new Color("#d8c89a"), side: DoubleSide }));
-  const matCarta2 = tieni(new MeshLambertMaterial({ color: new Color("#d8c89a") }));
-  const matSpia = ["#ff3a2a", "#ffb02a", "#4dff7a"].map((c) => tieni(new MeshBasicMaterial({ color: new Color(c), toneMapped: false })));
-  const matPedine = ["#8a1e1e", "#1f3f7a"].map((c) => tieni(new MeshStandardMaterial({ color: new Color(c), roughness: 0.5, metalness: 0.1 })));
-  const matPelle = tieni(new MeshStandardMaterial({ color: new Color("#5a4430"), roughness: 1, metalness: 0 }));
-  const matBotte = tieni(new MeshStandardMaterial({ map: legno, color: new Color(0.62, 0.44, 0.28), roughness: 0.8, metalness: 0 }));
-  const geoGoccia = tieni(new SphereGeometry(0.018, 8, 6));
-  const geoPedina = tieni(new CylinderGeometry(0.022, 0.028, 0.05, 10));
-  const geoBandierina = tieni(new ConeGeometry(0.03, 0.14, 8));
-  const geoPunta = tieni(new ConeGeometry(0.035, 0.16, 8));
-  const geoPomo = tieni(new SphereGeometry(0.025, 10, 8));
-  const geoBotte = tieni(new LatheGeometry([new Vector2(0.17, 0), new Vector2(0.21, 0.15), new Vector2(0.225, 0.31), new Vector2(0.21, 0.47), new Vector2(0.17, 0.62)], 18));
-  const geoCerchio = tieni(new TorusGeometry(0.218, 0.012, 6, 24));
-  const geoStriscia = tieni(new PlaneGeometry(0.045, 0.26));
-  const geoSigillo = tieni(new CylinderGeometry(0.055, 0.06, 0.022, 16));
-  // lo schermo verde che scorre: una trama per schermo, mossa a ogni quadro
-  const schermi = [];
-  const matSchermo = () => {
-    const t = tieni(tramaSchermo());
-    t.repeat.set(1, 0.6);
-    t.offset.y = schermi.length * 0.37;
-    schermi.push(t);
-    return tieni(new MeshBasicMaterial({ map: t, color: new Color(0.9, 1, 0.9), toneMapped: false }));
-  };
-  // IL SIGILLO DI PUREZZA: un disco di ceralacca e due strisce di pergamena
-  // che pendono, attaccato a una faccia che guarda lungo `verso` (x)
-  const sigillo = (x, y, z, verso, seme) => {
-    const disco = new Mesh(geoSigillo, matCeralacca);
-    disco.rotation.z = Math.PI / 2;
-    disco.position.set(x + verso * 0.012, y, z);
-    scena.add(disco);
-    for (const k of [0, 1]) {
-      const st = new Mesh(geoStriscia, matStriscia);
-      st.position.set(x + verso * 0.006, y - 0.15, z - 0.025 + k * 0.05);
-      st.rotation.set(0, Math.PI / 2, ((seme + k) % 2 ? 0.08 : -0.06));
-      scena.add(st);
-    }
-  };
-  // IL FUMO: sbuffi che salgono, crescono e svaniscono (il vapore delle
-  // macchine, l'incenso); con «meno animazioni» restano fermi a metà
-  const fumi = [];
-  const sbuffo = tieni(tramaFumo());
-  const fumo = (x, y, z, colore, salita = 0.9, largo = 0.35, quanti = 6) => {
-    for (let k = 0; k < quanti; k++) {
-      const sp = new Sprite(tieni(new SpriteMaterial({ map: sbuffo, color: new Color(colore), transparent: true, depthWrite: false })));
-      const f = { sp, x, y, z, salita, largo, fase: k / quanti };
-      posaFumo(f, 0);
-      scena.add(sp);
-      fumi.push(f);
-    }
-  };
-  function posaFumo(f, orologio) {
-    const t = (orologio * 0.22 + f.fase) % 1;
-    f.sp.position.set(f.x + Math.sin(t * 5 + f.fase * 9) * 0.05, f.y + t * f.salita, f.z);
-    f.sp.scale.setScalar(f.largo * (0.35 + t));
-    f.sp.material.opacity = Math.sin(Math.PI * t) * 0.55;
-  }
-  // L'INCENSIERE: un globo di ottone traforato appeso alla sua catena, che fuma
-  const incensiere = (x, y, z) => {
-    const catena = new Mesh(tieni(new BoxGeometry(0.012, SOFFITTO - y, 0.012)), matFerro);
-    catena.position.set(x, (SOFFITTO + y) / 2 + 0.1, z);
-    const globo = new Mesh(tieni(new SphereGeometry(0.09, 14, 10)), matOttone);
-    globo.position.set(x, y, z);
-    const cupola = new Mesh(geoBandierina, matOttone);
-    cupola.position.set(x, y + 0.1, z);
-    scena.add(catena, globo, cupola);
-    fiamma(x, y, z, 0.25);
-    fumo(x, y + 0.08, z, "#c8c0d0", 1.3, 0.4, 7);
-  };
-  // UNO SCUDO tondo con il suo stemma, la faccia verso `verso` (x), inclinato
-  const scudo = (x, y, z, verso, seme, raggio = 0.24, piega = 0) => {
-    const stemma = tieni(new MeshStandardMaterial({ map: tieni(tramaStemma(seme)), roughness: 0.6, metalness: 0.1 }));
-    const m = new Mesh(tieni(new CylinderGeometry(raggio, raggio, 0.04, 28)), [matScuro, stemma, matScuro]);
-    m.rotation.set(0, 0, verso > 0 ? -Math.PI / 2 + piega : Math.PI / 2 - piega);
-    m.position.set(x, y, z);
-    scena.add(m);
-  };
-  // i cavi che pendono: in una geometria sola, alla fine
-  const cavi = [];
   for (const a of p.arredi) {
     if (a.tipo === "albero") {
       alberoDeiLibri(a);
@@ -2701,216 +2529,147 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       g.position.set(a.x, 0, a.z);
       g.rotation.y = a.verso || 0;
       scena.add(g);
-    } else if (a.tipo === "scriptorium") {
-      // LO SCRIPTORIUM (40K): il banco di ferro e legno, al centro il leggio
-      // alto col tomo enorme aperto verso la navata, da un capo le data-slate
-      // impilate, dall'altro i rotoli, le candele e un sigillo di purezza
-      const verso = a.x < 0 ? 1 : -1;
+    } else if (a.tipo === "campo40k" || a.tipo === "campoFantasy") {
+      // IL TAVOLO DA GIOCO del negozio (scelto dal lettore): il piano nero
+      // col campo di battaglia, e sopra due eserciti di miniature fatte di
+      // forme semplici. Nel 40K le rovine grigie, nel Fantasy colline e
+      // boschi, i reggimenti in formazione. Ogni cosa del tavolo in una
+      // geometria sola per materiale
+      const fantasy = a.tipo === "campoFantasy";
       const lungo = (a.lungo || a.mezzo) * 2;
       const largo = a.mezzo * 2;
-      cubo(largo, 0.07, lungo, matScuro, a.x, 0.78, a.z);
-      for (const dx of [-1, 1]) for (const dz of [-1, 1]) cubo(0.08, 0.745, 0.08, matAcciaio, a.x + dx * (largo / 2 - 0.08), 0.3725, a.z + dz * (lungo / 2 - 0.08));
-      cubo(largo - 0.1, 0.05, 0.06, matAcciaio, a.x, 0.2, a.z);
-      cubo(0.2, 0.5, 0.2, matAcciaio, a.x, 1.065, a.z);
-      const leggio = new Group();
-      leggio.position.set(a.x, 1.36, a.z);
-      leggio.rotation.z = -0.38 * verso;
-      cubo(0.62, 0.04, 0.96, matScuro, 0, 0, 0, leggio);
-      cubo(0.04, 0.08, 0.96, matOttone, (-0.31 * verso), 0.04, 0, leggio);
-      // il tomo: la coperta rossa e le due pagine, la piega lungo il leggio
-      cubo(0.56, 0.05, 0.9, matCuoio[0], 0, 0.045, 0, leggio);
-      const fogli = new Mesh(tieni(new PlaneGeometry(0.84, 0.52)), matPagine);
-      fogli.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
-      fogli.position.y = 0.075;
-      leggio.add(fogli);
-      scena.add(leggio);
-      for (let k = 0; k < 6; k++) {
-        const sl = cubo(0.2, 0.018, 0.28, matAcciaio, a.x + (k % 2 ? 0.02 : -0.02), 0.825 + k * 0.02, a.z - lungo / 2 + 0.3);
-        sl.rotation.y = (k % 3) * 0.12 - 0.1;
-      }
-      const lastra = new Mesh(tieni(new PlaneGeometry(0.15, 0.22)), matSchermo());
-      lastra.rotation.x = -Math.PI / 2;
-      lastra.position.set(a.x, 0.946, a.z - lungo / 2 + 0.3);
-      scena.add(lastra);
-      for (let k = 0; k < 3; k++) {
-        const rotolo = cilindro(0.035, 0.035, 0.42, matCarta2, a.x - 0.25 + k * 0.17, 0.85 + (k === 1 ? 0.06 : 0), a.z + lungo / 2 - 0.35);
-        rotolo.rotation.x = Math.PI / 2;
-      }
-      for (const dz of [-0.55, 0.55]) candela(a.x + verso * 0.35, 0.815, a.z + dz);
-      sigillo(a.x + verso * (largo / 2 + 0.012), 0.74, a.z + 0.4, verso, 0);
-      const luce = new PointLight(new Color(LUCE_FIAMMA), 2.6, 5, 2);
-      luce.position.set(a.x + verso * 0.3, 1.6, a.z);
-      luce.userData = { forza: 2.6, fase: 5.1 + a.x };
-      scena.add(luce);
-      lumi.push(luce);
-      // sopra lo scriptorium l'incensiere, appeso al soffitto, che fuma
-      incensiere(a.x + verso * 0.5, 2.5, a.z - 0.7);
-    } else if (a.tipo === "altare") {
-      // L'ALTARE VOTIVO (40K): tre gradini di pietra col drappo rosso, e su
-      // ogni gradino le candele, con la cera colata dai bordi
-      const verso = a.x < 0 ? 1 : -1;
-      const gradini = [[0.8, 0.5], [0.6, 0.3], [0.4, 0.25]];
-      let y = 0;
-      gradini.forEach(([lato, alto], k) => {
-        cubo(lato, alto, lato, matSasso, a.x, y + alto / 2, a.z);
-        y += alto;
-        const giro = k === 2 ? 4 : k === 1 ? 6 : 9;
-        for (let c = 0; c < giro; c++) {
-          const ang = (c / giro) * Math.PI * 2 + k;
-          const r = lato / 2 - 0.06;
-          candela(a.x + Math.cos(ang) * r, y, a.z + Math.sin(ang) * r);
+      const y = 0.82;
+      cubo(largo + 0.1, 0.06, lungo + 0.1, matNero, a.x, y - 0.03, a.z);
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) cubo(0.07, y - 0.06, 0.07, matNero, a.x + dx * (largo / 2 - 0.05), (y - 0.06) / 2, a.z + dz * (lungo / 2 - 0.05));
+      const campo = new Mesh(tieni(new PlaneGeometry(largo, lungo)), tieni(new MeshStandardMaterial({ map: tieni(tramaCampo(fantasy)), roughness: 0.9, metalness: 0 })));
+      campo.rotation.x = -Math.PI / 2;
+      campo.position.set(a.x, y + 0.001, a.z);
+      scena.add(campo);
+      const r = caso(fantasy ? 61 : 67);
+      const pezzi = [];
+      const metti = (geo, x, yy, z, ry = 0) => {
+        geo.rotateY(ry);
+        geo.translate(x, yy, z);
+        pezzi.push(geo);
+      };
+      if (!fantasy) {
+        // le rovine: muri spezzati a L, con le finestre vuote
+        for (let k = 0; k < 6; k++) {
+          const cx = a.x + (r() - 0.5) * (largo - 0.3);
+          const cz = a.z + (r() - 0.5) * (lungo - 0.5);
+          const alto = 0.12 + r() * 0.16;
+          const ry = Math.floor(r() * 4) * (Math.PI / 2);
+          for (const [w, d, dx, dz] of [[0.22, 0.02, 0, -0.1], [0.02, 0.2, -0.1, 0]]) {
+            for (let f = 0; f < 3; f++) {
+              const h = alto * (0.55 + r() * 0.45);
+              const geo = new BoxGeometry(w / 3 - 0.008, h, d);
+              const off = (f - 1) * (w / 3);
+              metti(geo, cx + dx + (w > d ? off : 0), y + h / 2, cz + dz + (w > d ? 0 : off * (d / w)), ry);
+            }
+          }
         }
-        for (let c = 0; c < 4; c++) {
-          const goccia = new Mesh(geoGoccia, matCera);
-          goccia.scale.set(1, 1.8 + (c % 2), 1);
-          goccia.position.set(a.x + verso * (lato / 2 + 0.005), y - 0.04 - (c % 2) * 0.03, a.z - lato / 3 + (c * lato) / 4.5);
-          scena.add(goccia);
+      } else {
+        // le colline, piatte, e i boschi: un tronco e una chioma a cono
+        for (let k = 0; k < 3; k++) {
+          const geo = new SphereGeometry(0.2 + r() * 0.1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+          geo.scale(1, 0.35, 1.3);
+          metti(geo, a.x + (r() - 0.5) * (largo - 0.4), y, a.z + (r() - 0.5) * (lungo - 0.6));
         }
+      }
+      const matRovine = tieni(new MeshStandardMaterial({ color: new Color(fantasy ? "#5f8a3e" : "#86868c"), roughness: 0.9, metalness: 0 }));
+      if (pezzi.length) {
+        scena.add(new Mesh(tieni(mergeGeometries(pezzi)), matRovine));
+        for (const g of pezzi) g.dispose();
+      }
+      if (fantasy) {
+        const tronchi = [];
+        const chiome = [];
+        for (let k = 0; k < 9; k++) {
+          const x = a.x + (r() - 0.5) * (largo - 0.2);
+          const z = a.z + (r() < 0.5 ? -1 : 1) * (0.3 + r() * (lungo / 2 - 0.4));
+          const t = new CylinderGeometry(0.01, 0.014, 0.06, 6);
+          t.translate(x, y + 0.03, z);
+          tronchi.push(t);
+          const c = new ConeGeometry(0.05, 0.14, 8);
+          c.translate(x, y + 0.13, z);
+          chiome.push(c);
+        }
+        scena.add(new Mesh(tieni(mergeGeometries(tronchi)), matScuro));
+        scena.add(new Mesh(tieni(mergeGeometries(chiome)), tieni(new MeshStandardMaterial({ color: new Color("#2f5a2a"), roughness: 0.9, metalness: 0 }))));
+        for (const g of [...tronchi, ...chiome]) g.dispose();
+      }
+      // i due eserciti, uno per capo del tavolo: nel Fantasy in reggimenti
+      const eserciti = fantasy ? [["#3a5fa0", -1], ["#7a2a8a", 1]] : [["#b3121f", -1], ["#2a5fb0", 1]];
+      const posti = [];
+      for (const [colore, capo] of eserciti) {
+        const z0 = a.z + capo * (lungo / 2 - 0.22);
+        if (fantasy) {
+          for (let reg = 0; reg < 2; reg++) for (let fila = 0; fila < 3; fila++) for (let col = 0; col < 5; col++) posti.push([colore, a.x + (reg ? 0.22 : -0.3) + col * 0.05, z0 - capo * fila * 0.05]);
+        } else {
+          for (let k = 0; k < 12; k++) posti.push([colore, a.x + (r() - 0.5) * (largo - 0.25), z0 - capo * r() * 0.35]);
+        }
+      }
+      const corpo = new CylinderGeometry(0.012, 0.016, 0.04, 8);
+      corpo.translate(0, 0.024, 0);
+      const testa = new SphereGeometry(0.01, 8, 6);
+      testa.translate(0, 0.052, 0);
+      const basetta = new CylinderGeometry(0.018, 0.018, 0.004, 10);
+      basetta.translate(0, 0.002, 0);
+      const geoMini = tieni(mergeGeometries([corpo, testa, basetta]));
+      for (const g of [corpo, testa, basetta]) g.dispose();
+      const mini = new InstancedMesh(geoMini, tieni(new MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 })), posti.length);
+      const m4 = new Matrix4();
+      const tinta = new Color();
+      posti.forEach(([colore, x, z], i) => {
+        mini.setMatrixAt(i, m4.makeTranslation(x, y, z));
+        mini.setColorAt(i, tinta.set(colore));
       });
-      cubo(0.02, 0.42, 0.5, matVelluto, a.x + verso * 0.405, 0.27, a.z);
-      cubo(0.14, 0.11, 0.1, matOttone, a.x, y + 0.055, a.z);
-      sigillo(a.x + verso * 0.42, 0.44, a.z + 0.18, verso, 1);
-      const luce = new PointLight(new Color(LUCE_FIAMMA), 3, 5, 2);
-      luce.position.set(a.x + verso * 0.4, 1.4, a.z);
-      luce.userData = { forza: 3, fase: 1.3 + a.z };
-      scena.add(luce);
-      lumi.push(luce);
-      incensiere(a.x + verso * 0.6, 2.2, a.z - 0.1);
-    } else if (a.tipo === "console") {
-      // LA CONSOLE DEL MECHANICUS: un armadio di ferro col piano inclinato
-      // dei tasti, lo schermo verde che scorre, i cavi che salgono ai tubi
+      scena.add(mini);
+    } else if (a.tipo === "colori") {
+      // LA RASTRELLIERA DEI COLORI (scelta dal lettore): un pannello nero con
+      // le mensole, e su ognuna una fila di vasetti di tutte le tinte; i
+      // vasetti sono un solo disegno, la faccia verso la navata
       const verso = a.x < 0 ? 1 : -1;
-      cubo(0.48, 1.02, 0.5, matAcciaio, a.x, 0.51, a.z);
-      const piano2 = cubo(0.42, 0.04, 0.5, matAcciaio, a.x + verso * 0.06, 1.06, a.z);
-      piano2.rotation.z = -0.45 * verso;
-      for (let k = 0; k < 6; k++) {
-        const tasto = cubo(0.05, 0.02, 0.05, k % 3 === 0 ? matSpia[0] : k % 3 === 1 ? matSpia[1] : matSpia[2], a.x + verso * (0.02 + (k % 2) * 0.1), 1.09 + (k % 2) * 0.04, a.z - 0.15 + Math.floor(k / 2) * 0.15);
-        tasto.rotation.z = -0.45 * verso;
+      const alto = 1.9;
+      const largo = 0.76;
+      const g = new Group();
+      cubo(0.06, alto, largo, matNero, 0, alto / 2, 0, g);
+      const FILE = 9;
+      const PER_FILA = 12;
+      const mensole = [];
+      for (let f = 0; f < FILE; f++) {
+        const m = new BoxGeometry(0.1, 0.012, largo - 0.04);
+        m.translate(0.06, 0.3 + f * 0.17, 0);
+        mensole.push(m);
       }
-      const schermo = new Mesh(tieni(new PlaneGeometry(0.36, 0.3)), matSchermo());
-      schermo.position.set(a.x + verso * 0.252, 0.72, a.z);
-      schermo.rotation.y = verso * Math.PI / 2;
-      scena.add(schermo);
-      cubo(0.02, 0.36, 0.42, matOttone, a.x + verso * 0.246, 0.72, a.z);
-      sigillo(a.x + verso * 0.255, 0.4, a.z + 0.14, verso, 2);
-      cavi.push([new Vector3(a.x - verso * 0.2, 1.0, a.z), new Vector3(a.x - verso * 0.3, 2.6, a.z + 0.1), new Vector3(p.confini.x0 * (a.x < 0 ? 1 : -1) + verso * 0.17, 5.2, a.z + 0.2)]);
-      const luce = new PointLight(new Color("#4dff7a"), 1.2, 3, 2);
-      luce.position.set(a.x + verso * 0.6, 0.9, a.z);
-      scena.add(luce);
-      fumo(a.x, 1.1, a.z - 0.2, "#9aa0a0", 0.5, 0.25, 4);
-    } else if (a.tipo === "candelabro") {
-      // IL CANDELABRO VOTIVO: un'asta di ferro con tre giri di candele
-      cilindro(0.18, 0.22, 0.06, matFerro, a.x, 0.03, a.z);
-      cilindro(0.025, 0.03, 1.6, matFerro, a.x, 0.83, a.z);
-      [[1.0, 0.24, 8], [1.3, 0.17, 6], [1.6, 0.1, 4]].forEach(([y, r, n], k) => {
-        const anello = new Mesh(tieni(new TorusGeometry(r, 0.012, 6, 24)), matFerro);
-        anello.rotation.x = Math.PI / 2;
-        anello.position.set(a.x, y, a.z);
-        scena.add(anello);
-        for (let c = 0; c < n; c++) {
-          const ang = (c / n) * Math.PI * 2 + k * 0.4;
-          candela(a.x + Math.cos(ang) * r, y, a.z + Math.sin(ang) * r);
+      g.add(new Mesh(tieni(mergeGeometries(mensole)), matFerro));
+      for (const m of mensole) m.dispose();
+      const geoVasetto = tieni(new CylinderGeometry(0.018, 0.018, 0.045, 10));
+      const vasetti = new InstancedMesh(geoVasetto, tieni(new MeshStandardMaterial({ roughness: 0.4, metalness: 0 })), FILE * PER_FILA);
+      const m4 = new Matrix4();
+      const tinta = new Color();
+      let i = 0;
+      for (let f = 0; f < FILE; f++) {
+        for (let k = 0; k < PER_FILA; k++) {
+          vasetti.setMatrixAt(i, m4.makeTranslation(0.07, 0.3 + f * 0.17 + 0.029, -largo / 2 + 0.05 + k * ((largo - 0.1) / (PER_FILA - 1))));
+          // l'arcobaleno dei colori, una tinta per vasetto, piu' scuri in basso
+          vasetti.setColorAt(i, tinta.setHSL((k / PER_FILA + f * 0.07) % 1, 0.65, 0.3 + (f / FILE) * 0.3));
+          i++;
         }
-      });
-      const luce = new PointLight(new Color(LUCE_FIAMMA), 2.2, 4, 2);
-      luce.position.set(a.x, 1.5, a.z);
-      luce.userData = { forza: 2.2, fase: a.z };
-      scena.add(luce);
-      lumi.push(luce);
-    } else if (a.tipo === "guerra") {
-      // IL TAVOLO DA GUERRA (Fantasy): legno spesso, la mappa disegnata, le
-      // pedine delle due parti, le candele
-      const lungo = (a.lungo || a.mezzo) * 2;
-      const largo = a.mezzo * 2;
-      cubo(largo, 0.09, lungo, matScuro, a.x, 0.8, a.z);
-      for (const dz of [-1, 1]) {
-        cubo(0.1, 0.72, 0.1, matScuro, a.x - largo / 2 + 0.12, 0.38, a.z + dz * (lungo / 2 - 0.2));
-        cubo(0.1, 0.72, 0.1, matScuro, a.x + largo / 2 - 0.12, 0.38, a.z + dz * (lungo / 2 - 0.2));
       }
-      cubo(0.08, 0.08, lungo - 0.4, matScuro, a.x, 0.2, a.z);
-      const mappa = tieni(tramaMappa());
-      mappa.anisotropy = anis;
-      const carta = new Mesh(tieni(new PlaneGeometry(largo - 0.12, lungo - 0.12)), tieni(new MeshLambertMaterial({ map: mappa })));
-      carta.rotation.x = -Math.PI / 2;
-      carta.position.set(a.x, 0.847, a.z);
-      scena.add(carta);
-      const r = caso(Math.round(a.z * 10) + 3);
-      for (let k = 0; k < 14; k++) {
-        const parte = k % 2;
-        const x = a.x + (r() - 0.5) * (largo - 0.4);
-        const z = a.z + (parte ? 0.2 : -0.9) + r() * 0.7;
-        const pedina = new Mesh(k % 5 === 0 ? geoBandierina : geoPedina, matPedine[parte]);
-        pedina.position.set(x, k % 5 === 0 ? 0.92 : 0.87, z);
-        scena.add(pedina);
-      }
-      for (const dz of [-1, 1]) candela(a.x + 0.42, 0.845, a.z + dz * (lungo / 2 - 0.15));
-      const luce = new PointLight(new Color(TEMI_WARHAMMER[1].fuoco), 2.6, 5, 2);
-      luce.position.set(a.x, 1.5, a.z);
-      luce.userData = { forza: 2.6, fase: 3.3 + a.z };
-      scena.add(luce);
-      lumi.push(luce);
-      // sotto, una pelle stesa sulle lastre
-      const pelle = new Mesh(tieni(new CircleGeometry(1, 24)), matPelle);
-      pelle.rotation.x = -Math.PI / 2;
-      pelle.scale.set(largo + 0.5, lungo / 2 + 0.6, 1);
-      pelle.position.set(a.x, 0.008, a.z);
-      scena.add(pelle);
+      g.add(vasetti);
+      g.position.set(a.x - verso * 0.05, 0, a.z);
+      g.rotation.y = verso > 0 ? 0 : Math.PI;
+      scena.add(g);
     } else if (a.tipo === "sgabello") {
-      // lo sgabello a tre gambe della sala d'arme
-      cilindro(0.22, 0.2, 0.06, matScuro, a.x, 0.47, a.z);
-      for (let k = 0; k < 3; k++) {
-        const ang = (k / 3) * Math.PI * 2;
-        const gamba = cubo(0.045, 0.48, 0.045, matScuro, a.x + Math.cos(ang) * 0.13, 0.23, a.z + Math.sin(ang) * 0.13);
-        gamba.rotation.set(Math.sin(ang) * 0.15, 0, -Math.cos(ang) * 0.15);
+      // lo sgabello alto del negozio: la seduta tonda nera, quattro gambe di
+      // metallo e il poggiapiedi
+      cilindro(0.2, 0.2, 0.05, matNero, a.x, 0.66, a.z);
+      for (const [dx, dz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+        const gamba = cubo(0.025, 0.66, 0.025, matFerro, a.x + dx * 0.12, 0.33, a.z + dz * 0.12);
+        gamba.rotation.set(dz * 0.06, 0, -dx * 0.06);
       }
-    } else if (a.tipo === "rastrelliera") {
-      // LA RASTRELLIERA D'ARMI: due ritti di legno, le lance, le spade con la
-      // punta in giù e uno scudo appoggiato, con il suo stemma
-      const verso = a.x < 0 ? 1 : -1;
-      for (const dz of [-0.38, 0.38]) cubo(0.07, 1.75, 0.07, matScuro, a.x, 0.875, a.z + dz);
-      cubo(0.28, 0.07, 0.86, matScuro, a.x, 0.035, a.z);
-      for (const y of [0.3, 1.45]) cubo(0.06, 0.06, 0.82, matScuro, a.x, y, a.z);
-      for (const dz of [-0.27, -0.17, -0.07]) {
-        cilindro(0.016, 0.018, 1.9, matScuro, a.x, 0.98, a.z + dz);
-        const punta = new Mesh(geoPunta, matAcciaio);
-        punta.position.set(a.x, 2.0, a.z + dz);
-        scena.add(punta);
-      }
-      for (const dz of [0.12, 0.27]) {
-        cubo(0.01, 0.9, 0.05, matAcciaio, a.x, 0.62, a.z + dz);
-        cubo(0.03, 0.03, 0.2, matOttone, a.x, 1.08, a.z + dz);
-        cubo(0.035, 0.16, 0.035, matCuoio[2], a.x, 1.17, a.z + dz);
-        const pomo = new Mesh(geoPomo, matOttone);
-        pomo.position.set(a.x, 1.27, a.z + dz);
-        scena.add(pomo);
-      }
-      scudo(a.x + verso * 0.2, 0.36, a.z + 0.05, verso, 1, 0.3, 0.25);
-    } else if (a.tipo === "barili") {
-      // i barili cerchiati di ferro, uno in piedi e un barilotto sopra, coricato
-      const botte = new Mesh(geoBotte, matBotte);
-      botte.position.set(a.x, 0, a.z);
-      scena.add(botte);
-      for (const y of [0.1, 0.52]) {
-        const cerchio = new Mesh(geoCerchio, matFerro);
-        cerchio.rotation.x = Math.PI / 2;
-        cerchio.position.set(a.x, y, a.z);
-        scena.add(cerchio);
-      }
-      const piccola = new Mesh(geoBotte, matBotte);
-      piccola.scale.setScalar(0.55);
-      piccola.rotation.z = Math.PI / 2;
-      piccola.position.set(a.x + 0.17, 0.75, a.z);
-      scena.add(piccola);
-    } else if (a.tipo === "baule") {
-      // il baule: legno scuro, il coperchio a botte, le fasce di ferro e la serratura
-      const verso = a.x < 0 ? 1 : -1;
-      cubo(0.42, 0.3, 0.6, matScuro, a.x, 0.15, a.z);
-      const coperchio = new Mesh(tieni(new CylinderGeometry(0.21, 0.21, 0.6, 16, 1, false, 0, Math.PI)), matScuro);
-      coperchio.rotation.set(Math.PI / 2, 0, -Math.PI / 2);
-      coperchio.position.set(a.x, 0.3, a.z);
-      scena.add(coperchio);
-      for (const dz of [-0.22, 0, 0.22]) cubo(0.44, 0.31, 0.025, matFerro, a.x, 0.155, a.z + dz);
-      cubo(0.02, 0.07, 0.06, matOttone, a.x + verso * 0.215, 0.27, a.z);
+      cilindro(0.15, 0.15, 0.015, matFerro, a.x, 0.24, a.z);
     } else if (a.tipo === "tavolino") {
       // LA SALA DA TE' (scelta del lettore): il tavolino basso laccato, il
       // servizio da tè, un libro aperto
@@ -2986,8 +2745,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       meridiano.position.set(a.x, 1.02, a.z);
       meridiano.rotation.set(0, Math.PI / 2, 0.41);
       scena.add(meridiano);
-    } else if (fu) {
-      // NELL'ANGOLO DEI FUMETTI il leggio e' un espositore di metallo nero
+    } else if (fu || wh) {
+      // NELL'ANGOLO DEI FUMETTI E NEL NEGOZIO il leggio e' un espositore di metallo nero
       // col pannello delle statistiche e il filo di luce arancio: niente
       // legno antico ne' candelabri
       const st = statistiche[a.stat];
@@ -3071,114 +2830,6 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
   }
 
-  // LA STANZA DI WARHAMMER PIU' RICCA (il lettore: «rendiamola più ricca»,
-  // e ha scelto tutto): nel 40K ferro e grate, le macchine del Mechanicus
-  // coi tubi e il vapore, le catene fra le colonne, i sigilli di purezza;
-  // nel Fantasy la sala d'arme di legno, le travi, i drappi, gli scudi
-  // sulle colonne e il focolare. Niente figure: solo oggetti e architettura.
-  if (wh) {
-    const { x0, x1, z0, z1 } = p.confini;
-    const lunga2 = z1 - z0;
-    const zMezzo2 = (z0 + z1) / 2;
-    const ultima = p.file[p.file.length - 1];
-    // gli zoccoli: piastre rivettate nel 40K, boiserie nel Fantasy
-    for (const [lato, fai] of [[-1, tramaPiastre], [1, tramaBoiserie]]) {
-      const fascia = (lungo, x, z, ry) => {
-        const t = tieni(fai());
-        t.anisotropy = anis;
-        t.repeat.set(Math.max(1, Math.round(lungo / 1.1)), 1);
-        piano(lungo, ALTO_BOISERIE, tieni(new MeshStandardMaterial({ map: t, roughness: lato < 0 ? 0.5 : 0.6, metalness: lato < 0 ? 0.6 : 0 })), x, ALTO_BOISERIE / 2, z, 0, ry);
-      };
-      const muro = lato < 0 ? x0 : x1;
-      fascia(lunga2, muro - lato * 0.01, zMezzo2, lato < 0 ? Math.PI / 2 : -Math.PI / 2);
-      fascia(larga / 2, (lato * larga) / 4, z0 + 0.01, 0);
-      fascia(larga / 2, (lato * larga) / 4, z1 - 0.01, Math.PI);
-    }
-    // LE TRAVI sopra le corsie: di ferro nel 40K, di legno scuro nel Fantasy,
-    // una per fila e una per il lungo
-    const matTrave = { [-1]: matAcciaio, [1]: tieni(new MeshStandardMaterial({ map: legno, color: new Color(0.4, 0.28, 0.18), roughness: 0.8, metalness: 0 })) };
-    const yTrave = imposta + 0.12;
-    for (const lato of [-1, 1]) {
-      const largoLato = x1 - mezzaNavata;
-      for (const z of p.file) {
-        const t = new Mesh(tieni(new BoxGeometry(largoLato, 0.22, 0.18)), matTrave[lato]);
-        t.position.set(lato * (mezzaNavata + largoLato / 2), yTrave, z);
-        scena.add(t);
-      }
-      const lungo = new Mesh(tieni(new BoxGeometry(0.2, 0.2, p.file[0] - ultima)), matTrave[lato]);
-      lungo.position.set(lato * (mezzaNavata + largoLato / 2), yTrave + 0.2, (p.file[0] + ultima) / 2);
-      scena.add(lungo);
-    }
-    // nel 40K: i cavi che pendono fra le travi delle corsie, e le catene fra le colonne
-    const catene = [];
-    for (let j = 0; j + 1 < p.file.length; j++) {
-      const za = p.file[j];
-      const zb = p.file[j + 1];
-      for (const x of [-(mezzaNavata + 0.6), -(x1 - 0.6), -(mezzaNavata + (x1 - mezzaNavata) / 2)]) cavi.push([new Vector3(x, yTrave - 0.1, za), new Vector3(x + 0.05, yTrave - 0.55, (za + zb) / 2), new Vector3(x, yTrave - 0.1, zb)]);
-      catene.push([new Vector3(-mezzaNavata, 3.3, za), new Vector3(-mezzaNavata + 0.05, 2.85, (za + zb) / 2), new Vector3(-mezzaNavata, 3.3, zb)]);
-    }
-    // I TUBI del Mechanicus lungo il muro del 40K, sopra i quadri, con le
-    // staffe, le valvole e il vapore che sfiata
-    // (il grosso di ferro, il sottile d'ottone: sul muro scuro si leggono)
-    const lungoIlMuro = (y) => new CatmullRomCurve3([new Vector3(x0 + 0.14, y, z1), new Vector3(x0 + 0.14, y, z0 + 0.14), new Vector3(-0.45, y, z0 + 0.14)], false, "catmullrom", 0.02);
-    const grosso = [new TubeGeometry(lungoIlMuro(5.3), 96, 0.07, 8, false), new TubeGeometry(new CatmullRomCurve3([new Vector3(x0 + 0.14, 5.3, z0 + 0.3), new Vector3(x0 + 0.14, 0.05, z0 + 0.3)]), 8, 0.07, 8, false)];
-    scena.add(new Mesh(tieni(mergeGeometries(grosso)), matAcciaio));
-    for (const t of grosso) t.dispose();
-    scena.add(new Mesh(tieni(new TubeGeometry(lungoIlMuro(5.5), 96, 0.045, 8, false)), matOttone));
-    for (let z = z1 - 0.8; z > z0 + 0.5; z -= 1.7) cubo(0.24, 0.32, 0.06, matFerro, x0 + 0.12, 5.4, z);
-    for (let z = z1 - 2.5, k = 0; z > z0 + 0.5; z -= 4.1, k++) {
-      cubo(0.16, 0.16, 0.16, matOttone, x0 + 0.17, 5.3, z);
-      fumo(x0 + 0.24, 5.38, z, "#b8b8b8", 0.55, 0.32, 5);
-    }
-    // i cavi e le catene, una geometria per tipo
-    const curve = (punti, r) => punti.map((pp) => new TubeGeometry(new CatmullRomCurve3(pp), 16, r, 5, false));
-    for (const [elenco, r, mat] of [[cavi, 0.022, matNero], [catene, 0.016, matFerro]]) {
-      if (!elenco.length) continue;
-      const g = curve(elenco, r);
-      scena.add(new Mesh(tieni(mergeGeometries(g)), mat));
-      for (const t of g) t.dispose();
-    }
-    // sulle colonne, sotto il fuoco: i sigilli di purezza nel 40K, gli scudi
-    // con gli stemmi nel Fantasy
-    p.file.forEach((z, j) => {
-      sigillo(-mezzaNavata + 0.19, 1.4, z, 1, j);
-      scudo(mezzaNavata - 0.2, 1.35, z, -1, j + 2, 0.24);
-    });
-    // I DRAPPI del Fantasy, appesi alle travi in mezzo a ogni corsia, verso la navata
-    const drappo = stendardoDi("", 1);
-    for (let j = 0; j + 1 < p.file.length; j++) {
-      const m = new Mesh(tieni(new PlaneGeometry(0.9, 1.3)), drappo);
-      m.position.set(mezzaNavata + 0.9, yTrave - 0.75, (p.file[j] + p.file[j + 1]) / 2);
-      m.rotation.y = -Math.PI / 2;
-      scena.add(m);
-    }
-    // IL FOCOLARE della sala d'arme, dove la pianta lo mette (muro di destra)
-    for (const d of p.decori || []) {
-      if (d.cosa !== "focolare") continue;
-      const zc = d.x;
-      const fondo = FOCOLARE.fondo;
-      const xc = x1 - fondo / 2;
-      for (const dz of [-1, 1]) cubo(fondo, d.h, 0.3, matSasso, xc, d.h / 2, zc + dz * (d.w / 2 - 0.15));
-      cubo(fondo, 0.3, d.w, matSasso, xc, d.h - 0.15, zc);
-      cubo(fondo + 0.12, 0.08, d.w + 0.2, matTrave[1], xc - 0.06, d.h + 0.04, zc);
-      cubo(0.02, d.h - 0.3, d.w - 0.6, tieni(new MeshBasicMaterial({ color: new Color("#070504") })), x1 - 0.02, (d.h - 0.3) / 2, zc);
-      cubo(fondo + 0.3, 0.05, d.w + 0.3, matSasso, x1 - (fondo + 0.3) / 2, 0.025, zc);
-      for (const [dz, y, ry] of [[-0.12, 0.09, 0.3], [0.12, 0.09, -0.3], [0, 0.2, 0]]) {
-        const ceppo = new Mesh(tieni(new CylinderGeometry(0.055, 0.065, 0.6, 8)), matBotte);
-        ceppo.rotation.set(Math.PI / 2, ry, 0);
-        ceppo.position.set(x1 - fondo * 0.5, y, zc + dz);
-        scena.add(ceppo);
-      }
-      for (const [dz, y, g] of [[0, 0.36, 0.95], [-0.15, 0.28, 0.6], [0.15, 0.3, 0.65]]) fiamma(x1 - fondo * 0.5, y, zc + dz, g);
-      const fuoco = new PointLight(new Color(TEMI_WARHAMMER[1].fuoco), 8, 8, 2);
-      fuoco.position.set(x1 - fondo - 0.3, 0.6, zc);
-      fuoco.userData = { forza: 8, fase: 2.9 };
-      scena.add(fuoco);
-      lumi.push(fuoco);
-      for (const dz of [-1, -0.8, 0.8, 1]) candela(xc - 0.1, d.h + 0.08, zc + dz * (d.w / 2 - 0.08));
-    }
-  }
-
   // le cere e le fiammelle, tutte insieme
   const cere = new InstancedMesh(tieni(new CylinderGeometry(0.014, 0.016, 0.12, 8)), matCera, lumini.length);
   const posa = new Matrix4();
@@ -3240,6 +2891,43 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   }
   let portaPassata = false;
 
+  // LE SCATOLE DEL NEGOZIO in cima agli scaffali (il lettore: «scatole con i
+  // disegni delle fazioni»): due per scaffale, i colori delle fazioni della
+  // sua meta' sui fianchi e sul fronte l'immagine che il lettore ha scelto
+  // per le scatole, se no la copertina di un suo libro (i disegni veri delle
+  // fazioni sono marchi: l'app e' pubblica e non li porta). I corpi sono una
+  // geometria sola; un fronte senza immagine resta il colore della scatola
+  if (wh) {
+    const FAZIONI = { [-1]: ["#b3121f", "#1d3f8a", "#2a2a2e", "#3a6a2a", "#c8a23a", "#5a2a6a"], [1]: ["#1f6b3a", "#7a2a8a", "#8a5a2a", "#2a4a8a", "#a01818", "#b8b8b8"] };
+    const corpi = [];
+    const tinta = new Color();
+    let n = 0;
+    for (const modulo of p.moduli) {
+      for (const lx of [0.27, 0.73]) {
+        const w = 0.36;
+        const h = 0.26;
+        const d = 0.08;
+        const c = nelMondo(modulo, lx, SCAFFALE.alto + h / 2, SCAFFALE.fondo * 0.55);
+        const ry = modulo.giro ? Math.PI : 0;
+        const geo = new BoxGeometry(w, h, d);
+        geo.rotateY(ry);
+        geo.translate(c.x, c.y, c.z);
+        tinta.set(FAZIONI[modulo.lato < 0 ? -1 : 1][n++ % 6]);
+        const col = new Float32Array(geo.attributes.position.count * 3);
+        for (let k = 0; k < geo.attributes.position.count; k++) tinta.toArray(col, k * 3);
+        geo.setAttribute("color", new Float32BufferAttribute(col, 3));
+        corpi.push(geo);
+        // il fronte, un dito davanti, verso la navata
+        const f = nelMondo(modulo, lx, SCAFFALE.alto + h / 2, SCAFFALE.fondo * 0.55 + d / 2 + 0.003);
+        albo({ x: f.x, y: f.y, z: f.z, w: w - 0.04, h: h - 0.04, ry, lato: modulo.lato < 0 ? -1 : 1, tipo: "scatola" });
+      }
+    }
+    if (corpi.length) {
+      scena.add(new Mesh(tieni(mergeGeometries(corpi)), tieni(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 }))));
+      for (const g of corpi) g.dispose();
+    }
+  }
+
   // I POSTER: le immagini arrivano dopo, una per cornice e ognuna appena
   // c'e' (`arrivato`), dentro la sua misura (intere, centrate sul fondo
   // scuro della tavola)
@@ -3267,7 +2955,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       img.src = url;
     };
     Promise.resolve()
-      .then(() => poster(cornici.map((c) => c.lato), (i, url) => !finita && mostra(i, url)))
+      .then(() => poster(cornici.map((c) => c.lato), (i, url) => !finita && mostra(i, url), cornici.map((c) => c.tipo || "poster")))
       .catch(() => {});
   }
 
@@ -3284,15 +2972,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
     const g = tieni(new BufferGeometry());
     g.setAttribute("position", new Float32BufferAttribute(punti, 3));
-    // nella stanza di Warhammer la polvere sono braci che salgono, ognuna
-    // del fuoco della sua meta'; in quella dei Manga petali di ciliegio che
-    // scendono piano
-    if (wh) {
-      const tinte = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) new Color(temaDelLato(punti[i * 3]).brace).toArray(tinte, i * 3);
-      g.setAttribute("color", new Float32BufferAttribute(tinte, 3));
-    }
-    polvere = new Points(g, tieni(new PointsMaterial({ color: wh ? new Color(1, 1, 1) : mg ? new Color(TEMA_MANGA.brace) : accento, vertexColors: wh, map: alone, size: wh ? 0.05 : mg ? 0.06 : 0.035, transparent: true, opacity: wh ? 0.75 : mg ? 0.85 : 0.5, blending: AdditiveBlending, depthWrite: false, sizeAttenuation: true })));
+    // nella stanza dei Manga petali di ciliegio che scendono piano
+    polvere = new Points(g, tieni(new PointsMaterial({ color: mg ? new Color(TEMA_MANGA.brace) : accento, map: alone, size: mg ? 0.06 : 0.035, transparent: true, opacity: mg ? 0.85 : 0.5, blending: AdditiveBlending, depthWrite: false, sizeAttenuation: true })));
     scena.add(polvere);
   }
 
@@ -3984,7 +3665,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       if (polvere) {
         const a = polvere.geometry.getAttribute("position");
         for (let i = 0; i < a.count; i++) {
-          let y = a.getY(i) + dt * (wh ? 0.12 : mg ? -0.18 : 0.02);
+          let y = a.getY(i) + dt * (mg ? -0.18 : 0.02);
           if (y > p.soffitto - 0.3) y = 0.3;
           if (y < 0.05) y = p.soffitto - 0.4;
           a.setY(i, y);
@@ -3994,10 +3675,6 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       }
     }
     if (!calmo) for (const g of globi) g.rotation.y += dt * 0.08;
-    if (!calmo) {
-      for (const f of fumi) posaFumo(f, orologio);
-      for (const t of schermi) t.offset.y = (t.offset.y + dt * 0.04) % 1;
-    }
     rend.render(scena, camera);
     // i fotogrammi della visita (`lib/fotogrammiSala.js`), dopo il primo
     // secondo, che compila le ombre e carica le scritte
