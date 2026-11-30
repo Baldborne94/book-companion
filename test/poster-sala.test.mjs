@@ -1,6 +1,6 @@
 // I POSTER DELLA STANZA DI WARHAMMER: le immagini scelte dal lettore, poi le
 // copertine, il 40K a sinistra e il Fantasy a destra, mai mischiati
-import { posterDellaStanza } from "../src/lib/posterSala.js";
+import { posterDellaStanza, immaginiPerTipo } from "../src/lib/posterSala.js";
 
 export default async (t) => {
   const copertina = async (b) => (b.copertina ? `cop:${b.id}` : null);
@@ -42,4 +42,19 @@ export default async (t) => {
   const fatta = await corsa;
   t.eq("… poi la terza, al suo posto, e il Fantasy a destra", arrivate.join("|"), "0:mia:aquila|2:cop:h1|4:cop:h3|1:cop:f1");
   t.eq("e il risultato resta quello di sempre", fatta.join("|"), "mia:aquila|cop:f1|cop:h1||cop:h3|");
+
+  // NEL NEGOZIO poster e scatole hanno le loro scelte, e le copertine
+  // vengono da capi opposti: la stessa non sta su un poster e su una scatola
+  {
+    const libri = [{ id: "a", copertina: true }, { id: "b", copertina: true }, { id: "c", copertina: true }, { id: "d", copertina: true }];
+    const lati = [-1, -1, -1, -1, 1];
+    const tipi = ["poster", "scatola", "poster", "scatola", "scatola"];
+    const visti = [];
+    const r = await immaginiPerTipo({ lati, tipi, scelte: { poster: { [-1]: ["mio:poster"] }, scatola: { [-1]: ["mio:scatola"], [1]: ["mia:fan"] } }, libri40k: libri, libriFantasy: [], copertina, arrivato: (i, url) => visti.push(`${i}:${url}`) });
+    t.eq("i poster: la scelta dei poster, poi le copertine dal primo libro", [r[0], r[2]].join("|"), "mio:poster|cop:a");
+    t.eq("le scatole: la scelta delle scatole, poi le copertine dall'ultimo", [r[1], r[3]].join("|"), "mio:scatola|cop:d");
+    t.eq("e il Fantasy la sua", r[4], "mia:fan");
+    t.eq("ogni immagine detta al suo posto vero", visti.sort().join("|"), ["0:mio:poster", "1:mio:scatola", "2:cop:a", "3:cop:d", "4:mia:fan"].sort().join("|"));
+    t.eq("senza tipi sono tutti poster", (await immaginiPerTipo({ lati: [-1, -1], scelte: { poster: { [-1]: ["x"] } }, libri40k: libri, copertina })).join("|"), "x|cop:a");
+  }
 };

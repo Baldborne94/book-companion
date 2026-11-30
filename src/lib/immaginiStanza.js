@@ -15,6 +15,10 @@ export const POSTI_IMMAGINE = [
   { id: "emfan", stanza: "warhammer", nome: "L'emblema del Fantasy", lato: 1, uno: true },
   { id: "p40k", stanza: "warhammer", nome: "I poster del 40K", lato: -1, uno: false },
   { id: "pfan", stanza: "warhammer", nome: "I poster del Fantasy", lato: 1, uno: false },
+  // il fronte delle scatole in cima agli scaffali del negozio (il lettore:
+  // «scatole con i disegni delle fazioni»: i disegni li sceglie lui)
+  { id: "s40k", stanza: "warhammer", nome: "Le scatole del 40K", lato: -1, uno: false },
+  { id: "sfan", stanza: "warhammer", nome: "Le scatole del Fantasy", lato: 1, uno: false },
   { id: "emmanga", stanza: "manga", nome: "L'emblema dei Manga", lato: 0, uno: true },
   { id: "pmanga", stanza: "manga", nome: "I poster dei Manga", lato: 0, uno: false },
   { id: "emlibri", stanza: "libri", nome: "L'emblema della sala dei Libri", lato: 0, uno: true },
