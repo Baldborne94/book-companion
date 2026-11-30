@@ -13,7 +13,7 @@ import {
   inLettere,
   letteraDi,
   SOGLIA_LETTERE,
-  lettereDa,
+  cartelliDelleCorsie,
   ALTO_SHOJI,
   TRAVE_SHOJI,
   LIBRI_SINGOLI,
@@ -774,17 +774,27 @@ export default async function (t) {
       serie("Vagabond", 5);
       const sm = pianta(abc, "saga", STANZA.manga);
       t.eq("una fila sola dalla A alla Z: le lunghe al loro posto, le corte in mezzo", sm.indice.map((r) => r.nome).join(" | "), "Akira | Bakuman | Bleach – Claymore | Dorohedoro | Hellsing | One Piece | Vagabond");
-      const lettere = sm.insegne.map((x) => x.nomi.join());
-      t.c("ogni insegna dice solo le lettere della sua corsia", sm.insegne.length > 1 && lettere.every((x) => /^[A-Z0-9#]( – [A-Z0-9#])?$/.test(x)), lettere.join(" / "));
-      const prime = sm.insegne.slice().sort((a, b) => a.corsia - b.corsia).map((x) => x.nomi[0].charAt(0));
-      t.c("e le corsie vanno in ordine", prime.every((l, i) => !i || l >= prime[i - 1]), prime.join());
-      t.eq("le tabelle all'ingresso dicono le lettere delle corsie della loro parte", sm.tabelle.map((x) => x.nomi.join()).join(" / "), [-1, 1].map((l) => sm.insegne.filter((x) => x.lato === l).map((x) => x.nomi[0]).join()).filter(Boolean).join(" / "));
-      t.eq("una corsia di una lettera sola la dice una volta", `${lettereDa("Kagurabachi", "Kingdom")} / ${lettereDa("The Akira", "Claymore")} / ${lettereDa("20th Century Boys", "Vagabond")}`, "K / A – C / 2 – V");
+      // i cartelli delle corsie come in un negozio (il lettore: «che vuol
+      // dire 2 – O? come lo gestirebbe un negozio? lo voglio così»)
+      const cartelli = sm.insegne.slice().sort((a, b) => a.corsia - b.corsia).map((x) => x.nomi.join());
+      t.eq("One Piece scavalca due corsie: le chiude e le apre col suo nome", cartelli.join(" / "), "A – One Piece / One Piece – V");
+      t.eq("le tabelle all'ingresso dicono i cartelli delle corsie della loro parte", sm.tabelle.map((x) => x.nomi.join()).join(" / "), [-1, 1].map((l) => sm.insegne.filter((x) => x.lato === l).map((x) => x.nomi[0]).join()).filter(Boolean).join(" / "));
+      // una saga lunga divisa in serie: il cartello dice la saga, non la serie
+      const cicli = [];
+      for (let i = 1; i <= 20; i++) cicli.push(libro(`Akira v${i}`, "X", "", { saga: "Akira", series: "Zeta", sagaOrder: i, tipo: "manga", fileType: "cbz" }));
+      for (let i = 1; i <= 5; i++) cicli.push(libro(`Monster v${i}`, "X", "", { saga: "Monster", sagaOrder: i, tipo: "manga", fileType: "cbz" }));
+      t.eq("una saga divisa in serie: il cartello prende la saga", pianta(cicli, "saga", STANZA.manga).insegne.map((x) => x.nomi.join()).join(" / "), "A – M");
+      const c = (...coppie) => cartelliDelleCorsie(coppie.map(([prima, ultima]) => ({ prima, ultima }))).join(" / ");
+      t.eq("i numeri prima della A, e una lettera divisa con le lettere che bastano", c(["20th Century Boys", "One Punch Man"], ["Oyasumi Punpun", "Vinland Saga"]), "0–9 · A – On / Oy – V");
+      t.eq("lettere diverse: una lettera sola per parte", c(["The Akira", "Claymore"], ["Dorohedoro", "Hellsing"]), "A – C / D – H");
+      t.eq("una corsia di una serie sola la dice una volta", c(["Berserk", "Berserk"]), "B");
+      t.eq("una corsia di soli numeri", c(["20th Century Boys", "3x3 Eyes"], ["Akira", "Zetman"]), "0–9 / A – Z");
+      t.eq("gli accenti non contano", c(["Ácido", "Ómnibus"], ["Oro", "Zeta"]), "A – Om / Or – Z");
       const corte = [];
       for (let k = 0; k < 9; k++) for (let i = 1; i <= 8; i++) corte.push(libro(`Serie ${String.fromCharCode(65 + k)} v${i}`, "X", "", { saga: `${String.fromCharCode(65 + k)}serie`, sagaOrder: i, tipo: "manga", fileType: "cbz" }));
       const tante = pianta(corte, "saga", STANZA.manga);
       t.c("le corte insieme al più fino alla soglia delle lettere", tante.indice.length > 1 && tante.indice.every((r) => r.quanti <= SOGLIA_LETTERE), tante.indice.map((r) => `${r.nome} ${r.quanti}`).join(" / "));
-      t.eq("nella sala grande per saga le insegne dicono ancora i reparti", pianta(tre, "saga").insegne.every((x) => x.nomi.every((n) => !/^[A-Z]( – [A-Z])?$/.test(n))), true);
+      t.eq("nella sala grande per saga le insegne dicono ancora i reparti", pianta(tre, "saga").insegne.every((x) => x.nomi.every((n) => !/ – /.test(n) || /^(Saghe|Fumetti) /.test(n))), true);
     }
     // chi arriva da una porta comincia davanti alla porta di dove veniva
     t.c("dalla stanza dei Manga si arriva davanti alla sua porta", p.arrivi.manga.x === p.porte.find((x) => x.verso === "manga").x && p.arrivi.warhammer.x < 0, JSON.stringify(p.arrivi));

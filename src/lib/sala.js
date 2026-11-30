@@ -265,22 +265,21 @@ function perSaga(libri, zona, alfabetica = false) {
 // dalla A alla Z, e un'insegna di lettere non poteva dire dove cercare. Qui
 // una fila sola: la serie lunga ha il suo reparto al suo posto
 // nell'alfabeto, le corte fra una lunga e l'altra stanno insieme (al più
-// `SOGLIA_LETTERE` volumi), col nome della prima e dell'ultima. Ogni
-// reparto sa da che serie a che serie va (`da`, `a`): l'insegna ne dice le
-// lettere.
+// `SOGLIA_LETTERE` volumi), col nome della prima e dell'ultima; le insegne
+// dicono i cartelli delle corsie (`cartelliDelleCorsie`).
 function inOrdineAlfabetico(saghe) {
   const fuori = [];
   let corte = [];
   const chiudi = () => {
     if (!corte.length) return;
     const nome = corte.length === 1 ? corte[0].nome : `${corte[0].nome} – ${corte.at(-1).nome}`;
-    fuori.push({ nome, da: corte[0].nome, a: corte.at(-1).nome, gruppi: corte.map((r) => ({ nome: r.nome, libri: r.libri })) });
+    fuori.push({ nome, gruppi: corte.map((r) => ({ nome: r.nome, libri: r.libri })) });
     corte = [];
   };
   for (const r of saghe) {
     if (r.libri.length >= SAGA_GRANDE) {
       chiudi();
-      fuori.push({ nome: r.nome, da: r.nome, a: r.nome, grande: true, gruppi: targheDelRipiano(r) });
+      fuori.push({ nome: r.nome, grande: true, gruppi: targheDelRipiano(r) });
       continue;
     }
     if (corte.length && corte.reduce((n, x) => n + x.libri.length, 0) + r.libri.length > SOGLIA_LETTERE) chiudi();
@@ -290,25 +289,52 @@ function inOrdineAlfabetico(saghe) {
   return fuori;
 }
 
-// le lettere da cui a cui va un tratto di scaffali in ordine alfabetico:
-// «A – C», o una sola
-// (una serie che comincia con una cifra la dice: «20th Century Boys» sta al 2)
-const inizialeDi = (nome) => {
-  const c = String(chiaveSaga(nome) || "").trim().charAt(0);
-  return /\d/.test(c) ? c : letteraDi(chiaveSaga(nome));
-};
-export function lettereDa(da, a) {
-  const prima = inizialeDi(da);
-  const ultima = inizialeDi(a);
-  return prima === ultima ? prima : `${prima} – ${ultima}`;
+// I CARTELLI DELLE CORSIE COME IN UN NEGOZIO (il lettore, davanti a «2 – O»
+// e «O – V»: «che vuol dire? come lo gestirebbe un negozio? lo voglio
+// così»). Come le parole guida di un dizionario: i titoli che cominciano
+// con un numero stanno prima della A, sotto «0–9»; dove una lettera e'
+// divisa fra due corsie, i due cartelli usano le lettere che bastano a
+// distinguerle («A – On» e «Oy – V»); una serie che scavalca due corsie
+// le chiude e le apre col suo nome («A – One Piece», «One Piece – V»).
+// `corsie`: in ordine, il nome della prima e dell'ultima serie di ognuna.
+const chiaveDelCartello = (nome) =>
+  String(chiaveSaga(String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")) || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+const NUMERI = "0–9";
+const capo = (s) => s.charAt(0) + s.slice(1).toLowerCase();
+export function cartelliDelleCorsie(corsie = []) {
+  const chiavi = corsie.map((c) => ({ da: chiaveDelCartello(c.prima), a: chiaveDelCartello(c.ultima) }));
+  // per ogni corsia il capo e la coda del cartello, prima a una lettera
+  const capi = chiavi.map((k) => capo(k.da.slice(0, 1)));
+  const code = chiavi.map((k) => capo(k.a.slice(0, 1)));
+  for (let i = 0; i + 1 < corsie.length; i++) {
+    const fine = chiavi[i].a;
+    const inizio = chiavi[i + 1].da;
+    if (fine === inizio) {
+      code[i] = String(corsie[i].ultima).trim();
+      capi[i + 1] = String(corsie[i + 1].prima).trim();
+      continue;
+    }
+    let k = 0;
+    while (k < fine.length && k < inizio.length && fine[k] === inizio[k]) k++;
+    code[i] = capo(fine.slice(0, k + 1));
+    capi[i + 1] = capo(inizio.slice(0, k + 1));
+  }
+  return corsie.map((_, i) => {
+    const numeroDa = /^\d/.test(chiavi[i].da);
+    const numeroA = /^\d/.test(chiavi[i].a);
+    if (numeroDa && numeroA) return NUMERI;
+    const da = numeroDa ? "A" : capi[i];
+    const tratto = da === code[i] ? da : `${da} – ${code[i]}`;
+    return numeroDa ? `${NUMERI} · ${tratto}` : tratto;
+  });
 }
 
 // un reparto coi suoi volumi misurati, pronto per i ripiani
 function misurato(r, tipi) {
   return {
     nome: r.nome,
-    da: r.da,
-    a: r.a,
     tipo: r.tipo,
     grande: !!r.grande,
     conSotto: !!r.conSotto,
@@ -890,22 +916,30 @@ function edificio({ stanza, reparti, riempiti, perFaccia, perLato, assegna, zona
   for (const a of arredi) ostacoli.push({ x0: a.x - a.mezzo, x1: a.x + a.mezzo, z0: a.z - (a.lungo || a.mezzo), z1: a.z + (a.lungo || a.mezzo), arredo: a.tipo });
 
   // un'insegna per corsia, sulla navata: dice i reparti che ci trovi, o in
-  // una stanza in ordine alfabetico le lettere della corsia
-  const lettere = (della) => {
-    const ns = della.flatMap((m) => m.reparti.map((r) => r.n));
-    return lettereDa(reparti[Math.min(...ns)].da, reparti[Math.max(...ns)].a);
-  };
+  // una stanza in ordine alfabetico il suo cartello (`cartelliDelleCorsie`),
+  // dalla prima e dall'ultima serie che ci stanno davvero
+  const repartoDi = new Map(reparti.map((r) => [r.nome, r]));
+  const serieDel = (b) => (repartoDi.get(b.reparto)?.grande ? b.reparto : b.gruppo);
+  const corsieQui = [];
+  for (let c = 0; c < 2 * perLato; c++) {
+    const libri = moduli
+      .filter((m) => m.corsia === c)
+      .sort((x, y) => x.indice - y.indice)
+      .flatMap((m) => [...m.libri].sort((x, y) => x.ripiano - y.ripiano || x.x - y.x));
+    if (libri.length) corsieQui.push({ c, prima: serieDel(libri[0]), ultima: serieDel(libri.at(-1)) });
+  }
+  const cartelli = alfabetica ? new Map(cartelliDelleCorsie(corsieQui).map((t, i) => [corsieQui[i].c, t])) : null;
   const insegne = [];
   for (let c = 0; c < 2 * perLato; c++) {
     const della = moduli.filter((m) => m.corsia === c);
-    const nomi = alfabetica ? (della.some((m) => m.reparti.length) ? [lettere(della)] : []) : [...new Set(della.flatMap((m) => m.reparti.map((r) => r.nome)))];
+    const nomi = alfabetica ? (cartelli.has(c) ? [cartelli.get(c)] : []) : [...new Set(della.flatMap((m) => m.reparti.map((r) => r.nome)))];
     if (!nomi.length) continue;
     const j = Math.floor(c / 2);
     insegne.push({ corsia: c, lato: della[0].lato, x: della[0].lato * (mezza - 0.55), y: 2.62, z: (zFila(j) + zFila(j + 1)) / 2, nomi, zona: zonaDi(della.find((m) => m.reparto)) });
   }
 
   // e sul retro della prima fila una tabella per parte (in ordine
-  // alfabetico, le lettere di ogni sua corsia)
+  // alfabetico, i cartelli delle sue corsie)
   const tabelle = [];
   for (const lato of [-1, 1]) {
     const nomi = alfabetica
