@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { C, F, FONT_TITLE, R, px } from "../data/constants.js";
+import { Icona } from "./Ascolto.jsx";
+import { IconaMuto, IconaLuna } from "./IconeBarra.jsx";
 
 // I TASTI DELLE BARRE DEI READER HANNO UN NOME, DOVE CI STA.
 //
@@ -155,8 +157,8 @@ export function MusicaInBarra({ music, onMusicToggle, onMusicNext, onMusicVolume
   return (
     <>
       {music.manca && (
-        <span title="Quanto manca allo spegnimento della musica" style={{ fontSize: F.minuscolo, color: C.muted, whiteSpace: "nowrap" }}>
-          🌙 {music.manca}
+        <span title="Quanto manca allo spegnimento della musica" style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: F.minuscolo, color: C.muted, whiteSpace: "nowrap" }}>
+          <IconaLuna misura={F.minuscolo} /> {music.manca}
         </span>
       )}
       <button
@@ -179,11 +181,12 @@ export function MusicaInBarra({ music, onMusicToggle, onMusicNext, onMusicVolume
         </span>
         {music.current.name || "Musica di sottofondo"}
       </button>
+      {/* i comandi della musica disegnati come nella sua barra (`Icona`) */}
       <button onClick={onMusicToggle} style={barBtn(false)} aria-label={music.playing ? "Pausa musica" : "Riprendi musica"}>
-        {music.playing ? "⏸" : "▶"}
+        <Icona nome={music.playing ? "pausa" : "play"} misura={F.titoletto} />
       </button>
-      <button onClick={onMusicNext} style={{ ...barBtn(false), fontSize: F.corpo }} aria-label="Melodia successiva">
-        ⏭
+      <button onClick={onMusicNext} style={barBtn(false)} aria-label="Melodia successiva">
+        <Icona nome="dopo" misura={F.corpo} />
       </button>
       {/* il volume qui e' quello della sola musica: sotto la lettura si
           abbassa lei, non le notifiche e la sveglia del tablet */}
@@ -196,8 +199,8 @@ export function MusicaInBarra({ music, onMusicToggle, onMusicNext, onMusicVolume
         aria-label="Volume della musica"
         style={{ width: 64, flexShrink: 0, accentColor: C.accent }}
       />
-      <button onClick={onMusicStop} style={{ ...barBtn(false), fontSize: F.corpo, color: C.muted }} aria-label="Spegni musica">
-        🔇
+      <button onClick={onMusicStop} style={{ ...barBtn(false), color: C.muted }} aria-label="Spegni musica">
+        <IconaMuto misura={F.corpo} />
       </button>
     </>
   );

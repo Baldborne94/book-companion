@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, MusicaInBarra } from "./TastoBarra.jsx";
+import { IconaCerca, IconaIndice, IconaSegnalibri, IconaEvidenzia, IconaBussola, IconaAscolta, IconaSchermo, IconaLuna } from "./IconeBarra.jsx";
 import { getFile } from "../lib/bookStore.js";
 import { getCfi, setCfi, getMarks, getHighlights, cambiaSegnalibri, cambiaEvidenziazioni, aggiungi, togli, aggiorna } from "../lib/annotations.js";
 import { setProgress, setStatus, getStatus, loadBooks } from "../lib/library.js";
@@ -1032,7 +1033,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
                     attivo={panel === "toc"}
                     conNome={nomiNeiTasti}
                     nome="Indice"
-                    glifo="☰"
+                    glifo={<IconaIndice />}
                   />
                 )}
                 <TastoBarra
@@ -1040,30 +1041,30 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
                   attivo={panel === "search"}
                   conNome={nomiNeiTasti}
                   nome="Cerca"
-                  glifo="🔍"
+                  glifo={<IconaCerca />}
                 />
                 <TastoBarra
                   onClick={() => setPanel(panel === "marks" ? null : "marks")}
                   attivo={panel === "marks"}
                   conNome={nomiNeiTasti}
                   nome="Segnalibri"
-                  glifo="📑"
+                  glifo={<IconaSegnalibri />}
                 />
                 <TastoBarra
                   onClick={() => setPanel(panel === "hl" ? null : "hl")}
                   attivo={panel === "hl"}
                   conNome={nomiNeiTasti}
                   nome="Evidenziazioni"
-                  glifo="🖍️"
+                  glifo={<IconaEvidenzia />}
                 />
-                <TastoBarra onClick={dovEravamo} conNome={nomiNeiTasti} nome="Dove eravamo" glifo="🧭" />
+                <TastoBarra onClick={dovEravamo} conNome={nomiNeiTasti} nome="Dove eravamo" glifo={<IconaBussola />} />
                 {sintesi && status === "ready" && (
                   <TastoBarra
                     onClick={() => (voce ? voceRef.current.taci() : voceRef.current.comincia(live.current.page))}
                     attivo={!!voce}
                     conNome={nomiNeiTasti}
                     nome={voce ? "Smetti" : "Ascolta"}
-                    glifo="🔊"
+                    glifo={<IconaAscolta />}
                   />
                 )}
                 <button
@@ -1089,7 +1090,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
                     attivo={isFs}
                     conNome={nomiNeiTasti}
                     nome={isFs ? "Esci" : "Schermo"}
-                    glifo="⛶"
+                    glifo={<IconaSchermo esci={isFs} />}
                   />
                 )}
               </>
@@ -1102,8 +1103,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
                 attivo={panel === "night"}
                 conNome={nomiNeiTasti}
                 nome="Notte"
-                glifo="🌙"
-                stile={{ fontSize: F.rilievo }}
+                glifo={<IconaLuna misura={F.rilievo} />}
               />
             }
           />

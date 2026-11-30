@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, MusicaInBarra } from "./TastoBarra.jsx";
+import { IconaVerso, IconaScorri, IconaDoppia, IconaSegnalibri, IconaOracolo, IconaSchermo, IconaLuna } from "./IconeBarra.jsx";
 import { convertiLibroInCbz } from "../lib/sync.js";
 import { getFile } from "../lib/bookStore.js";
 import { getCfi, setCfi, getMarks, cambiaSegnalibri, aggiungi, togli } from "../lib/annotations.js";
@@ -1287,19 +1288,19 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
               <>
                 {/* IL VERSO: un manga si legge da destra, e il tasto lo dice
                     col glifo — la freccia punta dove sta la pagina dopo */}
-                <TastoBarra onClick={cambiaVerso} attivo={verso === "rtl"} conNome={nomiNeiTasti} nome="Verso" glifo={verso === "rtl" ? "⇦" : "⇨"} />
+                <TastoBarra onClick={cambiaVerso} attivo={verso === "rtl"} conNome={nomiNeiTasti} nome="Verso" glifo={<IconaVerso indietro={verso === "rtl"} />} />
                 {/* il NASTRO: le pagine una sotto l'altra, e si scorre */}
-                <TastoBarra onClick={cambiaAdatta} attivo={nastro} conNome={nomiNeiTasti} nome="Scorri" glifo="↕" />
+                <TastoBarra onClick={cambiaAdatta} attivo={nastro} conNome={nomiNeiTasti} nome="Scorri" glifo={<IconaScorri />} />
                 {/* due pagine affiancate: solo a pagina intera, dove ha senso */}
                 {intera && pages > 1 && (
-                  <TastoBarra onClick={cambiaDoppia} attivo={doppia} conNome={nomiNeiTasti} nome="Doppia" glifo="📖" />
+                  <TastoBarra onClick={cambiaDoppia} attivo={doppia} conNome={nomiNeiTasti} nome="Doppia" glifo={<IconaDoppia />} />
                 )}
                 <TastoBarra
                   onClick={() => setPanel(panel === "marks" ? null : "marks")}
                   attivo={panel === "marks"}
                   conNome={nomiNeiTasti}
                   nome="Segnalibri"
-                  glifo="📑"
+                  glifo={<IconaSegnalibri />}
                 />
                 {/* l'Oracolo guarda le tavole (`lib/oracoloFumetti.js`): un
                     tasto solo, le tre domande nel suo menu — tre tasti in
@@ -1312,10 +1313,10 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
                   attivo={panel === "domande" || panel === "oracolo" || indica}
                   conNome={nomiNeiTasti}
                   nome="Oracolo"
-                  glifo="✨"
+                  glifo={<IconaOracolo />}
                 />
                 {serveTastoSchermo({ abilitato: document.fullscreenEnabled, giaTuttoSchermo: apertaATuttoSchermo() }) && (
-                  <TastoBarra onClick={toggleFullscreen} attivo={isFs} conNome={nomiNeiTasti} nome={isFs ? "Esci" : "Schermo"} glifo="⛶" />
+                  <TastoBarra onClick={toggleFullscreen} attivo={isFs} conNome={nomiNeiTasti} nome={isFs ? "Esci" : "Schermo"} glifo={<IconaSchermo esci={isFs} />} />
                 )}
               </>
             }
@@ -1327,8 +1328,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
                 attivo={panel === "luce"}
                 conNome={nomiNeiTasti}
                 nome="Luce"
-                glifo="🌙"
-                stile={{ fontSize: F.rilievo }}
+                glifo={<IconaLuna misura={F.rilievo} />}
               />
             }
           />

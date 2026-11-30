@@ -2,6 +2,7 @@ import { seguiTransizione } from "../lib/transizione.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, MusicaInBarra } from "./TastoBarra.jsx";
+import { IconaCerca, IconaIndice, IconaSegnalibri, IconaEvidenzia, IconaBussola, IconaAscolta, IconaSchermo } from "./IconeBarra.jsx";
 import { getAux, putAux, getFile } from "../lib/bookStore.js";
 import {
   getCfi, setCfi, getMarks, getHighlights, cambiaSegnalibri, cambiaEvidenziazioni, aggiungi, togli, aggiorna,
@@ -2984,30 +2985,30 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                   attivo={panel === "search"}
                   conNome={nomiNeiTasti}
                   nome="Cerca"
-                  glifo="🔍"
+                  glifo={<IconaCerca />}
                 />
                 <TastoBarra
                   onClick={() => setPanel(panel === "toc" ? null : "toc")}
                   attivo={panel === "toc"}
                   conNome={nomiNeiTasti}
                   nome="Indice"
-                  glifo="☰"
+                  glifo={<IconaIndice />}
                 />
                 <TastoBarra
                   onClick={() => setPanel(panel === "marks" ? null : "marks")}
                   attivo={panel === "marks"}
                   conNome={nomiNeiTasti}
                   nome="Segnalibri"
-                  glifo="📑"
+                  glifo={<IconaSegnalibri />}
                 />
                 <TastoBarra
                   onClick={() => setPanel(panel === "hl" ? null : "hl")}
                   attivo={panel === "hl"}
                   conNome={nomiNeiTasti}
                   nome="Evidenziazioni"
-                  glifo="🖍️"
+                  glifo={<IconaEvidenzia />}
                 />
-                <TastoBarra onClick={dovEravamo} conNome={nomiNeiTasti} nome="Dove eravamo" glifo="🧭" />
+                <TastoBarra onClick={dovEravamo} conNome={nomiNeiTasti} nome="Dove eravamo" glifo={<IconaBussola />} />
                 {/* il tasto c'e' solo dove la voce sa girare pagina: nello
                     scorrimento continuo una «pagina» non esiste */}
                 {sintesi && paginated && (
@@ -3016,7 +3017,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                     attivo={!!voce}
                     conNome={nomiNeiTasti}
                     nome={voce ? "Smetti" : "Ascolta"}
-                    glifo="🔊"
+                    glifo={<IconaAscolta />}
                   />
                 )}
                 {serveTastoSchermo({ abilitato: document.fullscreenEnabled, giaTuttoSchermo: apertaATuttoSchermo() }) && (
@@ -3025,7 +3026,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                     attivo={isFs}
                     conNome={nomiNeiTasti}
                     nome={isFs ? "Esci" : "Schermo"}
-                    glifo="⛶"
+                    glifo={<IconaSchermo esci={isFs} />}
                   />
                 )}
               </>
