@@ -1,6 +1,7 @@
 // LE IMMAGINI DELLA STANZA DI WARHAMMER scelte dal lettore: un emblema per
 // meta' (quello nuovo prende il posto del vecchio), i poster in fila
-import { aggiungiImmagini, immaginiDellaStanza, chiaviDellaStanza, togliImmagine, POSTI_IMMAGINE, postiDellaStanza } from "../src/lib/immaginiStanza.js";
+import { aggiungiImmagini, immaginiDellaStanza, chiaviDellaStanza, togliImmagine, POSTI_IMMAGINE, postiDellaStanza, leggiVociStanza, scriviVociStanza, fondiVociStanza, adottaImmagini, giroImmagini, pianoImmagini, fileNelSecchio, chiaveDalFile, chiaveImmagine, segnoNuovo } from "../src/lib/immaginiStanza.js";
+import { inViaggio, dalViaggio } from "../src/lib/votiRaccolte.js";
 
 const byte = (l) => l.map((x) => x.blob).join();
 
@@ -40,4 +41,81 @@ export default async (t) => {
   t.eq("le metà non si mischiano", (await immaginiDellaStanza(d)).emfan.length, 0);
   await aggiungiImmagini("pmanga", ["m1", "m2"], d);
   t.eq("le stanze nemmeno", `${byte((await immaginiDellaStanza(d)).pmanga)}|${byte((await immaginiDellaStanza(d)).p40k)}`, "m1,m2|b,c,d");
+
+  // LE IMMAGINI VIAGGIANO (il lettore: «falle viaggiare su tutti i
+  // dispositivi»): due dispositivi, ognuno con la sua memoria e le sue voci,
+  // e un secchio solo
+  const memoria = () => {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)) };
+  };
+  const lassu = new Map();
+  const secchio = {
+    elenca: async () => [...lassu.keys()],
+    scarica: async (n) => lassu.get(n) ?? null,
+    carica: async (n, b) => (lassu.set(n, b), true),
+    togli: async (nomi) => nomi.forEach((n) => lassu.delete(n)),
+  };
+  const dispositivo = (seme) => ({ d: deposito(), st: memoria(), caso: () => seme });
+  const A = dispositivo(0.1);
+  const B = dispositivo(0.9);
+  // un giro: A e B si mandano le voci (come nella colonna delle raccolte), poi ognuno fa il suo giro
+  const giro = async () => {
+    for (const x of [A, B, A]) {
+      const altro = x === A ? B : A;
+      const arrivate = dalViaggio(inViaggio([], [], [], [], leggiVociStanza(altro.st))).stanza;
+      await giroImmagini({ voci: scriviVociStanza(arrivate, x.st), secchio, deposito: x.d });
+    }
+  };
+  const vede = async (x, posto) => byte((await immaginiDellaStanza(x.d))[posto]);
+  await aggiungiImmagini("p40k", ["uno", "due"], A.d, { ora: 1000, caso: A.caso, st: A.st });
+  await aggiungiImmagini("emfan", ["drago"], A.d, { ora: 2000, caso: A.caso, st: A.st });
+  await giro();
+  t.eq("i poster scelti su un dispositivo arrivano sull'altro, in ordine", await vede(B, "p40k"), "uno,due");
+  t.eq("e l'emblema anche", await vede(B, "emfan"), "drago");
+  t.eq("i byte stanno nel secchio, uno per immagine", lassu.size, 3);
+  const [primo] = (await chiaviDellaStanza(B.d)).p40k;
+  await togliImmagine(primo, B.d, { ora: 3000, st: B.st });
+  await giro();
+  t.eq("un poster tolto sull'altro se ne va anche di qui", await vede(A, "p40k"), "due");
+  t.eq("e dal secchio", lassu.size, 2);
+  // due emblemi scelti prima di incontrarsi: vince il piu' nuovo, ovunque
+  await aggiungiImmagini("em40k", ["aquila A"], A.d, { ora: 5000, caso: A.caso, st: A.st });
+  await aggiungiImmagini("em40k", ["aquila B"], B.d, { ora: 6000, caso: B.caso, st: B.st });
+  await giro();
+  t.eq("due emblemi scelti sui due dispositivi: vince il più nuovo, su tutti e due", `${await vede(A, "em40k")}|${await vede(B, "em40k")}`, "aquila B|aquila B");
+  t.eq("e quello perso se ne va anche dal secchio", lassu.size, 3);
+  t.c("nello stesso millesimo due dispositivi non scrivono la stessa chiave", segnoNuovo(1000, () => 0.1) !== segnoNuovo(1000, () => 0.2), "");
+  // un emblema cambiato sullo stesso dispositivo: il vecchio se ne va qui e altrove
+  await aggiungiImmagini("em40k", ["aquila C"], A.d, { ora: 7000, caso: A.caso, st: A.st });
+  t.eq("un emblema cambiato lascia qui un'immagine sola", (await chiaviDellaStanza(A.d)).em40k.length, 1);
+  await giro();
+  t.eq("e sull'altro arriva al posto di quello di prima", `${await vede(B, "em40k")}|${(await chiaviDellaStanza(B.d)).em40k.length}|${lassu.size}`, "aquila C|1|3");
+  // un file che il secchio elenca ma non consegna: niente si scrive, e si riprova
+  {
+    const C = dispositivo(0.3);
+    let avvisi = 0;
+    const muto = { ...secchio, scarica: async () => null };
+    const voci = scriviVociStanza(leggiVociStanza(A.st), C.st);
+    await giroImmagini({ voci, secchio: muto, deposito: C.d, arrivate: () => avvisi++ });
+    t.eq("un'immagine che non arriva non lascia una chiave vuota", `${Object.values(await chiaviDellaStanza(C.d)).flat().length}|${avvisi}`, "0|0");
+    await giroImmagini({ voci, secchio, deposito: C.d, arrivate: () => avvisi++ });
+    t.eq("e al giro dopo arriva, e la sala lo sa una volta", `${await vede(C, "p40k")}|${avvisi}`, "due|1");
+  }
+  // le immagini scelte quando restavano qui: partono con l'ora 1
+  const vecchio = dispositivo(0.5);
+  await vecchio.d.scrivi(chiaveImmagine("pmanga", 0), "vecchio");
+  await adottaImmagini({ deposito: vecchio.d, st: vecchio.st });
+  t.eq("un'immagine di prima prende la sua voce, con l'ora 1", JSON.stringify(leggiVociStanza(vecchio.st)), JSON.stringify([{ id: `stanza|${chiaveImmagine("pmanga", 0)}`, updatedAt: 1 }]));
+  t.eq("e una lapide arrivata la vince", fondiVociStanza(leggiVociStanza(vecchio.st), [{ id: `stanza|${chiaveImmagine("pmanga", 0)}`, updatedAt: 2, deleted: true }])[0].deleted, true);
+  // il piano, sullo stato
+  const v = (k, deleted) => ({ id: `stanza|${k}`, updatedAt: 1, ...(deleted ? { deleted } : {}) });
+  t.eq(
+    "il piano: scende quel che qui manca, sale quel che lassù manca, le lapidi si tolgono da dove ci sono, e chi non c'è da nessuna parte aspetta",
+    JSON.stringify(pianoImmagini({ voci: [v("a"), v("b"), v("c", true), v("d"), v("e")], qui: ["b", "c", "e"], lassu: ["a", "c", "e"] })),
+    JSON.stringify({ scendere: ["a"], salire: ["b"], togliereQui: ["c"], togliereLassu: ["c"] })
+  );
+  t.eq("il nome nel secchio torna la chiave", chiaveDalFile(fileNelSecchio(chiaveImmagine("s40k", "0mabc12340abc"))), chiaveImmagine("s40k", "0mabc12340abc"));
+  t.eq("e un file che non è un'immagine della stanza non è una chiave", chiaveDalFile("altro.cover"), null);
+  t.eq("in viaggio con le raccolte, e ognuna al suo posto", JSON.stringify(dalViaggio(inViaggio([{ id: "saga|x" }], [], [], [], [v("k")]))), JSON.stringify({ preferite: [{ id: "saga|x" }], voti: [], dispositivi: [], chiavi: [], stanza: [v("k")] }));
 };

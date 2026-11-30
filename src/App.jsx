@@ -71,6 +71,7 @@ const PROVATO_DA = 60_000;
 import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas } from "./lib/nas.js";
 import SezioneHardcover from "./components/SezioneHardcover.jsx";
 import { EVENTO as EVENTO_CHIAVI } from "./lib/chiaviInViaggio.js";
+import { CAMBIATE as IMMAGINI_STANZA_CAMBIATE } from "./lib/immaginiStanza.js";
 import { cbrDaConvertire, convertiTutti, resocontoConversioni, ricordaLavoro, lavoroSospeso, dimenticaLavoro, restantiDelLavoro } from "./lib/convertiCbr.js";
 import BarraLavoro from "./components/BarraLavoro.jsx";
 import { spiegaSync, schedaDiversa, eDiRete } from "./lib/syncCore.js";
@@ -1156,8 +1157,13 @@ export default function App() {
   // una chiave salvata o tolta parte da sola verso gli altri dispositivi (`chiaviInViaggio.js`)
   useEffect(() => {
     const via = () => presto.current?.();
+    // e cosi' un'immagine scelta o tolta per una stanza della sala (`immaginiStanza.js`)
     window.addEventListener(EVENTO_CHIAVI, via);
-    return () => window.removeEventListener(EVENTO_CHIAVI, via);
+    window.addEventListener(IMMAGINI_STANZA_CAMBIATE, via);
+    return () => {
+      window.removeEventListener(EVENTO_CHIAVI, via);
+      window.removeEventListener(IMMAGINI_STANZA_CAMBIATE, via);
+    };
   }, []);
 
   function updateBooks(next) {

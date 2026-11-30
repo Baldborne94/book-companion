@@ -83,19 +83,22 @@ export function daSegnare(libri, stato, statusOf) {
 // li legge come cuori di raccolte che non esistono, e li rimanda su intatti.
 const PREFISSO = "voto|";
 // e cosi' le voci dei dispositivi (`dispositivi.js`), con la chiave `qui|`,
-// e le chiavi del lettore (`chiaviInViaggio.js`), con `chiave|`
-export const inViaggio = (preferite = [], voti = [], dispositivi = [], chiavi = []) => [...preferite, ...voti.map((v) => ({ ...v, id: PREFISSO + v.id })), ...dispositivi, ...chiavi];
+// le chiavi del lettore (`chiaviInViaggio.js`), con `chiave|`, e le immagini
+// delle stanze della sala (`immaginiStanza.js`), con `stanza|`
+export const inViaggio = (preferite = [], voti = [], dispositivi = [], chiavi = [], stanza = []) => [...preferite, ...voti.map((v) => ({ ...v, id: PREFISSO + v.id })), ...dispositivi, ...chiavi, ...stanza];
 export function dalViaggio(lista = []) {
   const preferite = [];
   const voti = [];
   const dispositivi = [];
   const chiavi = [];
+  const stanza = [];
   for (const v of lista || []) {
     if (typeof v?.id !== "string") continue;
     if (v.id.startsWith(PREFISSO)) voti.push({ ...v, id: v.id.slice(PREFISSO.length) });
     else if (v.id.startsWith("qui|")) dispositivi.push(v);
     else if (v.id.startsWith("chiave|")) chiavi.push(v);
+    else if (v.id.startsWith("stanza|")) stanza.push(v);
     else preferite.push(v);
   }
-  return { preferite, voti, dispositivi, chiavi };
+  return { preferite, voti, dispositivi, chiavi, stanza };
 }

@@ -2730,7 +2730,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     } else if (a.tipo === "pilastro") {
       // un pilastro del portale di legno rosso, alla porta (le travi in alto
       // le mette la porta, che sa dove sono tutt'e due)
-      cilindro(a.mezzo, a.mezzo * 1.1, 2.95, matVermiglio, a.x, 1.475, a.z);
+      const alto = a.alto || 2.95;
+      cilindro(a.mezzo, a.mezzo * 1.1, alto, matVermiglio, a.x, alto / 2, a.z);
       cilindro(a.mezzo * 1.4, a.mezzo * 1.4, 0.12, matNero, a.x, 0.06, a.z);
     } else if (a.tipo === "lanterna") {
       // la lanterna di pietra: basamento, colonna, il lume acceso, il tetto
@@ -2918,7 +2919,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       const largo = Math.abs(diLato(pilastri[0]) - diLato(pilastri[1]));
       const cx = (pilastri[0].x + pilastri[1].x) / 2;
       const cz = (pilastri[0].z + pilastri[1].z) / 2;
-      for (const [w, h, d, mat, y] of [[largo + 0.7, 0.14, 0.2, matVermiglio, 3.0], [largo + 0.9, 0.08, 0.24, matNero, 3.11], [largo + 0.3, 0.1, 0.12, matVermiglio, 2.7]]) cubo(w, h, d, mat, cx, y, cz).rotation.y = ry;
+      const su = (pilastri[0].alto || 2.95) - 2.95;
+      for (const [w, h, d, mat, y] of [[largo + 0.7, 0.14, 0.2, matVermiglio, 3.0 + su], [largo + 0.9, 0.08, 0.24, matNero, 3.11 + su], [largo + 0.3, 0.1, 0.12, matVermiglio, 2.7]]) cubo(w, h, d, mat, cx, y, cz).rotation.y = ry;
     }
     // L'ENTRATA DEI FUMETTI nella rotonda: la porta incorniciata da due tubi
     // al neon, rosa fuori e giallo dentro, che brillano da se' (niente luce)

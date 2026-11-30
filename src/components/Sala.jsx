@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import { pianta, MODI, modoDellaSala, ricordaModo, STANZA, NOMI_DELLE_STANZE, latoWarhammer } from "../lib/sala.js";
 import { posterDellaStanza, immaginiPerTipo } from "../lib/posterSala.js";
-import { POSTI_IMMAGINE, postiDellaStanza, LATO_IMMAGINE_STANZA, immaginiDellaStanza, aggiungiImmagini, togliImmagine } from "../lib/immaginiStanza.js";
+import { POSTI_IMMAGINE, postiDellaStanza, LATO_IMMAGINE_STANZA, immaginiDellaStanza, aggiungiImmagini, togliImmagine, ARRIVATE } from "../lib/immaginiStanza.js";
 import { preparaCopertina } from "../lib/copertina.js";
 import { retroDelLibro } from "../lib/retroSala.js";
 import { getFile } from "../lib/bookStore.js";
@@ -140,6 +140,13 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
   useEffect(() => {
     if (conImmagini && !scelte) rileggiImmagini();
   }, [conImmagini, scelte]);
+  // quelle arrivate da un altro dispositivo (la sincronizzazione) si rileggono
+  useEffect(() => {
+    if (!conImmagini) return undefined;
+    const via = () => rileggiImmagini();
+    window.addEventListener(ARRIVATE, via);
+    return () => window.removeEventListener(ARRIVATE, via);
+  }, [conImmagini]);
   useEffect(
     () => () => {
       for (const l of Object.values(scelte || {})) for (const x of l) URL.revokeObjectURL(x.url);
@@ -404,7 +411,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
 
   // IL PANNELLO DELLE IMMAGINI: per ogni posto quel che c'e' e il tasto per
   // sceglierne (un emblema sostituisce quello di prima, i poster si
-  // aggiungono); restano solo su questo dispositivo
+  // aggiungono); viaggiano sugli altri dispositivi con la sincronizzazione
   const miniatura = { width: px(72), height: px(72), objectFit: "contain", background: "#000", borderRadius: R.piccolo, border: `1px solid ${C.border}`, display: "block" };
   const immaginiDellaStanzaUI = (
     <div style={{ textAlign: "left", marginTop: 12 }}>
@@ -412,7 +419,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
         {warhammer
           ? "Scegli dal dispositivo l'emblema di ogni metà (sugli stendardi e sopra l'insegna in fondo) e i poster lungo i muri."
           : "Scegli dal dispositivo l'emblema della stanza (sugli stendardi e sopra la finestra in fondo) e i poster lungo i muri."}{" "}
-        Restano solo su questo dispositivo; dove non ne scegli, i poster sono le copertine dei tuoi libri.
+        Arrivano anche sugli altri tuoi dispositivi con la sincronizzazione; dove non ne scegli, i poster sono le copertine dei tuoi libri.
       </p>
       {postiDellaStanza(p.stanza).map((x) => {
         const suoi = scelte?.[x.id] || [];

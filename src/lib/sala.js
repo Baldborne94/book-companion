@@ -842,7 +842,8 @@ export const ENTRATE = {
   [STANZA.libri]: { decori: [{ cosa: "libreriaMuro", accanto: 1.45, y: 1.3, w: 1.2, h: 2.6 }] },
   [STANZA.manga]: {
     arredi: [
-      ["pilastro", { dentro: 0.2, accanto: 0.7, mezzo: 0.1 }],
+      // piu' alti che nella stanza: le travi passano sopra il nome della stanza
+      ["pilastro", { dentro: 0.2, accanto: 0.7, mezzo: 0.1, alto: 3.55 }],
       ["lanterna", { dentro: 0.55, accanto: 1.3, mezzo: 0.2 }],
     ],
   },
@@ -907,8 +908,9 @@ function rotonda(quanti) {
   // caratteristica»): ai lati di ogni porta quel che dice la stanza dietro.
   // Gli arredi stanno fuori dal passaggio; `accanto` e' quanto di lato dal
   // mezzo della porta, `dentro` quanto dentro dal muro
-  const arredoAllaPorta = (x, tipo, lato, { dentro, accanto, mezzo }) => ({
+  const arredoAllaPorta = (x, tipo, lato, { dentro, accanto, mezzo, alto }) => ({
     tipo,
+    ...(alto ? { alto } : {}),
     x: x.x - x.nx * dentro + lato * x.nz * accanto,
     z: x.z - x.nz * dentro - lato * x.nx * accanto,
     mezzo,

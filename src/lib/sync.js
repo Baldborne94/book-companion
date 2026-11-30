@@ -27,6 +27,7 @@ import { raccontiLetti, scriviRacconti } from "./racconti.js";
 import { leggiPreferite, scriviPreferite, fondiPreferite } from "./raccoltePreferite.js";
 import { leggiVoti, scriviVoti, fondiVoti, inViaggio, dalViaggio } from "./votiRaccolte.js";
 import { leggiChiavi, scriviChiavi } from "./chiaviInViaggio.js";
+import { leggiVociStanza, scriviVociStanza, adottaImmagini, giroImmagini } from "./immaginiStanza.js";
 import { leggiDispositivi, scriviDispositivi, fondiDispositivi, aggiornaQui, nomeDispositivo } from "./dispositivi.js";
 import { leggiTempo, scriviTempo, fondiTempo, dispositivo } from "./tempo.js";
 import { leggiObiettivi, scriviObiettivi, fondiObiettivi } from "./obiettivo.js";
@@ -229,7 +230,7 @@ function localPrefs() {
     quaderno: leggiQuaderno(),
     da_prendere: leggiDaPrendere(),
     // il cuore e i voti delle raccolte nella stessa colonna (`inViaggio`)
-    raccolte_fav: inViaggio(leggiPreferite(), leggiVoti(), leggiDispositivi(), leggiChiavi()),
+    raccolte_fav: inViaggio(leggiPreferite(), leggiVoti(), leggiDispositivi(), leggiChiavi(), leggiVociStanza()),
     last_opened: getLastOpened(),
     updated_at: parseInt(localStorage.getItem(PREFS_UPD_KEY), 10) || 0,
   };
@@ -600,6 +601,8 @@ export async function syncNow({ onProgress, onLibri } = {}) {
   // quali libri tiene questo dispositivo, perche' l'altro non li dica persi
   const quiOra = await listFileIds().catch(() => null);
   scriviDispositivi(aggiornaQui(leggiDispositivi(), quiOra, { dispositivo: dispositivo(), nome: nomeDispositivo() }));
+  // le immagini delle stanze scelte quando restavano qui prendono la loro voce
+  await adottaImmagini().catch(() => {});
   const { data: remotePrefsRows } = await sb.from("prefs").select("*").eq("user_id", uid).limit(1);
   const { merged, favsLocali, applyLocal, pushRemote } = mergePrefs(localPrefs(), remotePrefsRows?.[0] || null);
   const stamp = pushRemote ? Date.now() : merged.updated_at;
@@ -664,6 +667,31 @@ export async function syncNow({ onProgress, onLibri } = {}) {
     if (prefsGuaste) say(`Preferenze non sincronizzate: ${prefsGuaste}`);
   }
   localStorage.setItem(PREFS_UPD_KEY, String(stamp));
+
+  // LE IMMAGINI DELLE STANZE (`immaginiStanza.js`): l'elenco e' arrivato
+  // con le preferenze, i byte stanno nel secchio, in `stanze/`. Sale quel
+  // che lassu' manca, scende quel che qui manca, le lapidi si tolgono.
+  try {
+    const voci = scriviVociStanza(dalViaggio(merged.raccolte_fav).stanza);
+    const cartella = `${uid}/stanze`;
+    await giroImmagini({
+      voci,
+      secchio: {
+        elenca: async () => (await elenca(sb, cartella)).filter((o) => o?.metadata).map((o) => o.name),
+        scarica: async (nome) => {
+          const { data, error } = await sb.storage.from(BUCKET).download(`${cartella}/${nome}`);
+          return error ? null : data;
+        },
+        carica: async (nome, blob) => {
+          const { error } = await sb.storage.from(BUCKET).upload(`${cartella}/${nome}`, blob, { upsert: true, contentType: blob.type || "image/jpeg" });
+          return !error;
+        },
+        togli: (nomi) => sb.storage.from(BUCKET).remove(nomi.map((n) => `${cartella}/${n}`)),
+      },
+    });
+  } catch {
+    /* le immagini si riprovano al giro dopo: il resto non aspetta */
+  }
 
   localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
   const remotaDi = new Map((remoteRows || []).map((r) => [r.id, r]));
