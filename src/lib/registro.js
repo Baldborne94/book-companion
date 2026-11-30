@@ -11,6 +11,7 @@
 // dell'Oracolo, quella di Google, un Bearer finito dentro un messaggio di
 // rete), e i messaggi si accorciano.
 
+import { righeSala } from "./fotogrammiSala.js";
 import { righeVoltate } from "./voltate.js";
 import { righeTempi } from "./tempi.js";
 import { righePause } from "./pauseLettura.js";
@@ -90,8 +91,9 @@ export const eRumore = (m) => /ResizeObserver loop/.test(m || "") || String(m ||
 // In coda, se ci sono, le voltate dei fumetti misurate (`righeVoltate` in
 // `lib/voltate.js`) e i tempi dell'app (`righeTempi` in `lib/tempi.js`):
 // solo numeri. E le pause che il tempo di lettura ha scartato
-// (`righePause` in `lib/pauseLettura.js`).
-export function rapporto({ errori = [], versione = "?", ambiente = {}, ora = Date.now(), voltate = [], tempi = [], pause = [] } = {}) {
+// (`righePause` in `lib/pauseLettura.js`). E i fotogrammi della sala
+// (`righeSala` in `lib/fotogrammiSala.js`).
+export function rapporto({ errori = [], versione = "?", ambiente = {}, ora = Date.now(), voltate = [], tempi = [], pause = [], sala = [] } = {}) {
   const data = (t) => new Date(t).toLocaleString("it-IT", { timeZone: "Europe/Rome" });
   const righe = [
     "Book Companion — rapporto dei guasti",
@@ -113,6 +115,7 @@ export function rapporto({ errori = [], versione = "?", ambiente = {}, ora = Dat
   if (tempi.length) righe.push("", ...righeTempi(tempi));
   const p = righePause(pause);
   if (p.length) righe.push("", ...p);
+  if (sala.length) righe.push("", ...righeSala(sala));
   return righe.join("\n");
 }
 

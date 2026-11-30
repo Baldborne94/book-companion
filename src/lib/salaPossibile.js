@@ -1,10 +1,12 @@
 // Sta in un file suo, e non in `sala.js`, perché lo legge App all'avvio:
 // la pianta della sala deve restare nel pacchetto della sala.
 //
-// IL TASTO NON PROMETTE CIÒ CHE NON PUÒ DARE: per ora nella sala si
-// cammina con tastiera e mouse, e su un dispositivo a dito il tasto non c'è.
-export function salaPossibile({ puntatoreFine = false, webgl = false } = {}) {
-  return !!puntatoreFine && !!webgl;
+// IL TASTO NON PROMETTE CIÒ CHE NON PUÒ DARE: nella sala si entra dove si
+// disegna in 3D. Col mouse e la tastiera al computer, a dito con la levetta
+// (`lib/levetta.js`, chiesta dal lettore: «su android si può fare la stessa
+// cosa che abbiamo su pc?»).
+export function salaPossibile({ webgl = false } = {}) {
+  return !!webgl;
 }
 
 // LA PORTA DELLA SALA NELL'INGRESSO (chiesto dal lettore: «l'entra nella

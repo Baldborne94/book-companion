@@ -51,6 +51,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { impagina, FIRMA_DEL_RETRO } from "./retroSala.js";
+import { toccoBreve } from "./levetta.js";
 import {
   SCAFFALE,
   NAVATA,
@@ -90,6 +91,7 @@ import {
 const FITTO = 1024;
 // quanti scaffali hanno le scritte insieme: ognuno è una tela da nove mega
 const SCRITTI = 6;
+const SCRITTI_A_DITO = 4;
 const VISTA_SCRITTE = 7;
 const BRACCIO = 2.6;
 const PASSO = 2.3;
@@ -1190,7 +1192,10 @@ export function webglPossibile() {
   }
 }
 
-export function creaSala(telaScena, p, { colori, carattere, copertina, poster, retro, immagini = {}, calmo = false, su = {}, statistiche = [] }) {
+export function creaSala(telaScena, p, { colori, carattere, copertina, poster, retro, immagini = {}, calmo = false, su = {}, statistiche = [], dito = false }) {
+  // A DITO (il tablet del lettore) meno scaffali scritti insieme: ogni tela
+  // di scritte pesa nove mega sulla sua scheda grafica
+  const SCRITTI_QUI = dito ? SCRITTI_A_DITO : SCRITTI;
   // LA STANZA DI WARHAMMER ha i suoi colori: nero, rosso e oro, luce di forgia
   const wh = p.stanza === STANZA.warhammer;
   // E LA STANZA DEI MANGA i suoi: la notte, il legno, la carta, il rosso delle lanterne
@@ -1624,12 +1629,12 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       .map((x) => ({ x, d: Math.hypot(x.centro.x - pos.x, x.centro.z - pos.z) }))
       .filter((v) => v.d < VISTA_SCRITTE)
       .sort((a, b) => a.d - b.d)
-      .slice(0, SCRITTI)
+      .slice(0, SCRITTI_QUI)
       .map((v) => v.x);
     const manca = vicini.find((x) => !x.scritto);
     if (!manca) return;
     let posto = posti.find((q) => !q.pieno);
-    if (!posto && posti.length < SCRITTI) {
+    if (!posto && posti.length < SCRITTI_QUI) {
       posto = {};
       posti.push(posto);
     }
@@ -3176,7 +3181,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   const vel = { x: 0, z: 0 };
   let cammino = 0;
   const tasti = new Set();
-  const stato = { bloccato: false, libero: !("requestPointerLock" in telaScena) };
+  // a dito il mouse non si blocca: si guarda trascinando e si prende toccando
+  const stato = { bloccato: false, libero: dito || !("requestPointerLock" in telaScena) };
+  // la levetta (`lib/levetta.js`): quanto si va avanti e si gira, o niente
+  let spinta = null;
   const diStato = () => su.stato?.({ ...stato });
 
   // ---- puntare e prendere -------------------------------------------------
@@ -3652,6 +3660,40 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     if (stato.libero) agisci();
     else entra();
   };
+  // A DITO: un dito sulla tela guarda trascinando, e un tocco breve prende
+  // il libro toccato (`toccoBreve`); il secondo dito sulla tela non conta
+  // (l'altro pollice sta sulla levetta, che e' fuori dalla tela)
+  let dito1 = null;
+  const giuDito = (e) => {
+    if (e.pointerType === "mouse" || !comandi || dito1) return;
+    // niente mouse finto dopo il tocco: farebbe un secondo clic
+    e.preventDefault();
+    dito1 = { id: e.pointerId, x: e.clientX, y: e.clientY, strada: 0, da: e.timeStamp };
+    telaScena.setPointerCapture?.(e.pointerId);
+  };
+  const muoviDito = (e) => {
+    if (!dito1 || e.pointerId !== dito1.id) return;
+    const dx = e.clientX - dito1.x;
+    const dy = e.clientY - dito1.y;
+    guarda(-dx * 1.4, -dy * 1.4);
+    dito1.strada += Math.abs(dx) + Math.abs(dy);
+    dito1.x = e.clientX;
+    dito1.y = e.clientY;
+  };
+  const suDito = (e) => {
+    if (!dito1 || e.pointerId !== dito1.id) return;
+    // la durata e' quella del dito (l'ora degli eventi), non quella di chi li
+    // legge: a fotogrammi lenti il dito alzato arriva tardi, e un tocco
+    // sembrava un dito tenuto (preso dal banco: 2,5 s per un tocco)
+    const tocco = e.type === "pointerup" && toccoBreve(dito1.strada, e.timeStamp - dito1.da);
+    dito1 = null;
+    if (!tocco || !comandi) return;
+    // si prende quel che sta sotto il dito, poi la mira torna al centro
+    const r = telaScena.getBoundingClientRect();
+    mira.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    agisci();
+    mira.set(0, 0);
+  };
   const menu = (e) => e.preventDefault();
   const cambioBlocco = () => {
     stato.bloccato = document.pointerLockElement === telaScena;
@@ -3686,6 +3728,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     window[f]("mouseup", suMouse);
     document[f]("mousemove", muoviMouse);
     telaScena[f]("mousedown", giuMouse);
+    telaScena[f]("pointerdown", giuDito);
+    telaScena[f]("pointermove", muoviDito);
+    telaScena[f]("pointerup", suDito);
+    telaScena[f]("pointercancel", suDito);
     telaScena[f]("contextmenu", menu);
     telaScena[f]("wheel", rotella, { passive: false });
     document[f]("pointerlockchange", cambioBlocco);
@@ -3716,9 +3762,11 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
   }
 
+  let misura = { w: 0, h: 0 };
   function misuraTela() {
     const w = telaScena.clientWidth || 1;
     const h = telaScena.clientHeight || 1;
+    misura = { w, h };
     rend.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -3728,6 +3776,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   misuraTela();
 
   const avanti = new Vector3();
+  const tempiQuadri = [];
   let prima = 0;
   let prossimoPunto = 0;
   let prossimeScritte = 0;
@@ -3739,14 +3788,16 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     prima = ora;
     orologio += dt;
 
-    const gira = (tasti.has("giraSinistra") ? 1 : 0) - (tasti.has("giraDestra") ? 1 : 0);
+    // la levetta gira come le frecce e cammina con la sua forza
+    const gira = spinta ? spinta.gira : (tasti.has("giraSinistra") ? 1 : 0) - (tasti.has("giraDestra") ? 1 : 0);
     if (gira) imbardata += gira * GIRO * (vista / VISTA) * dt;
-    const va = (tasti.has("avanti") ? 1 : 0) - (tasti.has("dietro") ? 1 : 0);
-    const lato = (tasti.has("destra") ? 1 : 0) - (tasti.has("sinistra") ? 1 : 0);
-    const svelto = (tasti.has("corsa") ? CORSA : PASSO) * (chino ? 0.45 : 1);
+    const va = spinta ? spinta.avanti : (tasti.has("avanti") ? 1 : 0) - (tasti.has("dietro") ? 1 : 0);
+    const lato = spinta ? 0 : (tasti.has("destra") ? 1 : 0) - (tasti.has("sinistra") ? 1 : 0);
+    const svelto = (tasti.has("corsa") || spinta?.corsa ? CORSA : PASSO) * (chino ? 0.45 : 1);
     const altezza = chino ? ACCOVACCIATO : OCCHI;
     occhi = calmo ? altezza : occhi + (altezza - occhi) * Math.min(1, dt * 7);
-    const lungo = Math.hypot(va, lato) || 1;
+    // coi tasti la direzione e' tutto, con la levetta conta quanto la spingi
+    const lungo = spinta ? 1 : Math.hypot(va, lato) || 1;
     const sen = Math.sin(imbardata);
     const cos = Math.cos(imbardata);
     const vx = ((-sen * va + cos * lato) / lungo) * svelto;
@@ -3820,6 +3871,9 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       for (const t of schermi) t.offset.y = (t.offset.y + dt * 0.04) % 1;
     }
     rend.render(scena, camera);
+    // i fotogrammi della visita (`lib/fotogrammiSala.js`), dopo il primo
+    // secondo, che compila le ombre e carica le scritte
+    if (orologio > 1 && tempiQuadri.length < 20000) tempiQuadri.push(dt * 1000);
     su.quadro?.(dt);
   }
 
@@ -3835,6 +3889,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     quadro = null;
     prima = 0;
     tasti.clear();
+    spinta = null;
+    dito1 = null;
     ascolta(false);
     // tolto l'ascolto, il cambio di blocco non arriverebbe più: si dice qui
     if (document.pointerLockElement === telaScena) document.exitPointerLock?.();
@@ -3867,7 +3923,19 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     // sotto il pannello di sosta i tasti non camminano e non prendono libri
     comandi(si) {
       comandi = !!si;
-      if (!si) tasti.clear();
+      if (!si) {
+        tasti.clear();
+        spinta = null;
+      }
+    },
+    // la levetta a dito: la spinta di `spintaDellaLevetta`, o null lasciata
+    levetta(s) {
+      spinta = comandi && s ? s : null;
+    },
+    // abbassarsi e rialzarsi, come C
+    abbassa() {
+      chino = !chino;
+      su.chino?.(chino);
     },
     vai(indiceModulo) {
       const m = p.moduli[indiceModulo];
@@ -3881,6 +3949,13 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     distruggi() {
       finita = true;
       ferma();
+      // la visita misurata, a chi la scrive
+      let luci = 0;
+      scena.traverse((o) => {
+        if (o.isLight) luci += 1;
+      });
+      // (la misura di quando si disegnava: chi esce ha gia' tolto la tela)
+      su.visita?.({ tempi: tempiQuadri.slice(), luci, larga: misura.w, alta: misura.h, dpr: rend.getPixelRatio() });
       osserva?.disconnect();
       telaScena.removeEventListener("webglcontextlost", persa);
       if (mano) {
