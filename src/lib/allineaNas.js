@@ -77,7 +77,10 @@ function campiDallaCartella(b, cartelle, tipo, libri) {
     if (testo(b.saga).toLowerCase() !== saga.toLowerCase()) campi.saga = saga;
     // la serie che si chiama come la saga non ha una cartella sua: resta
     const serie = c.ciclo || (testo(b.series).toLowerCase() === saga.toLowerCase() ? testo(b.series) : "");
-    if (testo(b.series) !== serie) campi.series = serie;
+    // la cartella e' la serie scritta buona per il disco («Saga: Parte» →
+    // «Saga_ Parte»): e' la stessa, e la scheda non si riscrive (un file
+    // riordinato dal tablet riscriveva la serie sull'altro dispositivo)
+    if (testo(b.series) !== serie && nomeSicuro(testo(b.series)) !== serie) campi.series = serie;
     if (b.sagaTolta) campi.sagaTolta = false;
   } else if (testo(b.saga)) {
     // nella cartella del tipo, fuori da ogni saga: un volume a se', tolto come a mano

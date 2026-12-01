@@ -1312,6 +1312,59 @@ const SCENE = [
     },
   },
   {
+    // RIORDINA DAL TABLET (il lettore: «la mia libreria sul nas e quello che
+    // ho sull'app non sono allineati», «aggiungi il riordina dal tablet»):
+    // le schede sistemate prima che il NAS si mettesse in pari stanno lassu'
+    // nelle cartelle vecchie; dalle Impostazioni l'elenco, una casella tolta,
+    // e il tasto sposta gli altri nella cartella della scheda
+    nome: "riordina dal tablet: i volumi fuori posto sul NAS vanno nella cartella della scheda",
+    async fai({ browser }) {
+      const file = {
+        "book-companion/Libri/Mistborn/Era One/The Final Empire.epub": await epub({ titolo: "The Final Empire" }),
+        "book-companion/Libri/The Horus Heresy/Horus Rising.epub": await epub({ titolo: "Horus Rising" }),
+      };
+      const nas = await avviaNas(PORTA_NAS, { file });
+      try {
+        const libri = [
+          { id: "fe", title: "The Final Empire", saga: "Cosmere", series: "Mistborn: Era One", fileType: "epub", fileTolto: true, addedAt: 1 },
+          { id: "hr", title: "Horus Rising", saga: "Warhammer 40K", series: "The Horus Heresy", fileType: "epub", fileTolto: true, addedAt: 2 },
+        ];
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+        const { p } = d;
+        await d.ctx.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body: `window.__BC_CONFIG__ = { libri: "http://localhost:${PORTA_NAS}/libri/" };` }));
+        await p.goto(URL_APP);
+        const memoria = () => p.evaluate(() => JSON.parse(localStorage.getItem("bc_nas_libri") || "null"));
+        // il primo sguardo, da solo: prende nota e non sposta niente
+        await finche(async () => (await memoria())?.libri?.fe?.casa, 10000, "il primo sguardo al NAS non ricorda le schede");
+        if (!file["book-companion/Libri/Mistborn/Era One/The Final Empire.epub"]) throw new Error("il primo sguardo ha spostato da solo");
+        await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        const tasto = p.getByRole("button", { name: "🗂 Riordina 2 sul NAS" });
+        await tasto.waitFor({ timeout: 10000 });
+        await tasto.scrollIntoViewIfNeeded();
+        if (process.env.FOTO) await p.screenshot({ path: process.env.FOTO });
+        // la casella di Horus Rising si toglie: resta dov'era
+        await p.getByRole("button", { name: /Horus Rising · Libri \/ The Horus Heresy → Libri \/ Warhammer 40K \/ The Horus Heresy/ }).click();
+        await p.getByRole("button", { name: "🗂 Riordina 1 sul NAS" }).click();
+        await finche(() => "book-companion/Libri/Cosmere/Mistborn_ Era One/The Final Empire.epub" in file, 10000, "il volume non va nella cartella della scheda").catch((e) => {
+          throw new Error(`${e.message}: ${Object.keys(file).join(" | ")}`);
+        });
+        if ("book-companion/Libri/Mistborn/Era One/The Final Empire.epub" in file) throw new Error("il file è ancora nella cartella vecchia");
+        if (!("book-companion/Libri/The Horus Heresy/Horus Rising.epub" in file)) throw new Error("si è spostato anche il volume senza spunta");
+        await finche(async () => (await memoria())?.libri?.fe?.pezzi?.join("/") === "book-companion/Libri/Cosmere/Mistborn_ Era One/The Final Empire.epub", 5000, "la memoria del NAS non sa dove sta adesso");
+        await p.getByText(/🗂 Un volume sul NAS nella cartella della sua saga/).first().waitFor({ timeout: 5000 });
+        // e la scheda non cambia, nemmeno guardando di nuovo
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        await p.getByRole("button", { name: "🗂 Riordina 1 sul NAS" }).waitFor({ timeout: 10000 });
+        const fe = (await libriDi(p)).find((b) => b.id === "fe");
+        if (fe.saga !== "Cosmere" || fe.series !== "Mistborn: Era One") throw new Error(`la scheda è cambiata: ${JSON.stringify(fe)}`);
+        return { guasti: d.guasti, nota: `${nas.viste.filter((v) => v.startsWith("MOVE")).length} spostamento` };
+      } finally {
+        await nas.chiudi();
+      }
+    },
+  },
+  {
     // prima che il NAS arrivi (il lettore: «siamo pronti per l'arrivo del
     // nas?»): da Chrome 142 un sito pubblico che parla con un indirizzo di
     // casa chiede un permesso, e Tailscale (100.x) per Chrome e' casa. Negato,
