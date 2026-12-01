@@ -1,31 +1,49 @@
 // I SUONI DELLA STANZA (il lettore, su come rendere le stanze vere: «mi va
 // bene l'idea della trama e suono aggiunti alla stanza, basta che non siano
-// troppo invasivi»). Nella sala dei Libri il camino che scoppietta, piu'
-// forte quando ci si avvicina, e un fondo appena udibile della stanza.
+// troppo invasivi»). Ogni stanza ha una voce vicina, piu' forte quando ci si
+// avvicina, e un fondo appena udibile: nella sala dei Libri il camino che
+// scoppietta e il fruscio della stanza; nella stanza dei Manga il furin, il
+// campanello a vento, che tintinna ogni tanto alla finestra tonda, e la
+// pioggia leggera sul tetto (il lettore: «passa alla stanza dei manga con
+// luce e suono»).
 // Sono fatti dal codice con l'audio del browser (rumore filtrato e piccoli
 // schiocchi), niente file da scaricare: la sala si apre senza rete. Bassi
 // di natura, piu' bassi ancora sotto la musica del lettore, zitti a sala
 // ferma (lettore o scheda aperti) e con l'app dietro, e si spengono dal
 // pannello della sala (`bc_sala_suoni`, del dispositivo).
 
+import { CAMINO } from "./sala.js";
+
 export const VOLUME = 0.18;
 // sotto la musica del lettore: un quarto
 export const SOTTO_LA_MUSICA = 0.25;
-// a questa distanza dal camino il fuoco si sente a meta'
+// a questa distanza la voce vicina si sente a meta'
 export const RAGGIO_FUOCO = 2.5;
-// il fondo della stanza, rispetto al fuoco da vicino
+// il fondo della stanza, rispetto alla voce vicina da vicino
 export const FONDO = 0.3;
 const CHIAVE = "bc_sala_suoni";
 
 export const volumeDelFuoco = (d) => 1 / (1 + (Math.max(0, Number(d) || 0) / RAGGIO_FUOCO) ** 2);
 
-// quanto forte, adesso: il fuoco per la distanza, il fondo sempre uguale,
-// tutto giu' sotto la musica, e niente se spenti, a sala ferma o dietro
+// quanto forte, adesso: la voce vicina per la distanza, il fondo sempre
+// uguale, tutto giu' sotto la musica, e niente se spenti, a sala ferma o dietro
 export function guadagni({ distanza = Infinity, musica = false, acceso = true, ferma = false, nascosta = false } = {}) {
-  if (!acceso || ferma || nascosta) return { fuoco: 0, fondo: 0 };
+  if (!acceso || ferma || nascosta) return { vicino: 0, fondo: 0 };
   const giu = musica ? SOTTO_LA_MUSICA : 1;
-  const fuoco = Number.isFinite(distanza) ? VOLUME * volumeDelFuoco(distanza) * giu : 0;
-  return { fuoco, fondo: VOLUME * FONDO * giu };
+  const vicino = Number.isFinite(distanza) ? VOLUME * volumeDelFuoco(distanza) * giu : 0;
+  return { vicino, fondo: VOLUME * FONDO * giu };
+}
+
+// DOVE SUONA LA STANZA, dalla pianta: il camino dei Libri (la bocca del
+// focolare, un passo fuori dal muro), la finestra tonda dei Manga (la sola
+// stanza con una finestra); una stanza senza voce sua non ha suoni
+export function sorgenteDelSuono(p) {
+  const decori = p?.decori || [];
+  const camino = decori.find((d) => d.cosa === "camino");
+  if (camino) return { voce: "camino", x: camino.x, z: p.confini.z0 + CAMINO.fondo };
+  const finestra = decori.find((d) => d.cosa === "finestra");
+  if (finestra) return { voce: "pioggia", x: finestra.x, z: p.confini.z0 + 0.3 };
+  return null;
 }
 
 export function suoniAccesi(st = globalThis.localStorage) {
@@ -64,58 +82,113 @@ function schiocco(ctx) {
   return b;
 }
 
-// il grafo: fuoco (fruscio basso + schiocchi a caso) e fondo, ognuno col suo
-// volume; `regola(g)` li porta piano dove dice `guadagni`
-export function creaSuoni(ctx) {
+function rumoreBianco(ctx, secondi = 2) {
+  const n = Math.floor(ctx.sampleRate * secondi);
+  const b = ctx.createBuffer(1, n, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  return b;
+}
+
+// il grafo: la voce vicina e il fondo, ognuno col suo volume; `regola(g)` li
+// porta piano dove dice `guadagni`. `voce`: «camino» (fruscio basso e
+// schiocchi a caso; il fondo un fruscio piu' basso) o «pioggia» (il furin
+// vicino, tre parziali di campana ogni tanto; il fondo la pioggia, rumore
+// filtrato con le gocce)
+export function creaSuoni(ctx, voce = "camino") {
   const uscita = ctx.createGain();
   uscita.gain.value = 1;
   uscita.connect(ctx.destination);
-  const fuoco = ctx.createGain();
-  fuoco.gain.value = 0;
-  fuoco.connect(uscita);
+  const vicino = ctx.createGain();
+  vicino.gain.value = 0;
+  vicino.connect(uscita);
   const fondo = ctx.createGain();
   fondo.gain.value = 0;
   fondo.connect(uscita);
 
-  const marrone = rumoreMarrone(ctx);
-  const ciclo = (dest, freq) => {
+  const ciclo = (buffer, dest, tipo, freq, q = 0.7) => {
     const s = ctx.createBufferSource();
-    s.buffer = marrone;
+    s.buffer = buffer;
     s.loop = true;
     const f = ctx.createBiquadFilter();
-    f.type = "lowpass";
+    f.type = tipo;
     f.frequency.value = freq;
+    f.Q.value = q;
     s.connect(f).connect(dest);
     s.start();
     return s;
   };
-  const sorgenti = [ciclo(fuoco, 520), ciclo(fondo, 160)];
+  const sorgenti = [];
+  let avanti = ctx.currentTime + 0.2;
+  let programma;
 
-  // gli schiocchi: corti, a caso, un po' piu' fitti ogni tanto
-  const crepito = schiocco(ctx);
-  let avanti = ctx.currentTime;
-  const programma = () => {
-    while (avanti < ctx.currentTime + 0.5) {
-      avanti += 0.06 + Math.random() * (Math.random() < 0.2 ? 0.1 : 0.6);
-      const s = ctx.createBufferSource();
-      s.buffer = crepito;
-      s.playbackRate.value = 0.6 + Math.random() * 1.2;
-      const banda = ctx.createBiquadFilter();
-      banda.type = "bandpass";
-      banda.frequency.value = 1500 + Math.random() * 3500;
-      const g = ctx.createGain();
-      g.gain.value = 0.15 + Math.random() * 0.5;
-      s.connect(banda).connect(g).connect(fuoco);
-      s.start(avanti);
-    }
-  };
+  if (voce === "pioggia") {
+    sorgenti.push(ciclo(rumoreBianco(ctx), fondo, "bandpass", 1800, 0.4), ciclo(rumoreMarrone(ctx), fondo, "lowpass", 300));
+    const goccia = schiocco(ctx);
+    let gocce = ctx.currentTime;
+    // il furin: note della scala pentatonica, alte, con la loro coda lunga
+    const NOTE = [1568, 1760, 2093, 2349, 2637];
+    const rintocco = (t) => {
+      const f0 = NOTE[Math.floor(Math.random() * NOTE.length)];
+      for (const [k, g, durata] of [[1, 0.5, 2.6], [2.76, 0.18, 1.4], [5.4, 0.07, 0.7]]) {
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.value = f0 * k;
+        const e = ctx.createGain();
+        e.gain.setValueAtTime(0, t);
+        e.gain.linearRampToValueAtTime(g, t + 0.005);
+        e.gain.exponentialRampToValueAtTime(0.0001, t + durata);
+        o.connect(e).connect(vicino);
+        o.start(t);
+        o.stop(t + durata + 0.05);
+      }
+    };
+    programma = () => {
+      while (gocce < ctx.currentTime + 0.5) {
+        gocce += 0.03 + Math.random() * 0.12;
+        const s = ctx.createBufferSource();
+        s.buffer = goccia;
+        s.playbackRate.value = 1.5 + Math.random() * 2;
+        const g = ctx.createGain();
+        g.gain.value = 0.05 + Math.random() * 0.12;
+        s.connect(g).connect(fondo);
+        s.start(gocce);
+      }
+      while (avanti < ctx.currentTime + 0.5) {
+        // il vento muove il furin a folate: due o tre tocchi, poi silenzio
+        const tocchi = 1 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < tocchi; i++) rintocco(avanti + i * (0.25 + Math.random() * 0.4));
+        avanti += 5 + Math.random() * 9;
+      }
+    };
+  } else {
+    const marrone = rumoreMarrone(ctx);
+    sorgenti.push(ciclo(marrone, vicino, "lowpass", 520), ciclo(marrone, fondo, "lowpass", 160));
+    // gli schiocchi: corti, a caso, un po' piu' fitti ogni tanto
+    const crepito = schiocco(ctx);
+    programma = () => {
+      while (avanti < ctx.currentTime + 0.5) {
+        avanti += 0.06 + Math.random() * (Math.random() < 0.2 ? 0.1 : 0.6);
+        const s = ctx.createBufferSource();
+        s.buffer = crepito;
+        s.playbackRate.value = 0.6 + Math.random() * 1.2;
+        const banda = ctx.createBiquadFilter();
+        banda.type = "bandpass";
+        banda.frequency.value = 1500 + Math.random() * 3500;
+        const g = ctx.createGain();
+        g.gain.value = 0.15 + Math.random() * 0.5;
+        s.connect(banda).connect(g).connect(vicino);
+        s.start(avanti);
+      }
+    };
+  }
   programma();
   const giro = setInterval(programma, 200);
 
   return {
-    regola({ fuoco: vf = 0, fondo: vb = 0 } = {}) {
+    regola({ vicino: vv = 0, fondo: vb = 0 } = {}) {
       const t = ctx.currentTime;
-      fuoco.gain.setTargetAtTime(vf, t, 0.35);
+      vicino.gain.setTargetAtTime(vv, t, 0.35);
       fondo.gain.setTargetAtTime(vb, t, 0.6);
     },
     ferma() {

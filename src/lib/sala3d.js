@@ -52,7 +52,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { impagina, FIRMA_DEL_RETRO } from "./retroSala.js";
 import { toccoBreve } from "./levetta.js";
-import { creaSuoni, guadagni } from "./suoniSala.js";
+import { creaSuoni, guadagni, sorgenteDelSuono } from "./suoniSala.js";
 import { risoluzioneDiPartenza, risoluzioneRicordata, ricordaRisoluzione, prossimaRisoluzione, FINESTRA as FINESTRA_RISOLUZIONE } from "./risoluzioneSala.js";
 import {
   SCAFFALE,
@@ -736,6 +736,30 @@ function tramaTatami() {
   return trama(c);
 }
 
+// IL TATAMI VERO A COPPIE INCROCIATE: la foto ha due stuoie per il lungo che
+// corrono da un capo all'altro, e ripetuta faceva un pavimento a righe (le
+// stuoie senza fine). In una stanza vera le coppie si incrociano: una tela
+// di 3,6 m con quattro quadri, due con le stuoie per il largo e due per il
+// lungo, e la giuntura scura sui capi corti
+function tatamiACoppie(img) {
+  const L = 1024;
+  const q = L / 2;
+  const c = tela(L, L);
+  const g = c.getContext("2d");
+  for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const girata = (i + j) % 2 === 1;
+    g.save();
+    g.translate(i * q + q / 2, j * q + q / 2);
+    if (girata) g.rotate(Math.PI / 2);
+    g.drawImage(img, -q / 2, -q / 2, q, q);
+    g.fillStyle = "rgba(20, 22, 12, 0.55)";
+    g.fillRect(-q / 2, -q / 2, 1.5, q);
+    g.fillRect(q / 2 - 1.5, -q / 2, 1.5, q);
+    g.restore();
+  }
+  return trama(c);
+}
+
 // la finestra tonda di carta, e dietro la luna
 function tramaFinestraTonda() {
   const c = tela(256, 384);
@@ -1307,10 +1331,22 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     scacchi.repeat.set(larga / 1.2, lunga / 1.2);
     piano(larga, lunga, tieni(new MeshStandardMaterial({ map: scacchi, roughness: 0.35, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
   } else if (mg) {
+    // IL TATAMI vero (Poly Haven, CC0), a coppie incrociate (`tatamiACoppie`);
+    // finche' non arriva resta quello disegnato
     const tatami = tieni(tramaTatami());
     tatami.anisotropy = anis;
     tatami.repeat.set(larga / 1.8, lunga / 1.8);
-    piano(larga, lunga, tieni(new MeshStandardMaterial({ map: tatami, roughness: 0.9, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
+    const mat = tieni(new MeshStandardMaterial({ map: tatami, roughness: 0.9, metalness: 0 }));
+    matPavimento = mat;
+    piano(larga, lunga, mat, 0, 0, zMezzo, -Math.PI / 2, 0);
+    tramaVera("tatami", [1, 1], (t) => {
+      const coppie = tieni(tatamiACoppie(t.image));
+      coppie.anisotropy = anis;
+      coppie.repeat.set(larga / 3.6, lunga / 3.6);
+      mat.map = coppie;
+      mat.color.setRGB(0.85, 0.82, 0.76);
+      mat.needsUpdate = true;
+    });
   } else if (wh) {
     // il pavimento grigio del negozio
     piano(larga, lunga, tieni(new MeshStandardMaterial({ color: new Color("#5a5a60"), roughness: 0.55, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
@@ -1337,6 +1373,16 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
         t.anisotropy = anis;
         t.repeat.set(lungo / 2, SOFFITTO / 2);
         return tieni(new MeshLambertMaterial({ map: t }));
+      }
+      if (mg) {
+        // il cedro giapponese sopra gli shoji, a doghe verticali (Poly Haven, CC0)
+        const m = tieni(new MeshLambertMaterial({ map: intonaco, color: tinta.color.clone() }));
+        tramaVera("cedro", [lungo / 1.13, SOFFITTO / 1.13], (t) => {
+          m.map = t;
+          m.color.setRGB(0.34, 0.31, 0.31);
+          m.needsUpdate = true;
+        });
+        return m;
       }
       if (lb) {
         // la pietra dei muri (Poly Haven, CC0)
@@ -2909,13 +2955,13 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
   }
 
-  // IL PAVIMENTO VISSUTO della sala dei Libri: le ombre dove la luce non
+  // IL PAVIMENTO VISSUTO della sala dei Libri e del tatami dei Manga: le ombre dove la luce non
   // arriva (`ombreDelPavimento` della pianta: sotto gli scaffali, i mobili,
   // lungo i muri), dipinte una volta su una tela sfumata. Un piano solo sul
   // pavimento, e nessuna ombra calcolata a ogni fotogramma. Le pozze di luce
   // calda sotto i lampadari erano una seconda tela: costavano mezzo decimo
   // di fotogramma e le luci vere le fanno gia'.
-  if (lb) {
+  if (lb || mg) {
     const { rett, muro, bordo } = ombreDelPavimento(p);
     const scala = Math.min(40, 1024 / Math.max(larga, lunga));
     const cw = Math.ceil(larga * scala);
@@ -2958,17 +3004,17 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
   }
 
-  // I SUONI DELLA STANZA (`lib/suoniSala.js`): nella sala dei Libri il camino
-  // che scoppietta, piu' forte da vicino, e il fondo della stanza. L'audio
-  // del browser parte solo dopo un tocco: «Entra» lo e', e se non basta il
-  // primo tocco sulla tela lo sveglia
-  const caminoQui = lb ? (p.decori || []).find((d) => d.cosa === "camino") : null;
+  // I SUONI DELLA STANZA (`lib/suoniSala.js`): la voce vicina (il camino dei
+  // Libri, il furin alla finestra dei Manga), piu' forte da vicino, e il
+  // fondo della stanza. L'audio del browser parte solo dopo un tocco:
+  // «Entra» lo e', e se non basta il primo tocco sulla tela lo sveglia
+  const sorgente = sorgenteDelSuono(p);
   let ctxAudio = null;
   let suoni = null;
-  if (caminoQui && suono && typeof AudioContext !== "undefined") {
+  if (sorgente && suono && typeof AudioContext !== "undefined") {
     try {
       ctxAudio = new AudioContext();
-      suoni = creaSuoni(ctxAudio);
+      suoni = creaSuoni(ctxAudio, sorgente.voce);
     } catch {
       suoni = null;
     }
@@ -2978,7 +3024,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   };
   const regolaSuoni = (zitti = false) => {
     if (!suoni) return;
-    const distanza = Math.hypot(pos.x - caminoQui.x, pos.z - (p.confini.z0 + CAMINO.fondo));
+    const distanza = Math.hypot(pos.x - sorgente.x, pos.z - sorgente.z);
     suoni.regola(guadagni({ distanza, musica: !!suono.musica?.(), acceso: !!suono.acceso?.(), ferma: zitti, nascosta: document.hidden }));
   };
   const alCambioVista = () => regolaSuoni(quadro == null);
