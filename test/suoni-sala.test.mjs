@@ -1,7 +1,7 @@
 // I SUONI DELLA STANZA: bassi, piu' forti vicino al fuoco, giu' sotto la
 // musica, zitti a sala ferma o dietro, e spegnibili
 import { pianta, STANZA, CAMINO } from "../src/lib/sala.js";
-import { sorgenteDelSuono, guadagni, volumeDelFuoco, VOLUME, SOTTO_LA_MUSICA, FONDO, RAGGIO_FUOCO, suoniAccesi, segnaSuoni } from "../src/lib/suoniSala.js";
+import { sorgenteDelSuono, distanzaDalSuono, guadagni, volumeDelFuoco, VOLUME, SOTTO_LA_MUSICA, FONDO, RAGGIO_FUOCO, suoniAccesi, segnaSuoni } from "../src/lib/suoniSala.js";
 
 const memoria = () => {
   const m = new Map();
@@ -25,7 +25,7 @@ export default async (t) => {
   segnaSuoni(true, st);
   t.c("e si riaccendono", suoniAccesi(st), "");
   // dove suona ogni stanza: il camino dei Libri, la finestra tonda dei Manga,
-  // il neon della fumetteria;
+  // il neon della fumetteria, i tavoli da gioco di Warhammer;
   // le altre stanze non hanno una voce loro
   const libri = pianta([], "saga", STANZA.libri);
   const manga = pianta([], "saga", STANZA.manga);
@@ -36,5 +36,16 @@ export default async (t) => {
   const fumetti = pianta([], "saga", STANZA.fumetti);
   const neon = fumetti.decori.find((d) => d.cosa === "neon");
   t.eq("nella fumetteria l'insegna al neon (e il giradischi)", JSON.stringify(sorgenteDelSuono(fumetti)), JSON.stringify({ voce: "neon", x: neon.x, z: fumetti.confini.z0 + 0.3 }));
-  t.eq("le altre stanze zitte", [STANZA.warhammer, STANZA.biblioteca].map((s) => sorgenteDelSuono(pianta([], "saga", s))).join(), ",");
+  // nel negozio di Warhammer i dadi ai due tavoli da gioco, e si sentono dal
+  // piu' vicino
+  const wh = pianta([], "saga", STANZA.warhammer);
+  const tavoli = wh.arredi.filter((a) => /^campo/.test(a.tipo));
+  const dadi = sorgenteDelSuono(wh);
+  t.c("nel negozio di Warhammer i dadi, a tutti e due i tavoli da gioco", dadi?.voce === "dadi" && tavoli.length === 2 && dadi.punti.length === 2 && tavoli.every((a) => dadi.punti.some((q) => q.x === a.x && q.z === a.z)), JSON.stringify(dadi));
+  const [a, b] = tavoli;
+  t.eq("accanto a un tavolo si è vicini, qualunque sia", [distanzaDalSuono(dadi, a.x, a.z), distanzaDalSuono(dadi, b.x, b.z)].join(), "0,0");
+  t.eq("e lontano si conta dal più vicino", distanzaDalSuono(dadi, a.x + 1, a.z), 1);
+  t.eq("una voce sola si conta dal suo punto", distanzaDalSuono({ x: 0, z: 0 }, 3, 4), 5);
+  t.eq("senza voce si è lontanissimi", distanzaDalSuono(null, 0, 0), Infinity);
+  t.eq("la rotonda zitta", sorgenteDelSuono(pianta([], "saga", STANZA.biblioteca)), null);
 };
