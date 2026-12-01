@@ -68,7 +68,7 @@ const APRI_DAL_NAS_ENTRO = 120_000;
 // tondo), e per quanto valgono
 const SW_PROVATO = "bc_sw_provato";
 const PROVATO_DA = 60_000;
-import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas } from "./lib/nas.js";
+import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas, daRiordinareSulNas, riordinaSulNas, memoriaDopoIlRiordino, fraseRiordinoNas } from "./lib/nas.js";
 import SezioneHardcover from "./components/SezioneHardcover.jsx";
 import { EVENTO as EVENTO_CHIAVI } from "./lib/chiaviInViaggio.js";
 import { CAMBIATE as IMMAGINI_STANZA_CAMBIATE } from "./lib/immaginiStanza.js";
@@ -626,7 +626,7 @@ function MisuraPicker({ current, onPick, consigliata }) {
   );
 }
 
-function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, libri = [], onGuardaNas }) {
+function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, libri = [], onGuardaNas, onRiordinaNas }) {
   return (
     <div
       onClick={onClose}
@@ -755,7 +755,7 @@ function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata,
           >
             Il NAS
           </h3>
-          <SezioneNas libri={libri} onGuarda={onGuardaNas} />
+          <SezioneNas libri={libri} onGuarda={onGuardaNas} onRiordina={onRiordinaNas} />
         </div>
 
         <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
@@ -1872,6 +1872,7 @@ export default function App() {
       let mossi = 0;
       let saliti = 0;
       let chiuso = false;
+      const giaMossi = new Set();
       for (const m of allinea.daMuovere) {
         if (chiuso) {
           memoria.libri[m.id] = { ...memoria.libri[m.id], ...m.ricordo };
@@ -1881,6 +1882,7 @@ export default function App() {
           const fin = await muoviSenzaCoprire(base, m.da, m.a);
           memoria.libri[m.id] = { ...memoria.libri[m.id], pezzi: fin };
           memoria.file = [...memoria.file.filter((p) => p !== m.da.join("/")), fin.join("/")];
+          giaMossi.add(m.id);
           mossi++;
         } catch (e) {
           memoria.libri[m.id] = { ...memoria.libri[m.id], ...m.ricordo };
@@ -1904,9 +1906,43 @@ export default function App() {
       ricordaIlNas(memoria);
       if (allinea.cambi.length) runSync.current(true);
       const frase = fraseAllineamento({ cambi: allinea.cambi, entrati, spariti: allinea.spariti, mossi, saliti, chiuso });
-      return { esito, frase };
+      return { esito, frase, daRiordinare: daRiordinareSulNas(esito, casa, { giaMossi }) };
     } finally {
       nasInGiro.current = false;
+    }
+  }
+  // RIORDINARE IL NAS DAL TABLET (`riordinaSulNas`): le voci spuntate nelle
+  // Impostazioni, una alla volta, con la barra dei lavori del disco (si vede
+  // da ogni sezione e si ferma). La memoria del NAS si riscrive coi percorsi
+  // nuovi, o il giro dopo crederebbe i volumi spostati a mano lassu'.
+  async function riordinaIlNas(voci) {
+    const base = indirizzoNas();
+    if (!base || !voci?.length) return null;
+    if (filoHdd.current || nasInGiro.current) {
+      notify("Sto già lavorando sul NAS: aspetta che finisca, o fermalo dalla barra in basso");
+      return null;
+    }
+    const mio = {};
+    filoHdd.current = mio;
+    nasInGiro.current = true;
+    const vivo = () => filoHdd.current === mio;
+    const cosa = "🗂 Riordino il NAS";
+    setHdd({ cosa, i: 0, totale: voci.length, nome: voci[0].da.at(-1), presi: 0, byte: 0 });
+    try {
+      const esito = await riordinaSulNas(base, voci, { vivo, onProgress: (p) => vivo() && setHdd({ ...p, cosa, presi: 0, byte: 0 }) });
+      if (esito.spostati.length) {
+        const m = leggiLibriSulNas();
+        ricordaIlNas(memoriaDopoIlRiordino(m, esito.spostati), m.quando);
+      }
+      notify(fraseRiordinoNas(esito));
+      return esito;
+    } catch (e) {
+      notify(fraseNas(e));
+      return null;
+    } finally {
+      nasInGiro.current = false;
+      if (filoHdd.current === mio) filoHdd.current = null;
+      setHdd(null);
     }
   }
   // IL NAS DA CUI E' ARRIVATA L'APP SI GUARDA DA SOLO (`daGuardareDaSolo`):
@@ -2578,6 +2614,7 @@ export default function App() {
         <Impostazioni
           libri={books}
           onGuardaNas={allineaColNas}
+          onRiordinaNas={riordinaIlNas}
           current={themeId}
           onPick={pickTheme}
           onClose={() => setThemeOpen(false)}
