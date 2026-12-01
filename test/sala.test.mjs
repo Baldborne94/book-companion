@@ -947,6 +947,20 @@ export default async function (t) {
         return o.rett.some((r) => r.forza === OMBRA.scaffale && r.x0 < a.x && a.x < r.x1 && r.z0 < a.z && a.z < r.z1 && r.x1 - r.x0 <= Math.max(SCAFFALE.largo, SCAFFALE.fondo) + 0.3);
       }), "");
       t.c("gli scaffali più scuri dei mobili, e i muri sfumano", OMBRA.scaffale > OMBRA.arredo && o.muro > 0 && o.bordo > 0, "");
+      t.eq("una stanza dritta ha i muri dritti", o.tondo, 0);
+    }
+    // e nella rotonda: l'ombra lungo il muro tondo, l'albero e i mobili, ma
+    // niente accanto ai bracieri accesi
+    {
+      const ro = pianta([], "saga");
+      const o = ombreDelPavimento(ro);
+      const dentro = (x, z) => o.rett.some((r) => r.x0 < x && x < r.x1 && r.z0 < z && z < r.z1);
+      const centro = (a) => [(a.x0 + a.x1) / 2, (a.z0 + a.z1) / 2];
+      const bracieri = ro.ostacoli.filter((x) => x.arredo === "braciere");
+      t.eq("nella rotonda il muro è tondo", o.tondo, ro.cerchio.r);
+      t.c("l'albero dei libri ha la sua ombra", dentro(ro.cerchio.x, ro.cerchio.z), "");
+      t.c("niente ombra sotto i bracieri accesi", bracieri.length === 2 && bracieri.every((b) => !dentro(...centro(b))), JSON.stringify(bracieri.map(centro)));
+      t.eq("un'ombra per ogni altro mobile", o.rett.length, ro.ostacoli.filter((x) => x.arredo && x.arredo !== "braciere").length);
     }
     // OGNI STANZA HA LA SUA ENTRATA (il lettore: «puoi mettere per ogni
     // stanza una sua entrata in tema e caratteristica»): ai lati di ogni

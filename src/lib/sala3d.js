@@ -1306,9 +1306,19 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     // sopra la cupola col cielo di notte
     const R = p.cerchio.r;
     assi.repeat.set((2 * R) / 2.4, (2 * R) / 2.4);
-    const pavimento = new Mesh(tieni(new CircleGeometry(R, 72)), tieni(new MeshStandardMaterial({ map: assi, roughness: 0.62, metalness: 0 })));
+    // LA PIETRA DEL MONASTERO a terra e la pietra dei Libri sul muro tondo
+    // (Poly Haven, CC0); finche' non arrivano restano assi e intonaco
+    const matTerra = tieni(new MeshStandardMaterial({ map: assi, roughness: 0.62, metalness: 0 }));
+    matPavimento = matTerra;
+    const pavimento = new Mesh(tieni(new CircleGeometry(R, 72)), matTerra);
     pavimento.rotation.x = -Math.PI / 2;
     scena.add(pavimento);
+    tramaVera("monastero", [(2 * R) / 1.8, (2 * R) / 1.8], (t) => {
+      matTerra.map = t;
+      matTerra.roughness = 0.75;
+      matTerra.color.setRGB(0.85, 0.8, 0.76);
+      matTerra.needsUpdate = true;
+    });
     for (const [da, a, y] of [[ALBERO.raggio + 0.25, ALBERO.raggio + 0.4, 0.004], [R - 1.2, R - 1.05, 0.004]]) {
       const anello = new Mesh(tieni(new RingGeometry(da, a, 72)), tieni(new MeshStandardMaterial({ color: new Color(colori.accento).multiplyScalar(0.7), roughness: 0.4, metalness: 0.6 })));
       anello.rotation.x = -Math.PI / 2;
@@ -1316,9 +1326,15 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       scena.add(anello);
     }
     intonaco.repeat.set(12, Math.max(2, Math.round(SOFFITTO / 1.8)));
-    const muro = new Mesh(tieni(new CylinderGeometry(R, R, SOFFITTO, 96, 1, true)), tieni(new MeshLambertMaterial({ map: intonaco, color: new Color(colori.fondo).lerp(new Color("#8a7c6c"), 0.55), side: BackSide })));
+    const matMuro = tieni(new MeshLambertMaterial({ map: intonaco, color: new Color(colori.fondo).lerp(new Color("#8a7c6c"), 0.55), side: BackSide }));
+    const muro = new Mesh(tieni(new CylinderGeometry(R, R, SOFFITTO, 96, 1, true)), matMuro);
     muro.position.y = SOFFITTO / 2;
     scena.add(muro);
+    tramaVera("pietra", [(2 * Math.PI * R) / 2.2, SOFFITTO / 2.2], (t) => {
+      matMuro.map = t;
+      matMuro.color.setRGB(0.62, 0.55, 0.5);
+      matMuro.needsUpdate = true;
+    });
     const cielo = tieni(tramaCielo(colori.fondo, colori.accento, colori.arcano));
     cielo.repeat.set(4, 2);
     const cupola = new Mesh(tieni(new SphereGeometry(R, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2)), tieni(new MeshBasicMaterial({ map: cielo, side: BackSide, fog: false })));
@@ -2986,14 +3002,14 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
   }
 
-  // IL PAVIMENTO VISSUTO della sala dei Libri, del tatami dei Manga, degli scacchi della fumetteria e del cemento del negozio: le ombre dove la luce non
+  // IL PAVIMENTO VISSUTO di ogni stanza (parquet, tatami, scacchi, cemento, la pietra della rotonda): le ombre dove la luce non
   // arriva (`ombreDelPavimento` della pianta: sotto gli scaffali, i mobili,
   // lungo i muri), dipinte una volta su una tela sfumata. Un piano solo sul
   // pavimento, e nessuna ombra calcolata a ogni fotogramma. Le pozze di luce
   // calda sotto i lampadari erano una seconda tela: costavano mezzo decimo
   // di fotogramma e le luci vere le fanno gia'.
-  if (lb || mg || fu || wh) {
-    const { rett, muro, bordo } = ombreDelPavimento(p);
+  if (lb || mg || fu || wh || tondo) {
+    const { rett, muro, bordo, tondo: raggio } = ombreDelPavimento(p);
     const scala = Math.min(40, 1024 / Math.max(larga, lunga));
     const cw = Math.ceil(larga * scala);
     const ch = Math.ceil(lunga * scala);
@@ -3015,10 +3031,22 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       g.fillRect(rx, ry, rw, rh);
     };
     const b = bordo * scala;
-    lato(0, 0, b, 0, 0, 0, b, ch);
-    lato(cw, 0, cw - b, 0, cw - b, 0, b, ch);
-    lato(0, 0, 0, b, 0, 0, cw, b);
-    lato(0, ch, 0, ch - b, 0, ch - b, cw, b);
+    if (raggio) {
+      // il muro tondo: l'ombra fa il giro, dal muro verso il centro
+      const cx = X(p.cerchio.x);
+      const cz = Z(p.cerchio.z);
+      const r = raggio * scala;
+      const sf = g.createRadialGradient(cx, cz, r - b, cx, cz, r);
+      sf.addColorStop(0, "rgba(0,0,0,0)");
+      sf.addColorStop(1, `rgba(0,0,0,${muro})`);
+      g.fillStyle = sf;
+      g.fillRect(0, 0, cw, ch);
+    } else {
+      lato(0, 0, b, 0, 0, 0, b, ch);
+      lato(cw, 0, cw - b, 0, cw - b, 0, b, ch);
+      lato(0, 0, 0, b, 0, 0, cw, b);
+      lato(0, ch, 0, ch - b, 0, ch - b, cw, b);
+    }
     // le ombre stanno DENTRO il materiale del pavimento: una lettura in piu'
     // per ogni suo pixel, invece di un secondo piano trasparente che il
     // disegno rifaceva tutto (misurato: un ottavo di fotogramma)
