@@ -5,6 +5,7 @@
 import {
   ACESFilmicToneMapping,
   AdditiveBlending,
+  TextureLoader,
   BoxGeometry,
   ConeGeometry,
   BackSide,
@@ -51,6 +52,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { impagina, FIRMA_DEL_RETRO } from "./retroSala.js";
 import { toccoBreve } from "./levetta.js";
+import { creaSuoni, guadagni } from "./suoniSala.js";
 import { risoluzioneDiPartenza, risoluzioneRicordata, ricordaRisoluzione, prossimaRisoluzione, FINESTRA as FINESTRA_RISOLUZIONE } from "./risoluzioneSala.js";
 import {
   SCAFFALE,
@@ -85,6 +87,7 @@ import {
   NOMI_DELLE_STANZE,
   portaToccata,
   LATI_WARHAMMER,
+  ombreDelPavimento,
 } from "./sala.js";
 
 // pixel per metro delle scritte: a un passo dallo scaffale uno schermo da
@@ -1185,7 +1188,7 @@ export function webglPossibile() {
   }
 }
 
-export function creaSala(telaScena, p, { colori, carattere, copertina, poster, retro, immagini = {}, calmo = false, su = {}, statistiche = [], dito = false }) {
+export function creaSala(telaScena, p, { colori, carattere, copertina, poster, retro, immagini = {}, calmo = false, su = {}, statistiche = [], dito = false, suono = null }) {
   // A DITO (il tablet del lettore) meno scaffali scritti insieme: ogni tela
   // di scritte pesa nove mega sulla sua scheda grafica
   const SCRITTI_QUI = dito ? SCRITTI_A_DITO : SCRITTI;
@@ -1244,6 +1247,26 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   assi.anisotropy = anis;
   assi.repeat.set(larga / 2.4, lunga / 2.4);
   const intonaco = tieni(tramaMuro());
+  // il materiale del pavimento della sala dei Libri, che porta le sue ombre
+  let matPavimento = null;
+  // LE TRAME VERE (`public/sala/`, nella cache del service worker): arrivano
+  // dopo, e chi le usa resta con la trama disegnata finche' non ci sono. Senza
+  // il rilievo: misurato col disegno software, il rilievo del parquet e della
+  // pietra costava un quarto di fotogramma in piu', e da vicino quasi non si
+  // vedeva
+  const caricatore = new TextureLoader();
+  const tramaVera = (nome, ripeti, pronta) => {
+    const base = `${import.meta.env.BASE_URL}sala/${nome}`;
+    caricatore.load(`${base}.jpg`, (t) => {
+      if (finita) return;
+      tieni(t);
+      t.wrapS = t.wrapT = RepeatWrapping;
+      t.repeat.set(...ripeti);
+      t.anisotropy = anis;
+      t.colorSpace = SRGBColorSpace;
+      pronta(t);
+    });
+  };
 
   const piano = (w, h, mat, x, y, z, rx, ry) => {
     const m = new Mesh(tieni(new PlaneGeometry(w, h)), mat);
@@ -1291,6 +1314,17 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   } else if (wh) {
     // il pavimento grigio del negozio
     piano(larga, lunga, tieni(new MeshStandardMaterial({ color: new Color("#5a5a60"), roughness: 0.55, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
+  } else if (lb) {
+    // IL PARQUET A SPINA DI PESCE della biblioteca del mago, una trama vera
+    // (Poly Haven, CC0, `public/sala/`): finche' non arriva
+    // resta il pavimento disegnato
+    const mat = tieni(new MeshStandardMaterial({ map: assi, roughness: 0.55, metalness: 0, color: new Color(0.78, 0.7, 0.62) }));
+    matPavimento = mat;
+    piano(larga, lunga, mat, 0, 0, zMezzo, -Math.PI / 2, 0);
+    tramaVera("parquet", [larga / 2.2, lunga / 2.2], (t) => {
+      mat.map = t;
+      mat.needsUpdate = true;
+    });
   } else piano(larga, lunga, tieni(new MeshStandardMaterial({ map: assi, roughness: 0.62, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
   intonaco.repeat.set(4, Math.max(2, Math.round(SOFFITTO / 1.8)));
   // nella stanza di Warhammer ogni meta' ha i suoi muri, divisi in mezzo
@@ -1303,6 +1337,16 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
         t.anisotropy = anis;
         t.repeat.set(lungo / 2, SOFFITTO / 2);
         return tieni(new MeshLambertMaterial({ map: t }));
+      }
+      if (lb) {
+        // la pietra dei muri (Poly Haven, CC0)
+        const m = tieni(new MeshLambertMaterial({ map: intonaco, color: tinta.color.clone() }));
+        tramaVera("pietra", [lungo / 2.2, SOFFITTO / 2.2], (t) => {
+          m.map = t;
+          m.color.setRGB(0.62, 0.55, 0.5);
+          m.needsUpdate = true;
+        });
+        return m;
       }
       if (!fu) return tinta;
       const t = tieni(tramaMattoni());
@@ -2865,6 +2909,86 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
   }
 
+  // IL PAVIMENTO VISSUTO della sala dei Libri: le ombre dove la luce non
+  // arriva (`ombreDelPavimento` della pianta: sotto gli scaffali, i mobili,
+  // lungo i muri), dipinte una volta su una tela sfumata. Un piano solo sul
+  // pavimento, e nessuna ombra calcolata a ogni fotogramma. Le pozze di luce
+  // calda sotto i lampadari erano una seconda tela: costavano mezzo decimo
+  // di fotogramma e le luci vere le fanno gia'.
+  if (lb) {
+    const { rett, muro, bordo } = ombreDelPavimento(p);
+    const scala = Math.min(40, 1024 / Math.max(larga, lunga));
+    const cw = Math.ceil(larga * scala);
+    const ch = Math.ceil(lunga * scala);
+    const X = (x) => (x - p.confini.x0) * scala;
+    const Z = (z) => (z - p.confini.z0) * scala;
+    const ombre = tela(cw, ch);
+    const g = ombre.getContext("2d");
+    g.filter = `blur(${Math.round(scala * 0.18)}px)`;
+    for (const r of rett) {
+      g.fillStyle = `rgba(0,0,0,${r.forza})`;
+      g.fillRect(X(r.x0), Z(r.z0), (r.x1 - r.x0) * scala, (r.z1 - r.z0) * scala);
+    }
+    g.filter = "none";
+    const lato = (x0, y0, x1, y1, rx, ry, rw, rh) => {
+      const sf = g.createLinearGradient(x0, y0, x1, y1);
+      sf.addColorStop(0, `rgba(0,0,0,${muro})`);
+      sf.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = sf;
+      g.fillRect(rx, ry, rw, rh);
+    };
+    const b = bordo * scala;
+    lato(0, 0, b, 0, 0, 0, b, ch);
+    lato(cw, 0, cw - b, 0, cw - b, 0, b, ch);
+    lato(0, 0, 0, b, 0, 0, cw, b);
+    lato(0, ch, 0, ch - b, 0, ch - b, cw, b);
+    // le ombre stanno DENTRO il materiale del pavimento: una lettura in piu'
+    // per ogni suo pixel, invece di un secondo piano trasparente che il
+    // disegno rifaceva tutto (misurato: un ottavo di fotogramma)
+    const t = tieni(trama(ombre, false));
+    if (matPavimento) {
+      matPavimento.onBeforeCompile = (sh) => {
+        sh.uniforms.ombrePavimento = { value: t };
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vOmbre;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvOmbre = uv;");
+        sh.fragmentShader = sh.fragmentShader
+          .replace("#include <common>", "#include <common>\nvarying vec2 vOmbre;\nuniform sampler2D ombrePavimento;")
+          .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= 1.0 - texture2D(ombrePavimento, vOmbre).a;");
+      };
+      matPavimento.needsUpdate = true;
+    }
+  }
+
+  // I SUONI DELLA STANZA (`lib/suoniSala.js`): nella sala dei Libri il camino
+  // che scoppietta, piu' forte da vicino, e il fondo della stanza. L'audio
+  // del browser parte solo dopo un tocco: «Entra» lo e', e se non basta il
+  // primo tocco sulla tela lo sveglia
+  const caminoQui = lb ? (p.decori || []).find((d) => d.cosa === "camino") : null;
+  let ctxAudio = null;
+  let suoni = null;
+  if (caminoQui && suono && typeof AudioContext !== "undefined") {
+    try {
+      ctxAudio = new AudioContext();
+      suoni = creaSuoni(ctxAudio);
+    } catch {
+      suoni = null;
+    }
+  }
+  const svegliaAudio = () => {
+    if (ctxAudio?.state === "suspended") ctxAudio.resume().catch(() => {});
+  };
+  const regolaSuoni = (zitti = false) => {
+    if (!suoni) return;
+    const distanza = Math.hypot(pos.x - caminoQui.x, pos.z - (p.confini.z0 + CAMINO.fondo));
+    suoni.regola(guadagni({ distanza, musica: !!suono.musica?.(), acceso: !!suono.acceso?.(), ferma: zitti, nascosta: document.hidden }));
+  };
+  const alCambioVista = () => regolaSuoni(quadro == null);
+  if (suoni) {
+    telaScena.addEventListener("pointerdown", svegliaAudio);
+    window.addEventListener("keydown", svegliaAudio);
+    document.addEventListener("visibilitychange", alCambioVista);
+  }
+  let prossimoSuono = 0;
+
   // le cere e le fiammelle, tutte insieme
   const cere = new InstancedMesh(tieni(new CylinderGeometry(0.014, 0.016, 0.12, 8)), matCera, lumini.length);
   const posa = new Matrix4();
@@ -3656,6 +3780,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     const dt = Math.min(0.25, prima ? (ora - prima) / 1000 : 0.016);
     prima = ora;
     orologio += dt;
+    if (suoni && orologio >= prossimoSuono) {
+      prossimoSuono = orologio + 0.25;
+      regolaSuoni();
+    }
 
     // la levetta di destra gira come le frecce e alza lo sguardo, quella di
     // sinistra cammina con la sua forza
@@ -3764,6 +3892,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   function ferma() {
     if (quadro != null) cancelAnimationFrame(quadro);
     quadro = null;
+    regolaSuoni(true);
     prima = 0;
     tasti.clear();
     spinta = null;
@@ -3832,6 +3961,13 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     distruggi() {
       finita = true;
       ferma();
+      if (suoni) {
+        suoni.ferma();
+        ctxAudio.close().catch(() => {});
+        telaScena.removeEventListener("pointerdown", svegliaAudio);
+        window.removeEventListener("keydown", svegliaAudio);
+        document.removeEventListener("visibilitychange", alCambioVista);
+      }
       // la visita misurata, a chi la scrive
       let luci = 0;
       scena.traverse((o) => {

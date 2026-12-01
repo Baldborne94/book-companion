@@ -10,6 +10,7 @@ import { creaSala, webglPossibile } from "../lib/sala3d.js";
 import { annotaErrore } from "../lib/registro.js";
 import { vocePerVisita, segnaVisita } from "../lib/fotogrammiSala.js";
 import Levetta from "./Levetta.jsx";
+import { suoniAccesi, segnaSuoni } from "../lib/suoniSala.js";
 import { sguardoDellaLevetta } from "../lib/levetta.js";
 import { getProgress, getStatus, getFinished } from "../lib/library.js";
 import { statisticheSala, statisticheWarhammer, statisticheManga, FUMETTI_SINGOLI } from "../lib/statisticheSala.js";
@@ -73,11 +74,18 @@ const COME = {
   saga: "prima le grandi saghe con le loro serie, poi le altre saghe, poi i volumi singoli",
 };
 
-export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook, onSaveMeta }) {
+export default function Sala({ books, ferma = false, musica = false, onClose, onRead, onOpenBook, onSaveMeta }) {
   const tela = useRef(null);
   const sala = useRef(null);
   const fermaRef = useRef(ferma);
   fermaRef.current = ferma;
+  // I SUONI DELLA STANZA (`lib/suoniSala.js`): accesi o spenti dal pannello,
+  // e piu' bassi sotto la musica del lettore
+  const [suoniSi, setSuoniSi] = useState(suoniAccesi);
+  const suoniRef = useRef(suoniSi);
+  suoniRef.current = suoniSi;
+  const musicaRef = useRef(musica);
+  musicaRef.current = musica;
   const [stato, setStato] = useState({ bloccato: false, libero: false });
   // A DITO (il tablet del lettore): la levetta al posto dei tasti, e niente
   // mouse da bloccare; si decide sul puntatore principale
@@ -196,6 +204,7 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
           const qui = new Set(suoi.map((b) => b.id));
           scena = creaSala(tela.current, viaPorta && p.arrivi[viaPorta] ? { ...p, partenza: p.arrivi[viaPorta] } : p, {
             dito,
+            suono: { acceso: () => suoniRef.current, musica: () => musicaRef.current },
             // le statistiche sui leggii della sala di lettura (nelle stanze
             // a tema solo i loro libri, per serie)
             statistiche: warhammer
@@ -616,6 +625,20 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
                 <div>
                   <button style={principale} onClick={entra}>{entrato ? "Riprendi" : "Entra"}</button>
                 </div>
+                {p.stanza === STANZA.libri && (
+                  <div style={{ marginTop: 16 }}>
+                    <button
+                      style={tasto}
+                      aria-pressed={suoniSi}
+                      onClick={() => {
+                        segnaSuoni(!suoniSi);
+                        setSuoniSi(!suoniSi);
+                      }}
+                    >
+                      {suoniSi ? "🔈 Suoni della stanza: sì" : "🔇 Suoni della stanza: no"}
+                    </button>
+                  </div>
+                )}
                 {aTema && (
                   <div style={{ marginTop: 16 }}>
                     <button style={tasto} aria-expanded={vediImmagini} onClick={() => setVediImmagini((v) => !v)}>
