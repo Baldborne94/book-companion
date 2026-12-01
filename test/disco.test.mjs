@@ -740,6 +740,19 @@ export default async (t) => {
   t.eq("…e il Book Three resta il suo", fileDi("k3"), "Kill Six Billion Demons - Book Three.cbz");
   t.c("le due schede di Shadows of Treachery prendono lo stesso file", fileDi("st1").startsWith("Shadows of Treachery") && !r15r.mancano.nessuno.some((b) => b.id.startsWith("st")));
   t.c("…e l'altro e' un'altra edizione, non senza scheda", r15r.altreEdizioni.some((x) => x.libro.title === "Shadows of Treachery") && !nomi(r15r.senzaScheda).some((n) => n.startsWith("Shadows")));
+  // com'e' davvero sul NAS: la scheda ha il file senza numero, il v02 e' un altro volume
+  const r16 = controllaDisco(
+    [{ id: "sh", title: "Hellboy Universe - The Secret Histories", saga: "Hellboy" }, { id: "thud", title: "Thud!", saga: "Discworld", series: "City Watch" }],
+    [
+      { cartelle: ["Fumetti", "Hellboy"], nome: "Hellboy Universe - The Secret Histories (2021) (digital) (Son of Ultron-Empire).cbz", byte: 418 },
+      { cartelle: ["Fumetti", "Hellboy"], nome: "Hellboy Universe - The Secret Histories v02 (2026) (digital) (Son of Ultron-Empire).cbz", byte: 3477 },
+      { cartelle: ["Libri", "Discworld", "City Watch"], nome: "Thud! - Terry Pratchett.epub", byte: 600 },
+      { cartelle: ["Libri", "Discworld", "City Watch"], nome: "Pratchett, Terry - [Discworld 34] - Thud! (2006, HarperTorch, 9780060815318).epub", byte: 630 },
+    ],
+    { tipoDi: () => "fumetti" }
+  );
+  t.c("Secret Histories: il v02 accanto al file senza numero e' senza scheda", r16.senzaScheda.some((f) => f.nome.includes(" v02 ")) && !r16.altreEdizioni.some((x) => x.file.nome.includes(" v02 ")));
+  t.c("…ma «[Discworld 34] - Thud!» resta un'altra edizione di Thud!", r16.altreEdizioni.some((x) => x.libro.id === "thud" && x.file.nome.includes("[Discworld 34]")));
   t.eq("i BLAME! «Vol.n» trovano «0 (n)»", [1, 2, 3, 10].map((n) => fileDi(`b${n}`)).join(" "), "0 (1).cbz 0 (2).cbz 0 (3).cbz 0 (10).cbz");
   t.c("…e stanno gia' a casa loro", [1, 2, 3, 10].every((n) => r15r.aPosto.some((v) => v.libro.id === `b${n}`)));
 };

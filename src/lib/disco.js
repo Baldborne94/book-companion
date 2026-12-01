@@ -373,17 +373,24 @@ function abbinaDisco(libri, file, casaDi = () => null) {
     if (!suoi.length) continue;
     const primo = suoi[0];
     if (suoi.some((c) => c.b !== primo.b && pari(c, primo))) continue;
-    // UN ALTRO NUMERO DEL FILE CHE LA SCHEDA HA GIA' E' UN ALTRO VOLUME
-    // (segnalato col rapporto del primo dicembre: «Hellboy Universe - The
-    // Secret Histories v02» detto altra edizione della scheda senza numero,
-    // che ha gia' il suo v01): resta senza scheda, da aggiungere
-    const nf = numeri(insiemi.get(f));
-    const ns = numeri(new Set(parole(di.get(primo.b)[0].nome)));
-    if (nf.length && ns.length && !nf.some((n) => ns.includes(n))) continue;
+    // UN ALTRO VOLUME NON E' UN'ALTRA EDIZIONE (segnalato col rapporto del
+    // primo dicembre, e visto sull'elenco del NAS: «Hellboy Universe - The
+    // Secret Histories v02 (2026)» detto altra edizione della scheda senza
+    // numero, che ha gia' «… The Secret Histories (2021)»). Solo il numero di
+    // VOLUME scritto come tale («v02», «Book 02»): «[Discworld 34] - Thud!»
+    // e' Thud!, e «Manacled 1» e' Manacled. Diverso da quello del file della
+    // scheda, o dal 2 in su dove scheda e file non ne hanno: resta senza scheda
+    const nF = volumeDelFile(f.nome);
+    const nS = volumeDelFile(di.get(primo.b)[0].nome);
+    if (nF != null && (nS != null ? nS !== nF : nF >= 2 && !numeri(new Set(parole(primo.b.title))).length)) continue;
     altre.set(f, primo.b);
   }
   return { di, altre };
 }
+const volumeDelFile = (nome) => {
+  const m = /(?:^|[^\p{L}])(?:v|vol\.?|volume|book|tomo|libro)\s*0*(\d{1,3})(?![\d])/iu.exec(String(nome || "").replace(/\.[a-z0-9]{2,5}$/i, ""));
+  return m ? Number(m[1]) : null;
+};
 const estDi = (n) => (/\.([a-z0-9]{2,5})$/i.exec(n || "")?.[1] || "").toLowerCase();
 
 // Il rapporto. `tipoDi` dice la sezione di una scheda; `qui` e `sullAltro`
