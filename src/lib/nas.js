@@ -379,6 +379,78 @@ export function blobDalNas(base, pezzi, size, { chiedi = globalThis.fetch, da = 
   };
 }
 
+// RIORDINARE IL NAS DAL TABLET (chiesto dal lettore: «la mia libreria sul
+// nas e quello che ho sull'app non sono allineati», e il riordino stava solo
+// sul computer). Il giro del NAS porta lassu' quel che la scheda cambia DOPO
+// l'ultimo sguardo; quel che era gia' fuori posto la prima volta resta a
+// «Riordina». Qui le stesse voci del disco (`daSpostare` di `controllaDisco`,
+// la casa dalla scheda), coi percorsi dall'indirizzo, meno quelle che il giro
+// ha appena spostato. Si propone e basta: si sposta solo cio' che si spunta.
+export function daRiordinareSulNas(esito, casa = [], { giaMossi = new Set() } = {}) {
+  return (esito?.daSpostare || [])
+    .filter((v) => v?.libro?.id && v.file?.nome && !giaMossi.has(v.libro.id))
+    .map((v) => ({ id: v.libro.id, titolo: v.libro.title || "", da: [...casa, ...(v.file.cartelle || []), v.file.nome], a: [...casa, ...v.a, v.file.nome], byte: v.file.byte || 0 }));
+}
+// Lo spostamento, con le regole di «Riordina» sul disco: lo stesso nome con
+// lo stesso peso gia' la' e' lo stesso volume (non si tocca, si dice); con un
+// altro peso «nome (2)» (`muoviSenzaCoprire`); mai sopra un file. Un intoppo e'
+// di quel volume; un NAS che non lascia scrivere ferma il giro.
+export async function riordinaSulNas(base, voci, { chiedi = globalThis.fetch, vivo = () => true, onProgress } = {}) {
+  const esito = { spostati: [], doppioni: [], mancati: [], fermato: false, chiuso: false };
+  const elenchi = new Map();
+  const elencoDi = async (pezzi) => {
+    const k = pezzi.join("/");
+    if (!elenchi.has(k)) elenchi.set(k, await elencoNas(base, pezzi, { chiedi }).catch((e) => (e?.motivo === "manca" ? [] : Promise.reject(e))));
+    return elenchi.get(k);
+  };
+  for (let i = 0; i < (voci || []).length; i++) {
+    if (!vivo()) {
+      esito.fermato = true;
+      break;
+    }
+    const v = voci[i];
+    onProgress?.({ i, totale: voci.length, nome: v.da.at(-1) });
+    try {
+      const cartella = v.a.slice(0, -1);
+      const la = await elencoDi(cartella);
+      if (la.some((x) => x.type === "file" && x.name === v.a.at(-1) && Number(x.size) === v.byte)) {
+        esito.doppioni.push(v);
+        continue;
+      }
+      const fin = await muoviSenzaCoprire(base, v.da, v.a, { chiedi });
+      la.push({ name: fin.at(-1), type: "file", size: v.byte });
+      esito.spostati.push({ ...v, a: fin });
+    } catch (e) {
+      esito.mancati.push(v);
+      if (e?.motivo === "solaLettura") {
+        esito.chiuso = true;
+        break;
+      }
+    }
+  }
+  return esito;
+}
+// la memoria del NAS dopo il riordino: i volumi spostati stanno dove sono
+// adesso, o il giro dopo li crederebbe spariti o spostati a mano lassu'
+export function memoriaDopoIlRiordino(memoria, spostati = []) {
+  const m = { ...memoria, libri: { ...(memoria?.libri || {}) }, file: [...(memoria?.file || [])] };
+  for (const v of spostati) {
+    m.libri[v.id] = { ...m.libri[v.id], pezzi: v.a, byte: m.libri[v.id]?.byte || v.byte };
+    m.file = [...m.file.filter((p) => p !== v.da.join("/")), v.a.join("/")];
+  }
+  return m;
+}
+export function fraseRiordinoNas(e) {
+  const parti = [];
+  const n = e?.spostati?.length || 0;
+  if (n) parti.push(`🗂 ${n === 1 ? "Un volume" : `${n} volumi`} sul NAS nella cartella della ${n === 1 ? "sua" : "loro"} saga`);
+  if (e?.doppioni?.length) parti.push(`${e.doppioni.length === 1 ? "uno era già là" : `${e.doppioni.length} erano già là`}, con lo stesso peso: ${e.doppioni.length === 1 ? "è rimasto" : "sono rimasti"} anche dov'${e.doppioni.length === 1 ? "era" : "erano"}`);
+  if (e?.mancati?.length && !e.chiuso) parti.push(`${e.mancati.length === 1 ? "uno non si è spostato" : `${e.mancati.length} non si sono spostati`}`);
+  if (e?.chiuso) parti.push("il NAS non lascia ancora scrivere: aggiornalo (docker compose pull e up -d) e riprova");
+  if (e?.fermato) parti.push("fermato: il resto è dov'era");
+  return parti.join(" · ") || "Niente da riordinare";
+}
+
 export function fraseRapportoNas(esito) {
   const loro = Object.keys(libriSulNas(esito)).length;
   const senza = esito?.senzaScheda?.length || 0;
