@@ -20,6 +20,7 @@ import {
 } from "../lib/syncCore.js";
 import { fmtGoogle } from "../lib/bytes.js";
 import { hddPossibile } from "../lib/hdd.js";
+import { fraseLingue, nomeLingua } from "../lib/lingue.js";
 import { eFumetto } from "../lib/fumetto.js";
 import { fraseDelPasso, fraseImport } from "../lib/convertiCbr.js";
 import { senzaCopertina, copertineDaDove, fraseCopertineAltrove, copertineDaRifare } from "../lib/copertina.js";
@@ -1102,6 +1103,10 @@ export default function Library({
   const [pesi, setPesi] = useState(null);
   // il disco controllato (`controllaDisco`): il rapporto e la sua casa
   const [disco, setDisco] = useState(null);
+  // IL CONTROLLO DELLE LINGUE (`lib/lingue.js`): mentre guarda, il passo;
+  // finito, il rapporto
+  const [lingue, setLingue] = useState(null);
+  const lingueViva = useRef(true);
   const [giroImport, setGiroImport] = useState(null);
   const [dragOver, setDragOver] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -2069,6 +2074,62 @@ export default function Library({
   }
 
 
+
+  // I LIBRI IN ALTRE LINGUE (chiesto dal lettore: «aggiungi il controllo
+  // delle lingue in manutenzione», per la sua cartella «Y:\\Libri»). Sul
+  // computer si sceglie una cartella qualunque e si guardano i suoi ePub e
+  // PDF, sottocartelle comprese; altrove i romanzi col file su questo
+  // dispositivo. I fumetti no: le loro pagine sono disegni.
+  async function controllaLeLingue() {
+    let voci = [];
+    if (hddPossibile()) {
+      let scelta = null;
+      try {
+        scelta = await window.showDirectoryPicker({ id: ID_DISCO, mode: "read" });
+      } catch {
+        return;
+      }
+      setLingue({ guardo: true, i: 0, n: 0 });
+      const { elencaDisco } = await import("../lib/disco.js");
+      const file = await elencaDisco(scelta, [scelta.name], {
+        onCartella: (cartelle, trovati) => setLingue((l) => (l?.guardo ? { ...l, cartelle, trovati } : l)),
+      }).catch(() => []);
+      voci = file
+        .filter((f) => /\.(epub|pdf)$/i.test(f.nome))
+        .map((f) => ({ nome: f.nome, dove: f.cartelle.join(" / "), tipo: /\.pdf$/i.test(f.nome) ? "pdf" : "epub", leggi: () => f.handle.getFile() }));
+    } else {
+      voci = booksRef.current
+        .filter((b) => localIds?.has(b.id) && (b.fileType === "epub" || b.fileType === "pdf") && !eFumetto(b))
+        .map((b) => ({ nome: b.title, dove: "", tipo: b.fileType, id: b.id, leggi: () => getFile(b.id) }));
+    }
+    setLingue({ guardo: true, i: 0, n: voci.length });
+    lingueViva.current = true;
+    try {
+      const { controllaLingue, campioneEpub, campionePdf } = await import("../lib/lingue.js");
+      const { apriEpubAFette } = await import("../lib/epubAFette.js");
+      const rapporto = await controllaLingue(voci, {
+        vivo: () => lingueViva.current,
+        onPasso: (i, n, v) => setLingue((l) => (l?.guardo ? { ...l, i, n, dove: v.nome } : l)),
+        campione: {
+          epub: (blob) => campioneEpub(blob, { apri: apriEpubAFette }),
+          pdf: async (blob) => {
+            const { apriPdfDa, chiudiPdf } = await import("../lib/pdfThumb.js");
+            const { pageText } = await import("../lib/pdfSearch.js");
+            const pdf = await apriPdfDa(blob);
+            try {
+              return await campionePdf(pdf, { testoPagina: pageText });
+            } finally {
+              chiudiPdf(pdf);
+            }
+          },
+        },
+      });
+      setLingue({ rapporto, fermato: !lingueViva.current });
+    } catch (err) {
+      setLingue(null);
+      notify(err?.message || "Il controllo delle lingue non è riuscito");
+    }
+  }
 
   async function handleFiles(fileList, { casa = null } = {}) {
     const files = Array.from(fileList || []);
@@ -3297,6 +3358,61 @@ export default function Library({
                 {disco?.guardo ? `Guardo il disco…${disco.totale ? ` ${disco.letti} di ${disco.totale} file` : disco.cartelle ? ` ${disco.cartelle} cartelle, ${disco.trovati} file` : ""}` : "🔍 Controlla il disco"}
               </button>
             )}
+            {/* LE LINGUE DEI LIBRI (vedi `controllaLeLingue`) */}
+            {!lingue?.rapporto && (
+              <button
+                onClick={lingue?.guardo ? () => (lingueViva.current = false) : controllaLeLingue}
+                style={{ minHeight: 44, padding: "7px 16px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, color: C.text, fontSize: F.nota, fontVariantNumeric: "tabular-nums" }}
+              >
+                {lingue?.guardo
+                  ? lingue.n
+                    ? `Fermo qui (${lingue.i} di ${lingue.n})`
+                    : `Guardo la cartella…${lingue.trovati ? ` ${lingue.trovati} file` : ""}`
+                  : hddPossibile()
+                  ? "🌍 Lingue dei libri di una cartella"
+                  : "🌍 Libri in altre lingue"}
+              </button>
+            )}
+            {lingue?.guardo && lingue.dove && (
+              <span style={{ flexBasis: "100%", fontSize: F.minuscolo, color: C.muted, overflowWrap: "anywhere" }}>{`Sto leggendo: ${lingue.dove}`}</span>
+            )}
+            {lingue?.rapporto &&
+              (() => {
+                const r = lingue.rapporto;
+                const lista = { margin: "4px 0 8px", padding: 0, listStyle: "none", maxHeight: px(240), overflowY: "auto" };
+                const voce = { fontSize: F.piccolo, color: C.muted, padding: "2px 0", overflowWrap: "anywhere" };
+                const riga = (x) => (
+                  <li key={`${x.dove}/${x.nome}`} style={voce}>
+                    <span style={{ color: C.text }}>{x.titolo || x.nome}</span>
+                    {x.titolo && x.titolo !== x.nome ? ` · ${x.nome}` : ""}
+                    {x.dove ? ` · ${x.dove}` : ""}
+                    {x.dichiarata && x.dichiarata !== x.lingua ? ` · il file dice ${nomeLingua(x.dichiarata)}` : ""}
+                    {x.guaio ? ` · ${x.guaio}` : ""}
+                  </li>
+                );
+                return (
+                  <div style={{ flexBasis: "100%", fontSize: F.nota, color: C.muted, lineHeight: 1.45 }}>
+                    <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                      <span style={{ flex: 1, color: C.text }}>{`${lingue.fermato ? "Fermato. " : ""}${fraseLingue(r)}`}</span>
+                      <button onClick={() => setLingue(null)} aria-label="Chiudi il controllo delle lingue" style={{ minWidth: 44, minHeight: 44, color: C.muted }}>
+                        ✕
+                      </button>
+                    </div>
+                    {r.altre.map((g) => (
+                      <div key={g.lingua}>
+                        <div style={{ color: C.text, marginTop: 6 }}>{`${g.nome[0].toUpperCase()}${g.nome.slice(1)} · ${g.libri.length}`}</div>
+                        <ul style={lista}>{g.libri.map(riga)}</ul>
+                      </div>
+                    ))}
+                    {r.incerti.length > 0 && (
+                      <details>
+                        <summary style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>{`Lingua non capita · ${r.incerti.length}`}</summary>
+                        <ul style={lista}>{r.incerti.map(riga)}</ul>
+                      </details>
+                    )}
+                  </div>
+                );
+              })()}
             {disco?.guardo && !disco.totale && disco.dove != null && (
               <span style={{ flexBasis: "100%", fontSize: F.minuscolo, color: C.muted, overflowWrap: "anywhere" }}>{`Cartella appena vista: ${disco.dove || "book-companion"}`}</span>
             )}

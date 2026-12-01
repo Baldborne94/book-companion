@@ -1576,6 +1576,61 @@ const SCENE = [
     },
   },
   {
+    // chiesto dal lettore: «mi fai un check su tutti i romanzi che ho e mi
+    // dici se ci sono libri diversi dall'italiano o inglese?», poi «aggiungi
+    // il controllo delle lingue in manutenzione», per la sua cartella
+    // «Y:\\Libri». Sul computer una cartella qualunque, sottocartelle
+    // comprese, e vince il testo sulla lingua che il file dichiara; sul
+    // tablet i romanzi col file qui
+    nome: "il controllo delle lingue trova i libri che non sono in italiano né in inglese, in una cartella del computer e sul tablet",
+    async fai({ browser }) {
+      const IT = "Quando arrivammo alla locanda, la pioggia cadeva ormai fitta da ore e i cavalli erano stremati. Il padrone, un omone dalla barba rossiccia, ci accolse senza troppe domande, versando vino caldo in boccali sbeccati mentre fuori il vento sbatteva le imposte.";
+      const PL = "Kiedy dotarliśmy do gospody, deszcz padał gęsto od wielu godzin, a konie były wyczerpane. Gospodarz, wielki mężczyzna z rudawą brodą, przyjął nas bez zbędnych pytań, nalewając grzane wino do wyszczerbionych kubków, podczas gdy na zewnątrz wiatr szarpał okiennicami.";
+      const FR = "Quand nous sommes arrivés à l'auberge, la pluie tombait dru depuis des heures et les chevaux étaient épuisés. Le patron, un grand homme à la barbe rousse, nous a accueillis sans poser de questions, et il nous a versé du vin chaud dans des chopes ébréchées pendant que le vent secouait les volets.";
+      const libri = {
+        "Libri/La locanda.epub": await epub({ titolo: "La locanda", lingua: "en", frase: IT, paragrafo: IT, quanti: 30 }),
+        "Libri/Saghe/Gospoda.epub": await epub({ titolo: "Gospoda", lingua: "en", frase: PL, paragrafo: PL, quanti: 30 }),
+        "Libri/Saghe/L'auberge.epub": await epub({ titolo: "L'auberge", lingua: "fr", frase: FR, paragrafo: FR, quanti: 30 }),
+      };
+      const prima = `window.showDirectoryPicker = async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle("Y", { create: true })).getDirectoryHandle("Libri", { create: true });`;
+      const pc = await dispositivo(browser, { prima });
+      // la Manutenzione sta con la biblioteca: un libro qualunque
+      await importa(pc.p, "La nebbia.epub", await epub(), "application/epub+zip");
+      await pc.p.evaluate(async (libri) => {
+        const y = await (await navigator.storage.getDirectory()).getDirectoryHandle("Y", { create: true });
+        for (const [via, byte] of Object.entries(libri)) {
+          const pezzi = via.split("/");
+          let d = y;
+          for (const c of pezzi.slice(0, -1)) d = await d.getDirectoryHandle(c, { create: true });
+          const w = await (await d.getFileHandle(pezzi.at(-1), { create: true })).createWritable();
+          await w.write(new Uint8Array(byte));
+          await w.close();
+        }
+      }, Object.fromEntries(Object.entries(libri).map(([k, v]) => [k, [...v]])));
+      await pc.p.getByRole("button", { name: /Manutenzione/ }).first().click();
+      await pc.p.getByRole("button", { name: "🌍 Lingue dei libri di una cartella" }).click();
+      const frase = await finche(() => testoAvviso(pc.p, /^Guardati 3 libri/), 30000, "il rapporto delle lingue non si vede");
+      if (frase !== "Guardati 3 libri: 2 sono in altre lingue (francese 1, un'altra lingua 1).") throw new Error(`il rapporto: ${frase}`);
+      const righe = await pc.p.locator("li").allInnerTexts();
+      const gospoda = righe.find((t) => /Gospoda/.test(t)) || "";
+      if (!/Libri \/ Saghe/.test(gospoda) || !/il file dice inglese/.test(gospoda)) throw new Error(`la riga del polacco: ${gospoda}`);
+      if (righe.some((t) => /La locanda/.test(t))) throw new Error("l'italiano dichiarato inglese è fra le altre lingue");
+
+      // sul tablet: i romanzi col file qui, niente cartelle
+      const tab = await dispositivo(browser, { misura: TABLET });
+      await tab.p.goto(URL_APP);
+      await tab.p.getByRole("button", { name: "Libreria" }).first().click();
+      await importa(tab.p, "L'auberge.epub", libri["Libri/Saghe/L'auberge.epub"], "application/epub+zip");
+      await importa(tab.p, "La locanda.epub", libri["Libri/La locanda.epub"], "application/epub+zip");
+      await tab.p.getByRole("button", { name: /Manutenzione/ }).first().click();
+      if (await tab.p.getByRole("button", { name: "🌍 Lingue dei libri di una cartella" }).count()) throw new Error("sul tablet il controllo chiede una cartella");
+      await tab.p.getByRole("button", { name: "🌍 Libri in altre lingue" }).click();
+      const sulTablet = await finche(() => testoAvviso(tab.p, /^Guardati 2 libri/), 30000, "il rapporto delle lingue del tablet non si vede");
+      if (sulTablet !== "Guardati 2 libri: uno è in altre lingue (francese 1).") throw new Error(`il rapporto del tablet: ${sulTablet}`);
+      return { guasti: [...pc.guasti, ...tab.guasti], nota: `${frase} · tablet: ${sulTablet}` };
+    },
+  },
+  {
     // chiesto dal lettore: «mi sembra di aver letto di più di quanto dici».
     // Il tempo di lettura butta i tratti oltre i 4 minuti fra due voltate, e
     // prima di cambiare la regola si misura quanto si butta: il rapporto dei
