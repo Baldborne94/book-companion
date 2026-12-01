@@ -10,7 +10,7 @@ import { creaSala, webglPossibile } from "../lib/sala3d.js";
 import { annotaErrore } from "../lib/registro.js";
 import { vocePerVisita, segnaVisita } from "../lib/fotogrammiSala.js";
 import Levetta from "./Levetta.jsx";
-import { suoniAccesi, segnaSuoni } from "../lib/suoniSala.js";
+import { suoniAccesi, segnaSuoni, sorgenteDelSuono } from "../lib/suoniSala.js";
 import { sguardoDellaLevetta } from "../lib/levetta.js";
 import { getProgress, getStatus, getFinished } from "../lib/library.js";
 import { statisticheSala, statisticheWarhammer, statisticheManga, FUMETTI_SINGOLI } from "../lib/statisticheSala.js";
@@ -625,7 +625,7 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
                 <div>
                   <button style={principale} onClick={entra}>{entrato ? "Riprendi" : "Entra"}</button>
                 </div>
-                {p.stanza === STANZA.libri && (
+                {sorgenteDelSuono(p) && (
                   <div style={{ marginTop: 16 }}>
                     <button
                       style={tasto}
