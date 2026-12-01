@@ -33,7 +33,7 @@ const AMBIENTE = new Set([
   "localStorage", "sessionStorage", "indexedDB", "IDBKeyRange", "caches", "crypto",
   "fetch", "Request", "Response", "Headers", "FormData", "Blob", "File",
   "FileReader", "URL", "URLSearchParams", "AbortController", "Image",
-  "Audio", "Event", "CustomEvent", "MutationObserver", "ResizeObserver",
+  "Audio", "AudioContext", "Event", "CustomEvent", "MutationObserver", "ResizeObserver",
   "IntersectionObserver", "Worker", "FileReaderSync", "XMLHttpRequest", "self", "requestAnimationFrame", "cancelAnimationFrame",
   "getComputedStyle", "matchMedia", "alert", "confirm", "prompt",
   "HTMLElement", "Node", "Range", "Selection", "DOMParser", "XMLSerializer",
