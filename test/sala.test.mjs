@@ -40,6 +40,9 @@ import {
   STANZA,
   decoriSovrapposti,
   NOMI_DELLE_STANZE,
+  ombreDelPavimento,
+  nelMondo,
+  OMBRA,
   CORSIA,
   LATI_WARHAMMER,
   ROMANZI_A_SE,
@@ -929,6 +932,21 @@ export default async function (t) {
       const s0 = arcoDi(porta.x, porta.z);
       const vicini = ro.decori.filter((d) => d.cosa !== "porta" && d.cosa !== "insegna" && Math.abs(d.x - s0) < 2.5);
       t.eq("la porta di Warhammer ha uno stendardo per metà, il 40K a sinistra di chi la guarda", vicini.map((d) => `${d.cosa}${d.meta}@${Math.sign(d.x - s0)}`).sort().join(), "stendardo-1@1,stendardo1@-1");
+    }
+    // LE OMBRE SUL PAVIMENTO della sala dei Libri: una per scaffale, una
+    // per mobile, nessuna davanti al fuoco, tutte dentro la stanza
+    {
+      const q = pianta(biblioteca(), "genere", STANZA.libri);
+      const o = ombreDelPavimento(q);
+      const mobili = q.ostacoli.filter((x) => x.arredo && x.arredo !== "camino");
+      t.eq("un'ombra per scaffale e una per mobile", o.rett.length, q.moduli.length + mobili.length);
+      const camino = q.ostacoli.find((x) => x.arredo === "camino");
+      t.c("niente ombra davanti al fuoco", !camino || !o.rett.some((r) => r.x0 < (camino.x0 + camino.x1) / 2 && r.x1 > (camino.x0 + camino.x1) / 2 && r.z0 < camino.z1 + 0.5 && r.z1 > camino.z1), "");
+      t.c("l'ombra di uno scaffale gli sta sotto e lo supera di poco", q.moduli.every((m) => {
+        const a = nelMondo(m, SCAFFALE.largo / 2, 0, SCAFFALE.fondo / 2);
+        return o.rett.some((r) => r.forza === OMBRA.scaffale && r.x0 < a.x && a.x < r.x1 && r.z0 < a.z && a.z < r.z1 && r.x1 - r.x0 <= Math.max(SCAFFALE.largo, SCAFFALE.fondo) + 0.3);
+      }), "");
+      t.c("gli scaffali più scuri dei mobili, e i muri sfumano", OMBRA.scaffale > OMBRA.arredo && o.muro > 0 && o.bordo > 0, "");
     }
     // OGNI STANZA HA LA SUA ENTRATA (il lettore: «puoi mettere per ogni
     // stanza una sua entrata in tema e caratteristica»): ai lati di ogni

@@ -32,6 +32,10 @@ export async function renderPdfThumbDa(blob) {
   return disegnaPrima(apriAIntervalli(blob).promise);
 }
 
+// lo stesso PDF a intervalli, aperto per chi ne legge qualche pagina (le
+// lingue dei libri, `lingue.js`): chi lo apre lo chiude con `chiudiPdf`
+export const apriPdfDa = (blob) => apriAIntervalli(blob).promise;
+
 function apriAIntervalli(blob) {
   const trasporto = new pdfjs.PDFDataRangeTransport(blob.size, null);
   const chiedi = (da, a) =>

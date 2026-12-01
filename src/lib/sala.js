@@ -726,6 +726,24 @@ export function nelMondo(modulo, lx, ly, lz) {
   return { x: modulo.x + s * lx, y: ly, z: modulo.z + s * lz };
 }
 
+// LE OMBRE SUL PAVIMENTO (il lettore, sulle stanze: «se voglio che siano
+// reali e ti diano la giusta sensazione quando entri»): dove la luce non
+// arriva il pavimento e' piu' scuro, sotto gli scaffali, sotto i mobili e
+// lungo i muri. Si calcolano una volta dalla pianta e la scena le dipinge su
+// una tela sola (un'ombra vera, calcolata a ogni fotogramma, il tablet non
+// la reggerebbe). Il camino no: davanti al fuoco c'e' luce.
+export const OMBRA = { scaffale: 0.7, arredo: 0.45, muro: 0.5, bordo: 0.7, sporge: 0.1 };
+export function ombreDelPavimento(p) {
+  const rett = [];
+  const scatola = (a, b, forza) => rett.push({ x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z), forza });
+  for (const m of p.moduli || []) scatola(nelMondo(m, -OMBRA.sporge, 0, -OMBRA.sporge), nelMondo(m, SCAFFALE.largo + OMBRA.sporge, 0, SCAFFALE.fondo + OMBRA.sporge), OMBRA.scaffale);
+  for (const o of p.ostacoli || []) {
+    if (!o.arredo || o.arredo === "camino") continue;
+    rett.push({ x0: o.x0 - OMBRA.sporge, x1: o.x1 + OMBRA.sporge, z0: o.z0 - OMBRA.sporge, z1: o.z1 + OMBRA.sporge, forza: OMBRA.arredo });
+  }
+  return { rett, muro: OMBRA.muro, bordo: OMBRA.bordo };
+}
+
 // dove sta un libro, nel mondo: il centro e le sue tre misure
 export function postoDelLibro(modulo, libro) {
   const lx = SCAFFALE.fianco + libro.x + libro.spesso / 2;

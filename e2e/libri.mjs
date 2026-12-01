@@ -98,7 +98,7 @@ export async function fumetto({ prima = null, info = null } = {}) {
 
 export const FRASE = "La nebbia saliva dal fiume e copriva le strade di Ankh-Morpork.";
 
-export async function epub({ titolo = "La nebbia", autore = "Autore di Prova", frase = FRASE, lingua = "it", quanti = 12, rientri = false, copertina = null } = {}) {
+export async function epub({ titolo = "La nebbia", autore = "Autore di Prova", frase = FRASE, lingua = "it", quanti = 12, rientri = false, copertina = null, paragrafo = null } = {}) {
   const zip = new JSZip();
   zip.file("mimetype", "application/epub+zip", { compression: "STORE" });
   zip.file(
@@ -113,7 +113,7 @@ export async function epub({ titolo = "La nebbia", autore = "Autore di Prova", f
     "OEBPS/nav.xhtml",
     `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Indice</title></head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">Uno</a></li></ol></nav></body></html>`
   );
-  const paragrafi = Array.from({ length: quanti }, (_, i) => `<p>${i === 0 ? frase : `Paragrafo ${i + 1} della prova, con abbastanza parole da fare una riga intera sulla pagina.`}</p>`).join("");
+  const paragrafi = Array.from({ length: quanti }, (_, i) => `<p>${i === 0 ? frase : paragrafo || `Paragrafo ${i + 1} della prova, con abbastanza parole da fare una riga intera sulla pagina.`}</p>`).join("");
   zip.file(
     "OEBPS/c1.xhtml",
     `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Uno</title>${rientri ? "<style>p { text-indent: 1.5em; margin: 0 }</style>" : ""}</head><body><h1>Capitolo uno</h1>${paragrafi}</body></html>`
