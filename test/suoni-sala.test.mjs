@@ -25,7 +25,7 @@ export default async (t) => {
   segnaSuoni(true, st);
   t.c("e si riaccendono", suoniAccesi(st), "");
   // dove suona ogni stanza: il camino dei Libri, la finestra tonda dei Manga,
-  // il neon della fumetteria, i tavoli da gioco di Warhammer;
+  // il neon della fumetteria, i tavoli da gioco di Warhammer, l'albero della rotonda;
   // le altre stanze non hanno una voce loro
   const libri = pianta([], "saga", STANZA.libri);
   const manga = pianta([], "saga", STANZA.manga);
@@ -47,5 +47,9 @@ export default async (t) => {
   t.eq("e lontano si conta dal più vicino", distanzaDalSuono(dadi, a.x + 1, a.z), 1);
   t.eq("una voce sola si conta dal suo punto", distanzaDalSuono({ x: 0, z: 0 }, 3, 4), 5);
   t.eq("senza voce si è lontanissimi", distanzaDalSuono(null, 0, 0), Infinity);
-  t.eq("la rotonda zitta", sorgenteDelSuono(pianta([], "saga", STANZA.biblioteca)), null);
+  // e nella rotonda le pagine all'albero dei libri, al centro
+  const ro = pianta([], "saga", STANZA.biblioteca);
+  t.eq("nella rotonda le pagine, all'albero dei libri", JSON.stringify(sorgenteDelSuono(ro)), JSON.stringify({ voce: "pagine", x: ro.cerchio.x, z: ro.cerchio.z }));
+  t.eq("e nessuna stanza senza voce", [STANZA.libri, STANZA.manga, STANZA.fumetti, STANZA.warhammer, STANZA.biblioteca].filter((s) => !sorgenteDelSuono(pianta([], "saga", s))).length, 0);
+  t.eq("una pianta senza niente è zitta", sorgenteDelSuono({ decori: [], arredi: [] }), null);
 };

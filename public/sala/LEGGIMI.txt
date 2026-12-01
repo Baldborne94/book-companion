@@ -1,12 +1,13 @@
-Trame della sala dei Libri, della stanza dei Manga, della fumetteria e della stanza di Warhammer, da Poly Haven (https://polyhaven.com), licenza CC0
+Trame della rotonda, della sala dei Libri, della stanza dei Manga, della fumetteria e della stanza di Warhammer, da Poly Haven (https://polyhaven.com), licenza CC0
 (pubblico dominio), ridotte e ricompresse per l'app:
 
 - parquet.jpg: «Herringbone Parquet»
   (foto di Sergej Majboroda, elaborazione di Jenelle van Heerden)
-- pietra.jpg: «Medieval Blocks 03» (Rob Tuytel)
+- pietra.jpg: «Medieval Blocks 03» (Rob Tuytel), anche sul muro tondo della rotonda
 - tatami.jpg: «Tatami Mat» (Charlotte Baglioni)
 - cedro.jpg: «Japanese Cedar Planks» (scansione di Charlotte Baglioni, elaborazione di Rico Cilliers)
 - mattoni.jpg: «Red Brick 03» (Rob Tuytel)
 - scacchi.jpg: «Checkered Pavement Tiles» (Amal Kumar), in bianco e nero
 - assi-nere.jpg: «Black Painted Planks» (Dimitrios Savva)
 - cemento.jpg: «Concrete Floor Worn 001» (foto di Dimitrios Savva, elaborazione di Rico Cilliers)
+- monastero.jpg: «Monastery Stone Floor» (Amal Kumar)

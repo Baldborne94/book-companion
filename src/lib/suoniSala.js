@@ -9,7 +9,9 @@
 // tanto sfrigola, e il fruscio di un vecchio giradischi (il lettore: «passa
 // alla fumetteria con luce e suono»); nel negozio di Warhammer i dadi che
 // rotolano sui tavoli da gioco e il ronzio leggero delle luci (il lettore:
-// «passa alla stanza di Warhammer con luce e suono»).
+// «passa alla stanza di Warhammer con luce e suono»); nella rotonda le
+// pagine che si sfogliano all'albero dei libri e il vento sotto la cupola (il
+// lettore: «passa alla rotonda con luce e suono»).
 // Sono fatti dal codice con l'audio del browser (rumore filtrato e piccoli
 // schiocchi), niente file da scaricare: la sala si apre senza rete. Bassi
 // di natura, piu' bassi ancora sotto la musica del lettore, zitti a sala
@@ -53,6 +55,8 @@ export function sorgenteDelSuono(p) {
   // si sentono dal piu' vicino
   const tavoli = (p?.arredi || []).filter((a) => a.tipo === "campo40k" || a.tipo === "campoFantasy");
   if (tavoli.length) return { voce: "dadi", x: tavoli[0].x, z: tavoli[0].z, punti: tavoli.map(({ x, z }) => ({ x, z })) };
+  // nella rotonda le pagine che si sfogliano all'albero dei libri, al centro
+  if (p?.cerchio) return { voce: "pagine", x: p.cerchio.x, z: p.cerchio.z };
   return null;
 }
 
@@ -112,7 +116,8 @@ function rumoreBianco(ctx, secondi = 2) {
 // vicino, tre parziali di campana ogni tanto; il fondo la pioggia, rumore
 // filtrato con le gocce) o «neon» (il ronzio dell'insegna e i suoi sfrigolii
 // vicino; il fondo un giradischi) o «dadi» (i tiri ai tavoli da gioco
-// vicino; il fondo l'aria e le luci del negozio)
+// vicino; il fondo l'aria e le luci del negozio) o «pagine» (le pagine
+// sfogliate all'albero vicino; il fondo il vento sotto la cupola)
 export function creaSuoni(ctx, voce = "camino") {
   const uscita = ctx.createGain();
   uscita.gain.value = 1;
@@ -239,6 +244,46 @@ export function creaSuoni(ctx, voce = "camino") {
       }
     };
     avanti = ctx.currentTime + 3 + Math.random() * 5;
+  } else if (voce === "pagine") {
+    // il vento sotto la cupola: un fruscio basso che sale e scende piano
+    const vento = ctx.createGain();
+    vento.gain.value = 0.7;
+    vento.connect(fondo);
+    sorgenti.push(ciclo(rumoreMarrone(ctx), vento, "lowpass", 380), ciclo(rumoreBianco(ctx), vento, "bandpass", 650, 0.6));
+    const onda = ctx.createOscillator();
+    onda.frequency.value = 0.07;
+    const quanto = ctx.createGain();
+    quanto.gain.value = 0.35;
+    onda.connect(quanto).connect(vento.gain);
+    onda.start();
+    sorgenti.push(onda);
+    // una pagina che si volta: un soffio di carta che sale, poi si posa
+    const carta = rumoreBianco(ctx, 1);
+    const volta = (t) => {
+      const s = ctx.createBufferSource();
+      s.buffer = carta;
+      const banda = ctx.createBiquadFilter();
+      banda.type = "bandpass";
+      banda.Q.value = 0.9;
+      banda.frequency.setValueAtTime(900, t);
+      banda.frequency.exponentialRampToValueAtTime(3200 + Math.random() * 1500, t + 0.12);
+      banda.frequency.exponentialRampToValueAtTime(1400, t + 0.3);
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(0, t);
+      e.gain.linearRampToValueAtTime(0.35 + Math.random() * 0.25, t + 0.04);
+      e.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      s.connect(banda).connect(e).connect(vicino);
+      s.start(t, Math.random() * 0.5, 0.4);
+    };
+    programma = () => {
+      while (avanti < ctx.currentTime + 0.5) {
+        // qualcuno sfoglia: da una a tre pagine, poi da quattro a dodici secondi
+        const pagine = 1 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < pagine; i++) volta(avanti + i * (0.35 + Math.random() * 0.5));
+        avanti += 4 + Math.random() * 8;
+      }
+    };
+    avanti = ctx.currentTime + 1.5 + Math.random() * 3;
   } else if (voce === "dadi") {
     // il fondo del negozio: l'aria e il ronzio delle luci a tubo, bassi
     sorgenti.push(ciclo(rumoreMarrone(ctx), fondo, "lowpass", 260));

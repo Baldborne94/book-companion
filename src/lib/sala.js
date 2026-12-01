@@ -731,17 +731,20 @@ export function nelMondo(modulo, lx, ly, lz) {
 // arriva il pavimento e' piu' scuro, sotto gli scaffali, sotto i mobili e
 // lungo i muri. Si calcolano una volta dalla pianta e la scena le dipinge su
 // una tela sola (un'ombra vera, calcolata a ogni fotogramma, il tablet non
-// la reggerebbe). Il camino no: davanti al fuoco c'e' luce.
+// la reggerebbe). Il camino e i bracieri no: accanto al fuoco c'e' luce.
+// Nella rotonda il muro e' tondo, e l'ombra lungo il muro lo segue (`tondo`,
+// il raggio).
 export const OMBRA = { scaffale: 0.7, arredo: 0.45, muro: 0.5, bordo: 0.7, sporge: 0.1 };
+const ACCESI = new Set(["camino", "braciere"]);
 export function ombreDelPavimento(p) {
   const rett = [];
   const scatola = (a, b, forza) => rett.push({ x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z), forza });
   for (const m of p.moduli || []) scatola(nelMondo(m, -OMBRA.sporge, 0, -OMBRA.sporge), nelMondo(m, SCAFFALE.largo + OMBRA.sporge, 0, SCAFFALE.fondo + OMBRA.sporge), OMBRA.scaffale);
   for (const o of p.ostacoli || []) {
-    if (!o.arredo || o.arredo === "camino") continue;
+    if (!o.arredo || ACCESI.has(o.arredo)) continue;
     rett.push({ x0: o.x0 - OMBRA.sporge, x1: o.x1 + OMBRA.sporge, z0: o.z0 - OMBRA.sporge, z1: o.z1 + OMBRA.sporge, forza: OMBRA.arredo });
   }
-  return { rett, muro: OMBRA.muro, bordo: OMBRA.bordo };
+  return { rett, muro: OMBRA.muro, bordo: OMBRA.bordo, tondo: p.cerchio ? p.cerchio.r : 0 };
 }
 
 // dove sta un libro, nel mondo: il centro e le sue tre misure
