@@ -52,7 +52,7 @@ import {
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { impagina, FIRMA_DEL_RETRO } from "./retroSala.js";
 import { toccoBreve } from "./levetta.js";
-import { creaSuoni, guadagni, sorgenteDelSuono } from "./suoniSala.js";
+import { creaSuoni, distanzaDalSuono, guadagni, sorgenteDelSuono } from "./suoniSala.js";
 import { risoluzioneDiPartenza, risoluzioneRicordata, ricordaRisoluzione, prossimaRisoluzione, FINESTRA as FINESTRA_RISOLUZIONE } from "./risoluzioneSala.js";
 import {
   SCAFFALE,
@@ -1357,8 +1357,16 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       mat.needsUpdate = true;
     });
   } else if (wh) {
-    // il pavimento grigio del negozio
-    piano(larga, lunga, tieni(new MeshStandardMaterial({ color: new Color("#5a5a60"), roughness: 0.55, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
+    // il pavimento grigio del negozio: il cemento lisciato vero (Poly Haven,
+    // CC0), segnato dai passi; finche' non arriva resta il grigio pieno
+    const mat = tieni(new MeshStandardMaterial({ color: new Color("#5a5a60"), roughness: 0.55, metalness: 0 }));
+    matPavimento = mat;
+    piano(larga, lunga, mat, 0, 0, zMezzo, -Math.PI / 2, 0);
+    tramaVera("cemento", [larga / 3, lunga / 3], (t) => {
+      mat.map = t;
+      mat.color.setRGB(0.95, 0.95, 1);
+      mat.needsUpdate = true;
+    });
   } else if (lb) {
     // IL PARQUET A SPINA DI PESCE della biblioteca del mago, una trama vera
     // (Poly Haven, CC0, `public/sala/`): finche' non arriva
@@ -1378,10 +1386,17 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     // nella fumetteria i mattoni, una trama per muro (larghezze diverse)
     const mat = (lungo) => {
       if (wh) {
+        // le assi nere vere (Poly Haven, CC0), verniciate e consumate;
+        // finche' non arrivano restano le doghe disegnate
         const t = tieni(tramaDoghe());
         t.anisotropy = anis;
         t.repeat.set(lungo / 2, SOFFITTO / 2);
-        return tieni(new MeshLambertMaterial({ map: t }));
+        const m = tieni(new MeshLambertMaterial({ map: t }));
+        tramaVera("assi-nere", [lungo / 1.6, SOFFITTO / 1.6], (v) => {
+          m.map = v;
+          m.needsUpdate = true;
+        });
+        return m;
       }
       if (mg) {
         // il cedro giapponese sopra gli shoji, a doghe verticali (Poly Haven, CC0)
@@ -2971,13 +2986,13 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
   }
 
-  // IL PAVIMENTO VISSUTO della sala dei Libri, del tatami dei Manga e degli scacchi della fumetteria: le ombre dove la luce non
+  // IL PAVIMENTO VISSUTO della sala dei Libri, del tatami dei Manga, degli scacchi della fumetteria e del cemento del negozio: le ombre dove la luce non
   // arriva (`ombreDelPavimento` della pianta: sotto gli scaffali, i mobili,
   // lungo i muri), dipinte una volta su una tela sfumata. Un piano solo sul
   // pavimento, e nessuna ombra calcolata a ogni fotogramma. Le pozze di luce
   // calda sotto i lampadari erano una seconda tela: costavano mezzo decimo
   // di fotogramma e le luci vere le fanno gia'.
-  if (lb || mg || fu) {
+  if (lb || mg || fu || wh) {
     const { rett, muro, bordo } = ombreDelPavimento(p);
     const scala = Math.min(40, 1024 / Math.max(larga, lunga));
     const cw = Math.ceil(larga * scala);
@@ -3040,7 +3055,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   };
   const regolaSuoni = (zitti = false) => {
     if (!suoni) return;
-    const distanza = Math.hypot(pos.x - sorgente.x, pos.z - sorgente.z);
+    const distanza = distanzaDalSuono(sorgente, pos.x, pos.z);
     suoni.regola(guadagni({ distanza, musica: !!suono.musica?.(), acceso: !!suono.acceso?.(), ferma: zitti, nascosta: document.hidden }));
   };
   const alCambioVista = () => regolaSuoni(quadro == null);

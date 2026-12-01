@@ -7,7 +7,9 @@
 // pioggia leggera sul tetto (il lettore: «passa alla stanza dei manga con
 // luce e suono»); nella fumetteria il ronzio dell'insegna al neon, che ogni
 // tanto sfrigola, e il fruscio di un vecchio giradischi (il lettore: «passa
-// alla fumetteria con luce e suono»).
+// alla fumetteria con luce e suono»); nel negozio di Warhammer i dadi che
+// rotolano sui tavoli da gioco e il ronzio leggero delle luci (il lettore:
+// «passa alla stanza di Warhammer con luce e suono»).
 // Sono fatti dal codice con l'audio del browser (rumore filtrato e piccoli
 // schiocchi), niente file da scaricare: la sala si apre senza rete. Bassi
 // di natura, piu' bassi ancora sotto la musica del lettore, zitti a sala
@@ -47,7 +49,17 @@ export function sorgenteDelSuono(p) {
   if (finestra) return { voce: "pioggia", x: finestra.x, z: p.confini.z0 + 0.3 };
   const neon = decori.find((d) => d.cosa === "neon");
   if (neon) return { voce: "neon", x: neon.x, z: p.confini.z0 + 0.3 };
+  // nel negozio di Warhammer i dadi sui tavoli da gioco, uno per meta':
+  // si sentono dal piu' vicino
+  const tavoli = (p?.arredi || []).filter((a) => a.tipo === "campo40k" || a.tipo === "campoFantasy");
+  if (tavoli.length) return { voce: "dadi", x: tavoli[0].x, z: tavoli[0].z, punti: tavoli.map(({ x, z }) => ({ x, z })) };
   return null;
+}
+
+// quanto si e' lontani dalla voce: dal suo punto, o dal piu' vicino dei suoi
+export function distanzaDalSuono(sorgente, x, z) {
+  if (!sorgente) return Infinity;
+  return Math.min(...(sorgente.punti || [sorgente]).map((q) => Math.hypot(x - q.x, z - q.z)));
 }
 
 export function suoniAccesi(st = globalThis.localStorage) {
@@ -99,7 +111,8 @@ function rumoreBianco(ctx, secondi = 2) {
 // schiocchi a caso; il fondo un fruscio piu' basso) o «pioggia» (il furin
 // vicino, tre parziali di campana ogni tanto; il fondo la pioggia, rumore
 // filtrato con le gocce) o «neon» (il ronzio dell'insegna e i suoi sfrigolii
-// vicino; il fondo un giradischi)
+// vicino; il fondo un giradischi) o «dadi» (i tiri ai tavoli da gioco
+// vicino; il fondo l'aria e le luci del negozio)
 export function creaSuoni(ctx, voce = "camino") {
   const uscita = ctx.createGain();
   uscita.gain.value = 1;
@@ -226,6 +239,60 @@ export function creaSuoni(ctx, voce = "camino") {
       }
     };
     avanti = ctx.currentTime + 3 + Math.random() * 5;
+  } else if (voce === "dadi") {
+    // il fondo del negozio: l'aria e il ronzio delle luci a tubo, bassi
+    sorgenti.push(ciclo(rumoreMarrone(ctx), fondo, "lowpass", 260));
+    const tubi = ctx.createOscillator();
+    tubi.frequency.value = 100;
+    const pianoTubi = ctx.createGain();
+    pianoTubi.gain.value = 0.08;
+    tubi.connect(pianoTubi).connect(fondo);
+    tubi.start();
+    sorgenti.push(tubi);
+    // un dado che batte sul tavolo: uno schiocco corto e un tocco di legno
+    const colpo = schiocco(ctx);
+    const batte = (t, forza) => {
+      const s = ctx.createBufferSource();
+      s.buffer = colpo;
+      s.playbackRate.value = 2.5 + Math.random() * 2;
+      const banda = ctx.createBiquadFilter();
+      banda.type = "bandpass";
+      banda.frequency.value = 2200 + Math.random() * 2200;
+      banda.Q.value = 2;
+      const g = ctx.createGain();
+      g.gain.value = forza;
+      s.connect(banda).connect(g).connect(vicino);
+      s.start(t);
+      const o = ctx.createOscillator();
+      o.frequency.value = 900 + Math.random() * 700;
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(0, t);
+      e.gain.linearRampToValueAtTime(forza * 0.25, t + 0.002);
+      e.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+      o.connect(e).connect(vicino);
+      o.start(t);
+      o.stop(t + 0.05);
+    };
+    programma = () => {
+      while (avanti < ctx.currentTime + 0.5) {
+        // un tiro: da due a sei dadi che rimbalzano, ognuno coi suoi colpi
+        // sempre piu' fitti e piu' piano, poi da sei a diciotto secondi
+        const dadi = 2 + Math.floor(Math.random() * 5);
+        for (let d = 0; d < dadi; d++) {
+          let t = avanti + Math.random() * 0.12;
+          let passo = 0.11 + Math.random() * 0.06;
+          let forza = 0.5 + Math.random() * 0.4;
+          for (let k = 0; k < 5; k++) {
+            batte(t, forza);
+            t += passo;
+            passo *= 0.62;
+            forza *= 0.55;
+          }
+        }
+        avanti += 6 + Math.random() * 12;
+      }
+    };
+    avanti = ctx.currentTime + 2 + Math.random() * 4;
   } else {
     const marrone = rumoreMarrone(ctx);
     sorgenti.push(ciclo(marrone, vicino, "lowpass", 520), ciclo(marrone, fondo, "lowpass", 160));
