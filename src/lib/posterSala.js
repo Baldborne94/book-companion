@@ -44,29 +44,3 @@ export async function posterDellaStanza({ lati = [], scelte40k = [], scelteFanta
   }
   return risultato;
 }
-
-// NEL NEGOZIO DI MINIATURE le cornici sono di due tipi (`tipi`: «poster» sui
-// muri, «scatola» in cima agli scaffali), e ognuno ha le sue scelte per
-// meta' (`scelte[tipo][lato]`); dopo le scelte, le copertine: i poster dal
-// primo libro, le scatole dall'ultimo, cosi' la stessa copertina non sta su
-// un poster e su una scatola accanto. `arrivato` dice l'indice vero.
-export async function immaginiPerTipo({ lati = [], tipi = [], scelte = {}, libri40k = [], libriFantasy = [], copertina, arrivato = null }) {
-  const out = lati.map(() => null);
-  const tipoDi = (i) => tipi[i] || "poster";
-  for (const tipo of [...new Set(lati.map((_, i) => tipoDi(i)))]) {
-    const idx = lati.map((_, i) => i).filter((i) => tipoDi(i) === tipo);
-    const giro = tipo === "poster" ? (x) => x : (x) => [...x].reverse();
-    const sc = scelte[tipo] || {};
-    const r = await posterDellaStanza({
-      lati: idx.map((i) => lati[i]),
-      scelte40k: sc[-1] || [],
-      scelteFantasy: sc[1] || [],
-      libri40k: giro(libri40k),
-      libriFantasy: giro(libriFantasy),
-      copertina,
-      arrivato: arrivato && ((k, url) => arrivato(idx[k], url)),
-    });
-    r.forEach((url, k) => (out[idx[k]] = url));
-  }
-  return out;
-}

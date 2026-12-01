@@ -444,7 +444,7 @@ export const TEMI_WARHAMMER = {
   // IL NEGOZIO DI MINIATURE (il lettore: «riesci a farmi la stanza che
   // somigli un po' a un Games Workshop?», tenendo le due meta'): pareti nere
   // a doghe, scaffali neri, luce bianca; ogni meta' ha il suo colore sulla
-  // fascia in alto, sugli stendardi e sulle scatole (nessun marchio, nessuna
+  // fascia in alto e sugli stendardi (nessun marchio, nessuna
   // immagine ufficiale: l'app e' pubblica)
   // il 40K a sinistra: il rosso
   [-1]: { luce: "#f2f2ff", panno: ["#b3121f", "#4a070c"], metallo: "#c8102e", muro: "#141416", pietra: "#2a2a2e", legno: [0.13, 0.13, 0.14], fuoco: "#ffffff", brace: "#ffffff", fascia: "#b3121f" },
@@ -2401,7 +2401,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   // lettore: «questi rettangoli un po' così non mi fanno impazzire»)
   // `piatto`: coricato sul tavolo e girato di `giro`; se no in piedi, voltato
   // di `ry` e piegato indietro di `rx`
-  function albo({ x, y, z, w, h, piatto = false, giro = 0, ry = 0, rx = 0, lato = 0, tipo = "poster" }) {
+  function albo({ x, y, z, w, h, piatto = false, giro = 0, ry = 0, rx = 0, lato = 0 }) {
     const g = new Group();
     const mat = tieni(new MeshBasicMaterial({ color: new Color(0.95, 0.95, 0.95), toneMapped: false, side: DoubleSide }));
     const tavola = new Mesh(geoQuadro, mat);
@@ -2414,7 +2414,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     else g.rotation.set(rx, ry, 0, "YXZ");
     g.visible = false;
     scena.add(g);
-    cornici.push({ g, mat, w, h, tavola, bordo, lato, tipo, margine: 0.012 });
+    cornici.push({ g, mat, w, h, tavola, bordo, lato, margine: 0.012 });
   }
   const matCuoio = CUOI.map((c) => tieni(new MeshStandardMaterial({ color: new Color(c), roughness: 0.6, metalness: 0 })));
   const geoTomo = tieni(new BoxGeometry(1, 1, 1));
@@ -2990,43 +2990,6 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   }
   let portaPassata = false;
 
-  // LE SCATOLE DEL NEGOZIO in cima agli scaffali (il lettore: «scatole con i
-  // disegni delle fazioni»): due per scaffale, i colori delle fazioni della
-  // sua meta' sui fianchi e sul fronte l'immagine che il lettore ha scelto
-  // per le scatole, se no la copertina di un suo libro (i disegni veri delle
-  // fazioni sono marchi: l'app e' pubblica e non li porta). I corpi sono una
-  // geometria sola; un fronte senza immagine resta il colore della scatola
-  if (wh) {
-    const FAZIONI = { [-1]: ["#b3121f", "#1d3f8a", "#2a2a2e", "#3a6a2a", "#c8a23a", "#5a2a6a"], [1]: ["#1f6b3a", "#7a2a8a", "#8a5a2a", "#2a4a8a", "#a01818", "#b8b8b8"] };
-    const corpi = [];
-    const tinta = new Color();
-    let n = 0;
-    for (const modulo of p.moduli) {
-      for (const lx of [0.27, 0.73]) {
-        const w = 0.36;
-        const h = 0.26;
-        const d = 0.08;
-        const c = nelMondo(modulo, lx, SCAFFALE.alto + h / 2, SCAFFALE.fondo * 0.55);
-        const ry = modulo.giro ? Math.PI : 0;
-        const geo = new BoxGeometry(w, h, d);
-        geo.rotateY(ry);
-        geo.translate(c.x, c.y, c.z);
-        tinta.set(FAZIONI[modulo.lato < 0 ? -1 : 1][n++ % 6]);
-        const col = new Float32Array(geo.attributes.position.count * 3);
-        for (let k = 0; k < geo.attributes.position.count; k++) tinta.toArray(col, k * 3);
-        geo.setAttribute("color", new Float32BufferAttribute(col, 3));
-        corpi.push(geo);
-        // il fronte, un dito davanti, verso la navata
-        const f = nelMondo(modulo, lx, SCAFFALE.alto + h / 2, SCAFFALE.fondo * 0.55 + d / 2 + 0.003);
-        albo({ x: f.x, y: f.y, z: f.z, w: w - 0.04, h: h - 0.04, ry, lato: modulo.lato < 0 ? -1 : 1, tipo: "scatola" });
-      }
-    }
-    if (corpi.length) {
-      scena.add(new Mesh(tieni(mergeGeometries(corpi)), tieni(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 }))));
-      for (const g of corpi) g.dispose();
-    }
-  }
-
   // I POSTER: le immagini arrivano dopo, una per cornice e ognuna appena
   // c'e' (`arrivato`), dentro la sua misura (intere, centrate sul fondo
   // scuro della tavola)
@@ -3054,7 +3017,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       img.src = url;
     };
     Promise.resolve()
-      .then(() => poster(cornici.map((c) => c.lato), (i, url) => !finita && mostra(i, url), cornici.map((c) => c.tipo || "poster")))
+      .then(() => poster(cornici.map((c) => c.lato), (i, url) => !finita && mostra(i, url)))
       .catch(() => {});
   }
 
