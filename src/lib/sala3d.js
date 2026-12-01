@@ -736,6 +736,30 @@ function tramaTatami() {
   return trama(c);
 }
 
+// IL TATAMI VERO A COPPIE INCROCIATE: la foto ha due stuoie per il lungo che
+// corrono da un capo all'altro, e ripetuta faceva un pavimento a righe (le
+// stuoie senza fine). In una stanza vera le coppie si incrociano: una tela
+// di 3,6 m con quattro quadri, due con le stuoie per il largo e due per il
+// lungo, e la giuntura scura sui capi corti
+function tatamiACoppie(img) {
+  const L = 1024;
+  const q = L / 2;
+  const c = tela(L, L);
+  const g = c.getContext("2d");
+  for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const girata = (i + j) % 2 === 1;
+    g.save();
+    g.translate(i * q + q / 2, j * q + q / 2);
+    if (girata) g.rotate(Math.PI / 2);
+    g.drawImage(img, -q / 2, -q / 2, q, q);
+    g.fillStyle = "rgba(20, 22, 12, 0.55)";
+    g.fillRect(-q / 2, -q / 2, 1.5, q);
+    g.fillRect(q / 2 - 1.5, -q / 2, 1.5, q);
+    g.restore();
+  }
+  return trama(c);
+}
+
 // la finestra tonda di carta, e dietro la luna
 function tramaFinestraTonda() {
   const c = tela(256, 384);
@@ -1307,7 +1331,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     scacchi.repeat.set(larga / 1.2, lunga / 1.2);
     piano(larga, lunga, tieni(new MeshStandardMaterial({ map: scacchi, roughness: 0.35, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
   } else if (mg) {
-    // IL TATAMI vero (Poly Haven, CC0): due stuoie per mattonella da 1,8 m;
+    // IL TATAMI vero (Poly Haven, CC0), a coppie incrociate (`tatamiACoppie`);
     // finche' non arriva resta quello disegnato
     const tatami = tieni(tramaTatami());
     tatami.anisotropy = anis;
@@ -1315,8 +1339,11 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     const mat = tieni(new MeshStandardMaterial({ map: tatami, roughness: 0.9, metalness: 0 }));
     matPavimento = mat;
     piano(larga, lunga, mat, 0, 0, zMezzo, -Math.PI / 2, 0);
-    tramaVera("tatami", [larga / 1.8, lunga / 1.8], (t) => {
-      mat.map = t;
+    tramaVera("tatami", [1, 1], (t) => {
+      const coppie = tieni(tatamiACoppie(t.image));
+      coppie.anisotropy = anis;
+      coppie.repeat.set(larga / 3.6, lunga / 3.6);
+      mat.map = coppie;
       mat.color.setRGB(0.85, 0.82, 0.76);
       mat.needsUpdate = true;
     });
@@ -1352,7 +1379,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
         const m = tieni(new MeshLambertMaterial({ map: intonaco, color: tinta.color.clone() }));
         tramaVera("cedro", [lungo / 1.13, SOFFITTO / 1.13], (t) => {
           m.map = t;
-          m.color.setRGB(0.55, 0.45, 0.38);
+          m.color.setRGB(0.34, 0.31, 0.31);
           m.needsUpdate = true;
         });
         return m;
