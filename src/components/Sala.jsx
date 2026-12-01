@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import { pianta, MODI, modoDellaSala, ricordaModo, STANZA, NOMI_DELLE_STANZE, latoWarhammer } from "../lib/sala.js";
-import { posterDellaStanza, immaginiPerTipo } from "../lib/posterSala.js";
+import { posterDellaStanza } from "../lib/posterSala.js";
 import { POSTI_IMMAGINE, postiDellaStanza, LATO_IMMAGINE_STANZA, immaginiDellaStanza, aggiungiImmagini, togliImmagine, ARRIVATE } from "../lib/immaginiStanza.js";
 import { preparaCopertina } from "../lib/copertina.js";
 import { retroDelLibro } from "../lib/retroSala.js";
@@ -226,12 +226,12 @@ export default function Sala({ books, ferma = false, onClose, onRead, onOpenBook
             poster: !aTema
               ? null
               : warhammer
-              ? (lati, arrivato, tipi) =>
-                  immaginiPerTipo({
+              ? (lati, arrivato) =>
+                  posterDellaStanza({
                     lati,
-                    tipi,
                     arrivato,
-                    scelte: { poster: { [-1]: urlDi("p40k"), [1]: urlDi("pfan") }, scatola: { [-1]: urlDi("s40k"), [1]: urlDi("sfan") } },
+                    scelte40k: urlDi("p40k"),
+                    scelteFantasy: urlDi("pfan"),
                     libri40k: suoi.filter((b) => latoWarhammer(b) === "40k"),
                     libriFantasy: suoi.filter((b) => latoWarhammer(b) === "fantasy"),
                     copertina: (libro) => miniaturaDi(libro),

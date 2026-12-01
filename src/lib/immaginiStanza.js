@@ -26,10 +26,6 @@ export const POSTI_IMMAGINE = [
   { id: "emfan", stanza: "warhammer", nome: "L'emblema del Fantasy", lato: 1, uno: true },
   { id: "p40k", stanza: "warhammer", nome: "I poster del 40K", lato: -1, uno: false },
   { id: "pfan", stanza: "warhammer", nome: "I poster del Fantasy", lato: 1, uno: false },
-  // il fronte delle scatole in cima agli scaffali del negozio (il lettore:
-  // «scatole con i disegni delle fazioni»: i disegni li sceglie lui)
-  { id: "s40k", stanza: "warhammer", nome: "Le scatole del 40K", lato: -1, uno: false },
-  { id: "sfan", stanza: "warhammer", nome: "Le scatole del Fantasy", lato: 1, uno: false },
   { id: "emmanga", stanza: "manga", nome: "L'emblema dei Manga", lato: 0, uno: true },
   { id: "pmanga", stanza: "manga", nome: "I poster dei Manga", lato: 0, uno: false },
   { id: "emlibri", stanza: "libri", nome: "L'emblema della sala dei Libri", lato: 0, uno: true },
@@ -165,9 +161,18 @@ export function pianoImmagini({ voci = [], qui = [], lassu = [] } = {}) {
 
 // IL GIRO, con la rete passata da fuori (`secchio`: elenca, scarica, carica,
 // togli): un intoppo e' di quell'immagine, e si riprova al giro dopo
-export async function giroImmagini({ voci, secchio, deposito = DEPOSITO, arrivate = () => avvisa(ARRIVATE) }) {
+//
+// UN POSTO CHE NON C'E' PIU' (le scatole del negozio, tolte dal lettore:
+// «togli le scatole») lascia le sue immagini senza stanza: diventano lapidi,
+// e se ne vanno da qui, dal secchio e dagli altri dispositivi
+export const senzaPosto = (chiave) => !POSTI_IMMAGINE.some((x) => x.id === postoDi(chiave));
+export async function giroImmagini({ voci: arrivate0, secchio, deposito = DEPOSITO, arrivate = () => avvisa(ARRIVATE), st = globalThis.localStorage, ora = Date.now() }) {
   const lassu = (await secchio.elenca()).map(chiaveDalFile).filter(Boolean);
-  const qui = Object.values(await chiaviDellaStanza(deposito)).flat();
+  const qui = ((await deposito.chiavi(PREFISSO).catch(() => [])) || []).map(String);
+  const vive = new Set(arrivate0.filter((v) => !v.deleted).map(chiaveDellaVoce));
+  const orfane = [...new Set([...qui, ...vive])].filter(senzaPosto);
+  const prima = new Map(arrivate0.map((v) => [chiaveDellaVoce(v), Number(v.updatedAt) || 0]));
+  const voci = orfane.length ? fondiVociStanza(arrivate0, scriviVociStanza(orfane.map((k) => ({ id: idVoce(k), updatedAt: Math.max(ora, (prima.get(k) || 0) + 1), deleted: true })), st)) : arrivate0;
   const piano = pianoImmagini({ voci, qui, lassu });
   const fatto = { scese: 0, salite: 0, tolte: 0 };
   for (const k of piano.scendere) {
