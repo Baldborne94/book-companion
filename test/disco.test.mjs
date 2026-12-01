@@ -695,5 +695,65 @@ export default async (t) => {
   const s14b = await svuotaConvertiti(await cbrNeiConvertiti(r14, await elencaDisco(r14)), r14);
   t.c("vuota, la cartella se ne va", s14b.tolti === 1 && !s14b.restano && !(await voci(r14)).some((x) => x.startsWith(CBR_CONVERTITI)) && !r14.dentro.has(CBR_CONVERTITI));
   t.eq("senza la cartella, niente da dire", await cbrNeiConvertiti(cartella("book-companion"), []), null);
+
+  // IL RAPPORTO DEL PRIMO DICEMBRE, coi nomi veri del lettore
+  const r15 = cartella("book-companion");
+  await metti(r15, "#recycle/Manga/Kagurabachi/Kagurabachi 066.cbz", 66);
+  await metti(r15, "#recycle/Manga/Kagurabachi/Kagurabachi 999.cbz", 99);
+  await metti(r15, "#recycle/Libri/Tolkienverse/The Hobbit (J.R.R. TOLKIEN) (z-library.sk, 1lib.sk, z-lib.sk).epub", 0);
+  await metti(r15, "Manga/Kagurabachi/@eaDir/Kagurabachi 067.cbz", 67);
+  await metti(r15, "Manga/Kagurabachi/Kagurabachi 065.cbz", 65);
+  await metti(r15, "Libri/Circle of the World/The First Law Standalones/Abercrombie, Joe - The Heroes.epub", 101);
+  await metti(r15, "Libri/Circle of the World/The First Law Trilogy/Abercrombie, Joe - The First Law 01.epub", 102);
+  await metti(r15, "Libri/The Age of Madness/The First Law Trilogy/The Blade Itself (Joe Abercrombie) (z-library.sk, 1lib.sk, z-lib.sk).epub", 103);
+  await metti(r15, "Fumetti/Hellboy/Hellboy Universe - The Secret Histories v01 (2025) (digital) (Son of Ultron-Empire).cbz", 201);
+  await metti(r15, "Fumetti/Hellboy Universe - The Secret Histories v02 (2026) (digital) (Son of Ultron-Empire).cbz", 202);
+  await metti(r15, "Fumetti/Kill Six Billion Demons/Kill Six Billion Demons - Book Three.cbz", 303);
+  await metti(r15, "Fumetti/Kill Six Billion Demons/Kill Six Billion Demons - Book Four (2021) (Digital) (phillywilly-Empire).cbz", 304);
+  await metti(r15, "Libri/The Horus Heresy/Shadows of Treachery (Christian Dunn [Dunn, Christian]).epub", 401);
+  await metti(r15, "Libri/Warhammer 40K/The Horus Heresy/Shadows of Treachery (The Horus Heresy 22) (Dunn Christian Kyme Nick (Editor)).epub", 402);
+  for (const n of [1, 2, 3, 10]) await metti(r15, `Manga/Blame!/0 (${n}).cbz`, 500 + n);
+  const f15 = await elencaDisco(r15);
+  t.c("il cestino del NAS e le miniature non si guardano", !f15.some((f) => f.cartelle.some((c) => c.startsWith("#") || c.startsWith("@"))));
+  const l15 = [
+    { id: "k65", title: "Kagurabachi 065", saga: "Kagurabachi", tipo: "manga" },
+    { id: "k66", title: "Kagurabachi 066", saga: "Kagurabachi", tipo: "manga", fileTolto: true },
+    { id: "her", title: "Abercrombie, Joe - The Heroes", author: "Joe Abercrombie", saga: "Circle of the World", series: "The First Law Standalones" },
+    { id: "fl1", title: "Abercrombie, Joe - The First Law 01", author: "Joe Abercrombie", saga: "Circle of the World", series: "The First Law Trilogy" },
+    { id: "sh", title: "Hellboy Universe - The Secret Histories", saga: "Hellboy", tipo: "fumetti" },
+    { id: "k3", title: "Kill Six Billion Demons - Book Three", saga: "Kill Six Billion Demons", tipo: "fumetti" },
+    { id: "k4", title: "Book Four", saga: "Kill Six Billion Demons", tipo: "fumetti", fileTolto: true },
+    { id: "st1", title: "Shadows of Treachery", author: "Christian Dunn", saga: "Warhammer 40K", series: "The Horus Heresy", fileTolto: true },
+    { id: "st2", title: "Shadows of Treachery", author: "Dunn Christian Kyme Nick", saga: "Warhammer 40K", series: "The Horus Heresy", fileTolto: true },
+    ...[1, 2, 3, 10].map((n) => ({ id: `b${n}`, title: `Vol.${n}`, saga: "Blame!", tipo: "manga", fileTolto: true })),
+  ];
+  const r15r = controllaDisco(l15, f15, { tipoDi: (b) => b.tipo || "libri" });
+  const fileDi = (id) => [...r15r.aPosto, ...r15r.daSpostare].filter((v) => v.libro.id === id).map((v) => v.file.nome).join();
+  const nomi = (fs) => fs.map((f) => f.nome);
+  t.c("Kagurabachi dal cestino non si riordina: manca, e si dice", !r15r.daSpostare.some((v) => v.libro.id === "k66") && r15r.mancano.nessuno.some((b) => b.id === "k66"));
+  t.c("…e il file del cestino non e' «senza scheda», ne' il vuoto un vuoto", !nomi(r15r.senzaScheda).includes("Kagurabachi 999.cbz") && !r15r.vuoti.length);
+  t.eq("The Heroes ha il suo file", fileDi("her"), "Abercrombie, Joe - The Heroes.epub");
+  t.c("The Blade Itself non e' un'altra edizione di The Heroes", !r15r.altreEdizioni.some((x) => x.file.nome.startsWith("The Blade Itself")) && nomi(r15r.senzaScheda).some((n) => n.startsWith("The Blade Itself")));
+  t.eq("la scheda delle Secret Histories ha il v01", fileDi("sh"), "Hellboy Universe - The Secret Histories v01 (2025) (digital) (Son of Ultron-Empire).cbz");
+  t.c("…e il v02 e' un altro volume, senza scheda", nomi(r15r.senzaScheda).some((n) => n.includes("Secret Histories v02")) && !r15r.altreEdizioni.some((x) => x.file.nome.includes("v02")));
+  t.eq("«Book Four» trova il suo file con la saga", fileDi("k4"), "Kill Six Billion Demons - Book Four (2021) (Digital) (phillywilly-Empire).cbz");
+  t.eq("…e il Book Three resta il suo", fileDi("k3"), "Kill Six Billion Demons - Book Three.cbz");
+  t.c("le due schede di Shadows of Treachery prendono lo stesso file", fileDi("st1").startsWith("Shadows of Treachery") && !r15r.mancano.nessuno.some((b) => b.id.startsWith("st")));
+  t.c("…e l'altro e' un'altra edizione, non senza scheda", r15r.altreEdizioni.some((x) => x.libro.title === "Shadows of Treachery") && !nomi(r15r.senzaScheda).some((n) => n.startsWith("Shadows")));
+  // com'e' davvero sul NAS: la scheda ha il file senza numero, il v02 e' un altro volume
+  const r16 = controllaDisco(
+    [{ id: "sh", title: "Hellboy Universe - The Secret Histories", saga: "Hellboy" }, { id: "thud", title: "Thud!", saga: "Discworld", series: "City Watch" }],
+    [
+      { cartelle: ["Fumetti", "Hellboy"], nome: "Hellboy Universe - The Secret Histories (2021) (digital) (Son of Ultron-Empire).cbz", byte: 418 },
+      { cartelle: ["Fumetti", "Hellboy"], nome: "Hellboy Universe - The Secret Histories v02 (2026) (digital) (Son of Ultron-Empire).cbz", byte: 3477 },
+      { cartelle: ["Libri", "Discworld", "City Watch"], nome: "Thud! - Terry Pratchett.epub", byte: 600 },
+      { cartelle: ["Libri", "Discworld", "City Watch"], nome: "Pratchett, Terry - [Discworld 34] - Thud! (2006, HarperTorch, 9780060815318).epub", byte: 630 },
+    ],
+    { tipoDi: () => "fumetti" }
+  );
+  t.c("Secret Histories: il v02 accanto al file senza numero e' senza scheda", r16.senzaScheda.some((f) => f.nome.includes(" v02 ")) && !r16.altreEdizioni.some((x) => x.file.nome.includes(" v02 ")));
+  t.c("…ma «[Discworld 34] - Thud!» resta un'altra edizione di Thud!", r16.altreEdizioni.some((x) => x.libro.id === "thud" && x.file.nome.includes("[Discworld 34]")));
+  t.eq("i BLAME! «Vol.n» trovano «0 (n)»", [1, 2, 3, 10].map((n) => fileDi(`b${n}`)).join(" "), "0 (1).cbz 0 (2).cbz 0 (3).cbz 0 (10).cbz");
+  t.c("…e stanno gia' a casa loro", [1, 2, 3, 10].every((n) => r15r.aPosto.some((v) => v.libro.id === `b${n}`)));
 };
 const e10ok = [];

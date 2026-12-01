@@ -33,6 +33,14 @@ export const DA_PARTE = "_Doppioni";
 // i volumi tolti dall'app finiscono qui sul NAS (`nelCestino`): non si guardano
 export const ELIMINATI = "_Eliminati";
 
+// IL CESTINO DEL NAS NON E' LA BIBLIOTECA (segnalato col rapporto del primo
+// dicembre: Kagurabachi 066–120 in «#recycle / Manga / Kagurabachi» detti
+// «da riordinare», e «Riordina» li avrebbe ripescati dal cestino). Le
+// cartelle del sistema — il cestino di Synology e UGREEN, le miniature
+// «@eaDir», il cestino di Windows, le nascoste — non si guardano, a ogni
+// livello: un volume che sta solo li' manca dal disco, e lo si dice.
+export const DI_SISTEMA = /^(?:#|@eaDir$|\$recycle\.bin$|\.)/i;
+
 // tutti i file di libri sotto `dir`, col percorso dalla casa. Il peso di
 // ogni file si chiede al disco (`getFile`), e uno alla volta ogni richiesta
 // aspetta la sua (segnalato dal lettore: «ci sta mettendo veramente tanto a
@@ -50,6 +58,7 @@ export async function elencaDisco(dir, via = [], { onFile, onCartella, insieme =
   const giu = async (d, v) => {
     for await (const [nome, h] of d.entries()) {
       if (h.kind === "directory" && !v.length && (nome === CBR_CONVERTITI || nome === DA_PARTE || nome === ELIMINATI)) continue;
+      if (h.kind === "directory" && DI_SISTEMA.test(nome)) continue;
       if (h.kind === "directory") await giu(h, [...v, nome]);
       else if (EST_DISCO.test(nome)) voci.push({ cartelle: v, nome, byte: 0, handle: h, dir: d, ...(d.quando ? { quando: d.quando } : {}) });
     }
@@ -165,14 +174,19 @@ const sfumata = (w, ws) => w.length >= 6 && !w.startsWith("#") && [...ws].some((
 // piu' una sfumata, i numeri esatti nel nome, e almeno una parola piena
 // scritta proprio nel nome: «La Saga di Elric Di Melniboné» e' «Elric. La
 // saga (Michael Moorcock)» nella cartella «Elric Di Melniboné»
-function copre(p, ws, wc) {
+// UN TITOLO DI SOLE PAROLE COMUNI E UN NUMERO («Book Four») non dice quale
+// libro: lo dice la saga (segnalato col rapporto del primo dicembre: «Book
+// Four» di Kill Six Billion Demons detto senza file, accanto a «Kill Six
+// Billion Demons - Book Four (2021)…» detto senza scheda). Vale se il numero
+// e' nel nome e la saga intera nel nome o nelle cartelle (`sagaNelFile`).
+function copre(p, ws, wc, sagaNelFile = false) {
   let sfumate = 0;
   for (const w of p) {
     if (ws.has(w) || (!w.startsWith("#") && wc.has(w))) continue;
     if (sfumate || !sfumata(w, ws)) return false;
     sfumate += 1;
   }
-  return p.some((w) => piena(w) && ws.has(w));
+  return p.some((w) => piena(w) && ws.has(w)) || (sagaNelFile && p.some((w) => w.startsWith("#") && ws.has(w)));
 }
 // i numeri di un nome, senza gli anni
 const numeri = (ws) => [...ws].filter((w) => w.startsWith("#") && !/^#(19|20)\d\d$/.test(w));
@@ -197,6 +211,12 @@ const pezziVeri = (titolo, saga) =>
     .split(/\s*:\s*|\s+-\s+|\.\s+|\s+(?:with\s+)?illustrat\w*\s+by\s+/i)
     .map(parole)
     .filter((p) => !p.every((w) => saga.has(w)));
+// «Vol.10» e' il decimo: il titolo non ha estensione (`numeroDalNome` ci
+// vedrebbe un «.10» da togliere)
+const numeroDelTitolo = (t) => {
+  const m = /^(?:v|vol\.?|volume|tomo)?\s*(\d{1,3})$/i.exec(String(t || "").trim());
+  return m && Number(m[1]) > 0 ? Number(m[1]) : null;
+};
 const cartellaDi = (f) => new Set(f.cartelle.length >= 2 ? parole(f.cartelle.at(-1)) : []);
 function abbinaDisco(libri, file, casaDi = () => null) {
   const perNome = new Map();
@@ -226,6 +246,17 @@ function abbinaDisco(libri, file, casaDi = () => null) {
       for (const f of fs) presi.add(f);
     }
   }
+  // DUE SCHEDE DELLO STESSO VOLUME (stesso titolo, stessa saga) non sono un
+  // dubbio fra due libri (segnalato col rapporto del primo dicembre: le due
+  // «Shadows of Treachery» si fermavano a vicenda, e i loro due file restavano
+  // senza scheda): cerca la prima, e la gemella prende lo stesso file
+  const gemellaDi = new Map();
+  const primaPer = new Map();
+  for (const b of libri) {
+    const k = `${nomeNudo(b.title)}|${chiave(b.saga)}`;
+    if (primaPer.has(k)) gemellaDi.set(b, primaPer.get(k));
+    else primaPer.set(k, b);
+  }
   const liberi = file.filter((f) => !presi.has(f));
   const insiemi = new Map(liberi.map((f) => [f, new Set(parole(f.nome))]));
   const cartelle = new Map(liberi.map((f) => [f, cartellaDi(f)]));
@@ -234,20 +265,28 @@ function abbinaDisco(libri, file, casaDi = () => null) {
   // riconoscere le loro altre edizioni
   const coppie = [];
   for (const b of libri) {
+    if (gemellaDi.has(b)) continue;
     const intero = parole(b.title);
     if (!intero.length || (intero.length === 1 && intero[0].length < 4)) continue;
     // LA FIRMA DI CHI HA MESSO IN GIRO IL FUMETTO NON E' UN PEZZO DEL TITOLO
     // (segnalato col rapporto del 12 novembre: «(Son of Ultron-Empire)» e
     // «GetComics.INFO» in coda a Weird Tales coprivano ogni B.P.R.D. con la
     // stessa firma, detto altra edizione di Weird Tales)
-    const pezzi = [intero, ...pezziDi(senzaEtichette(b.title))];
+    // L'AUTORE NEL TITOLO NON E' UN PEZZO DEL TITOLO (segnalato col rapporto
+    // del primo dicembre: «The Blade Itself (Joe Abercrombie)» detto altra
+    // edizione di «Abercrombie, Joe - The Heroes», perche' il pezzo
+    // «Abercrombie, Joe» copriva ogni libro di Abercrombie)
+    const autore = new Set([...parole(b.author), ...parole(/^([^,\-–]+,[^\-–]+?)\s+[-–]\s+/.exec(String(b.title || ""))?.[1])]);
+    const pezzi = [intero, ...pezziDi(senzaEtichette(b.title))].filter((p, i) => i === 0 || !p.every((w) => autore.has(w)));
     const casa = casaDi(b);
     const suo = new Set(intero);
     const veri = pezziVeri(b.title, new Set(parole(b.saga)));
+    const sagaPiene = parole(b.saga).filter(piena);
     for (const f of liberi) {
       const ws = insiemi.get(f);
       const wc = cartelle.get(f);
-      if (!pezzi.some((p) => copre(p, ws, wc))) continue;
+      const sagaNelFile = sagaPiene.length > 0 && sagaPiene.every((w) => ws.has(w) || tutteLeCartelle.get(f).has(w));
+      if (!pezzi.some((p) => copre(p, ws, wc, sagaNelFile))) continue;
       if (altroNumero(intero, ws) && !veri.some((p) => copre(p, ws, wc))) continue;
       const contano = [...ws].filter((w) => !RUMORE.has(w) && !/^#(19|20)\d\d$/.test(w));
       const comuni = contano.filter((w) => suo.has(w)).length;
@@ -305,17 +344,25 @@ function abbinaDisco(libri, file, casaDi = () => null) {
   // nella sua cartella) e il solo numero della scheda (gli anni non contano),
   // e solo se il file e' di quella scheda sola e la scheda ha quel file solo.
   const perSaga = [];
+  // IL NUMERO DELLA SCHEDA E' ANCHE NEL TITOLO, E QUELLO DEL FILE ANCHE FRA
+  // PARENTESI (segnalato col rapporto del primo dicembre: i dieci BLAME!
+  // «Vol.1»…«Vol.10» senza file, e i dieci «0 (1)»…«0 (10)» della loro
+  // cartella senza scheda): «0 (4)» e' il quarto (`numeroDalNome`)
   for (const b of libri) {
-    if (di.has(b) || !b.saga || !(Number(b.sagaOrder) > 0)) continue;
+    const nScheda = Number(b.sagaOrder) > 0 ? Number(b.sagaOrder) : numeroDelTitolo(b.title);
+    if (di.has(b) || gemellaDi.has(b) || !b.saga || !(nScheda > 0)) continue;
     const saga = parole(b.saga).filter((w) => !w.startsWith("#"));
     for (const f of liberi) {
       if (usato(f)) continue;
       const ws = insiemi.get(f);
       const n = numeri(ws);
-      if (n.length === 1 && n[0] === `#${Number(b.sagaOrder)}` && saga.every((w) => ws.has(w) || cartelle.get(f).has(w))) perSaga.push({ b, f });
+      const nFile = numeroDalNome(f.nome) ?? (n.length === 1 ? Number(n[0].slice(1)) : null);
+      if (nFile === nScheda && saga.every((w) => ws.has(w) || cartelle.get(f).has(w))) perSaga.push({ b, f });
     }
   }
   for (const c of perSaga) if (perSaga.filter((d) => d.b === c.b || d.f === c.f).length === 1) di.set(c.b, [c.f]);
+  // la gemella, la stessa lista: chi conta i volumi la riconosce per identita'
+  for (const [b, g] of gemellaDi) if (!di.has(b) && di.has(g)) di.set(b, di.get(g));
   // LE ALTRE EDIZIONI: un file rimasto che copre una scheda che il suo file ce
   // l'ha gia' non e' «senza scheda» (aggiungerlo farebbe un doppione): si
   // dice di chi e', se e' di una scheda sola
@@ -326,10 +373,24 @@ function abbinaDisco(libri, file, casaDi = () => null) {
     if (!suoi.length) continue;
     const primo = suoi[0];
     if (suoi.some((c) => c.b !== primo.b && pari(c, primo))) continue;
+    // UN ALTRO VOLUME NON E' UN'ALTRA EDIZIONE (segnalato col rapporto del
+    // primo dicembre, e visto sull'elenco del NAS: «Hellboy Universe - The
+    // Secret Histories v02 (2026)» detto altra edizione della scheda senza
+    // numero, che ha gia' «… The Secret Histories (2021)»). Solo il numero di
+    // VOLUME scritto come tale («v02», «Book 02»): «[Discworld 34] - Thud!»
+    // e' Thud!, e «Manacled 1» e' Manacled. Diverso da quello del file della
+    // scheda, o dal 2 in su dove scheda e file non ne hanno: resta senza scheda
+    const nF = volumeDelFile(f.nome);
+    const nS = volumeDelFile(di.get(primo.b)[0].nome);
+    if (nF != null && (nS != null ? nS !== nF : nF >= 2 && !numeri(new Set(parole(primo.b.title))).length)) continue;
     altre.set(f, primo.b);
   }
   return { di, altre };
 }
+const volumeDelFile = (nome) => {
+  const m = /(?:^|[^\p{L}])(?:v|vol\.?|volume|book|tomo|libro)\s*0*(\d{1,3})(?![\d])/iu.exec(String(nome || "").replace(/\.[a-z0-9]{2,5}$/i, ""));
+  return m ? Number(m[1]) : null;
+};
 const estDi = (n) => (/\.([a-z0-9]{2,5})$/i.exec(n || "")?.[1] || "").toLowerCase();
 
 // Il rapporto. `tipoDi` dice la sezione di una scheda; `qui` e `sullAltro`
