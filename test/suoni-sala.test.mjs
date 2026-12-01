@@ -24,7 +24,8 @@ export default async (t) => {
   t.c("spenti si ricordano", !suoniAccesi(st), "");
   segnaSuoni(true, st);
   t.c("e si riaccendono", suoniAccesi(st), "");
-  // dove suona ogni stanza: il camino dei Libri, la finestra tonda dei Manga;
+  // dove suona ogni stanza: il camino dei Libri, la finestra tonda dei Manga,
+  // il neon della fumetteria;
   // le altre stanze non hanno una voce loro
   const libri = pianta([], "saga", STANZA.libri);
   const manga = pianta([], "saga", STANZA.manga);
@@ -32,5 +33,8 @@ export default async (t) => {
   const finestra = manga.decori.find((d) => d.cosa === "finestra");
   t.eq("nei Libri il camino, davanti alla sua bocca", JSON.stringify(sorgenteDelSuono(libri)), JSON.stringify({ voce: "camino", x: camino.x, z: libri.confini.z0 + CAMINO.fondo }));
   t.eq("nei Manga la pioggia e il furin alla finestra tonda", JSON.stringify(sorgenteDelSuono(manga)), JSON.stringify({ voce: "pioggia", x: finestra.x, z: manga.confini.z0 + 0.3 }));
-  t.eq("le altre stanze zitte", [STANZA.fumetti, STANZA.warhammer, STANZA.biblioteca].map((s) => sorgenteDelSuono(pianta([], "saga", s))).join(), ",,");
+  const fumetti = pianta([], "saga", STANZA.fumetti);
+  const neon = fumetti.decori.find((d) => d.cosa === "neon");
+  t.eq("nella fumetteria l'insegna al neon (e il giradischi)", JSON.stringify(sorgenteDelSuono(fumetti)), JSON.stringify({ voce: "neon", x: neon.x, z: fumetti.confini.z0 + 0.3 }));
+  t.eq("le altre stanze zitte", [STANZA.warhammer, STANZA.biblioteca].map((s) => sorgenteDelSuono(pianta([], "saga", s))).join(), ",");
 };

@@ -1,4 +1,4 @@
-Trame della sala dei Libri e della stanza dei Manga, da Poly Haven (https://polyhaven.com), licenza CC0
+Trame della sala dei Libri, della stanza dei Manga e della fumetteria, da Poly Haven (https://polyhaven.com), licenza CC0
 (pubblico dominio), ridotte e ricompresse per l'app:
 
 - parquet.jpg: «Herringbone Parquet»
@@ -6,3 +6,5 @@ Trame della sala dei Libri e della stanza dei Manga, da Poly Haven (https://poly
 - pietra.jpg: «Medieval Blocks 03» (Rob Tuytel)
 - tatami.jpg: «Tatami Mat» (Charlotte Baglioni)
 - cedro.jpg: «Japanese Cedar Planks» (scansione di Charlotte Baglioni, elaborazione di Rico Cilliers)
+- mattoni.jpg: «Red Brick 03» (Rob Tuytel)
+- scacchi.jpg: «Checkered Pavement Tiles» (Amal Kumar), in bianco e nero

@@ -1326,10 +1326,19 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     scena.add(cupola);
   } else {
   if (fu) {
+    // LE PIASTRELLE A SCACCHI VERE (Poly Haven, CC0), consumate, quadri da
+    // 60 cm come quelli disegnati; finche' non arrivano restano quelle disegnate
     const scacchi = tieni(tramaScacchi());
     scacchi.anisotropy = anis;
     scacchi.repeat.set(larga / 1.2, lunga / 1.2);
-    piano(larga, lunga, tieni(new MeshStandardMaterial({ map: scacchi, roughness: 0.35, metalness: 0 })), 0, 0, zMezzo, -Math.PI / 2, 0);
+    const mat = tieni(new MeshStandardMaterial({ map: scacchi, roughness: 0.35, metalness: 0 }));
+    matPavimento = mat;
+    piano(larga, lunga, mat, 0, 0, zMezzo, -Math.PI / 2, 0);
+    tramaVera("scacchi", [larga / 6, lunga / 6], (t) => {
+      mat.map = t;
+      mat.color.setRGB(0.82, 0.82, 0.82);
+      mat.needsUpdate = true;
+    });
   } else if (mg) {
     // IL TATAMI vero (Poly Haven, CC0), a coppie incrociate (`tatamiACoppie`);
     // finche' non arriva resta quello disegnato
@@ -1395,10 +1404,17 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
         return m;
       }
       if (!fu) return tinta;
+      // i mattoni veri del loft (Poly Haven, CC0), 1,3 m di muro per foto
       const t = tieni(tramaMattoni());
       t.anisotropy = anis;
       t.repeat.set(lungo / 1.6, SOFFITTO / 1.6);
-      return tieni(new MeshLambertMaterial({ map: t }));
+      const m = tieni(new MeshLambertMaterial({ map: t }));
+      tramaVera("mattoni", [lungo / 1.3, SOFFITTO / 1.3], (v) => {
+        m.map = v;
+        m.color.setRGB(0.85, 0.74, 0.7);
+        m.needsUpdate = true;
+      });
+      return m;
     };
     const w = lato ? larga / 2 : larga;
     const x = (lato * larga) / 4;
@@ -2955,13 +2971,13 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     }
   }
 
-  // IL PAVIMENTO VISSUTO della sala dei Libri e del tatami dei Manga: le ombre dove la luce non
+  // IL PAVIMENTO VISSUTO della sala dei Libri, del tatami dei Manga e degli scacchi della fumetteria: le ombre dove la luce non
   // arriva (`ombreDelPavimento` della pianta: sotto gli scaffali, i mobili,
   // lungo i muri), dipinte una volta su una tela sfumata. Un piano solo sul
   // pavimento, e nessuna ombra calcolata a ogni fotogramma. Le pozze di luce
   // calda sotto i lampadari erano una seconda tela: costavano mezzo decimo
   // di fotogramma e le luci vere le fanno gia'.
-  if (lb || mg) {
+  if (lb || mg || fu) {
     const { rett, muro, bordo } = ombreDelPavimento(p);
     const scala = Math.min(40, 1024 / Math.max(larga, lunga));
     const cw = Math.ceil(larga * scala);
