@@ -5,7 +5,9 @@
 // scoppietta e il fruscio della stanza; nella stanza dei Manga il furin, il
 // campanello a vento, che tintinna ogni tanto alla finestra tonda, e la
 // pioggia leggera sul tetto (il lettore: «passa alla stanza dei manga con
-// luce e suono»).
+// luce e suono»); nella fumetteria il ronzio dell'insegna al neon, che ogni
+// tanto sfrigola, e il fruscio di un vecchio giradischi (il lettore: «passa
+// alla fumetteria con luce e suono»).
 // Sono fatti dal codice con l'audio del browser (rumore filtrato e piccoli
 // schiocchi), niente file da scaricare: la sala si apre senza rete. Bassi
 // di natura, piu' bassi ancora sotto la musica del lettore, zitti a sala
@@ -43,6 +45,8 @@ export function sorgenteDelSuono(p) {
   if (camino) return { voce: "camino", x: camino.x, z: p.confini.z0 + CAMINO.fondo };
   const finestra = decori.find((d) => d.cosa === "finestra");
   if (finestra) return { voce: "pioggia", x: finestra.x, z: p.confini.z0 + 0.3 };
+  const neon = decori.find((d) => d.cosa === "neon");
+  if (neon) return { voce: "neon", x: neon.x, z: p.confini.z0 + 0.3 };
   return null;
 }
 
@@ -94,7 +98,8 @@ function rumoreBianco(ctx, secondi = 2) {
 // porta piano dove dice `guadagni`. `voce`: «camino» (fruscio basso e
 // schiocchi a caso; il fondo un fruscio piu' basso) o «pioggia» (il furin
 // vicino, tre parziali di campana ogni tanto; il fondo la pioggia, rumore
-// filtrato con le gocce)
+// filtrato con le gocce) o «neon» (il ronzio dell'insegna e i suoi sfrigolii
+// vicino; il fondo un giradischi)
 export function creaSuoni(ctx, voce = "camino") {
   const uscita = ctx.createGain();
   uscita.gain.value = 1;
@@ -161,6 +166,66 @@ export function creaSuoni(ctx, voce = "camino") {
         avanti += 5 + Math.random() * 9;
       }
     };
+  } else if (voce === "neon") {
+    // il ronzio: la rete a 50 Hz fa vibrare il tubo a 100, con le armoniche,
+    // tenuto basso e scuro
+    const ronzio = ctx.createGain();
+    ronzio.gain.value = 0.35;
+    const scuro = ctx.createBiquadFilter();
+    scuro.type = "lowpass";
+    scuro.frequency.value = 450;
+    ronzio.connect(scuro).connect(vicino);
+    for (const [f, g] of [[100, 1], [200, 0.45], [300, 0.2], [400, 0.08]]) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f;
+      const e = ctx.createGain();
+      e.gain.value = g;
+      o.connect(e).connect(ronzio);
+      o.start();
+      sorgenti.push(o);
+    }
+    const sfrigolio = schiocco(ctx);
+    // il giradischi: un fruscio scuro e i graffi del vinile, radi
+    const fruscio = ctx.createGain();
+    fruscio.gain.value = 0.25;
+    fruscio.connect(fondo);
+    sorgenti.push(ciclo(rumoreBianco(ctx), fruscio, "bandpass", 2500, 0.3));
+    const graffio = schiocco(ctx);
+    let graffi = ctx.currentTime;
+    programma = () => {
+      while (graffi < ctx.currentTime + 0.5) {
+        graffi += 0.08 + Math.random() * 0.5;
+        const s = ctx.createBufferSource();
+        s.buffer = graffio;
+        s.playbackRate.value = 3 + Math.random() * 3;
+        const g = ctx.createGain();
+        g.gain.value = 0.2 + Math.random() * 0.6;
+        s.connect(g).connect(fondo);
+        s.start(graffi);
+      }
+      while (avanti < ctx.currentTime + 0.5) {
+        // il tubo che sfrigola: il ronzio sale per un attimo, con due o tre
+        // scintille, poi ogni 8-20 secondi
+        const t = avanti;
+        ronzio.gain.setValueAtTime(0.35, t);
+        ronzio.gain.linearRampToValueAtTime(0.7, t + 0.04);
+        ronzio.gain.linearRampToValueAtTime(0.35, t + 0.4);
+        for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
+          const s = ctx.createBufferSource();
+          s.buffer = sfrigolio;
+          s.playbackRate.value = 2 + Math.random() * 2;
+          const banda = ctx.createBiquadFilter();
+          banda.type = "highpass";
+          banda.frequency.value = 3000;
+          const g = ctx.createGain();
+          g.gain.value = 0.15 + Math.random() * 0.2;
+          s.connect(banda).connect(g).connect(vicino);
+          s.start(t + i * (0.03 + Math.random() * 0.08));
+        }
+        avanti += 8 + Math.random() * 12;
+      }
+    };
+    avanti = ctx.currentTime + 3 + Math.random() * 5;
   } else {
     const marrone = rumoreMarrone(ctx);
     sorgenti.push(ciclo(marrone, vicino, "lowpass", 520), ciclo(marrone, fondo, "lowpass", 160));
