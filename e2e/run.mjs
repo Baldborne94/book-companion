@@ -5342,14 +5342,16 @@ const SCENE = [
           // retro la quarta di copertina) e si rimette
           await prendi();
           const girato = async () => (await sala.getByText(/rimettilo davanti/).count()) + (await sala.getByRole("button", { name: "↻ Davanti" }).count());
-          await finche(async () => {
-            if (await girato()) return true;
-            await p.keyboard.press("f");
-            await aspetta(400);
-            return false;
-          }, 10000, `${come}: F non gira il libro in mano`);
+          // F scambia girato e davanti: si preme UNA volta, a libro fermo in
+          // mano (i comandi compaiono solo allora). Premuta di continuo finché
+          // la scritta non cambiava, in CI la seconda F arrivava prima che
+          // React ridisegnasse la prima (un fotogramma della sala in disegno
+          // software dura secondi) e rigirava il libro: avanti e indietro
+          await finche(async () => (await sala.getByText(/giralo, sul retro/).count()) + (await sala.getByRole("button", { name: "↻ Gira" }).count()), 20000, `${come}: il libro preso non si ferma in mano`);
           await p.keyboard.press("f");
-          await finche(async () => !(await girato()), 5000, `${come}: F non rimette il libro davanti`);
+          await finche(girato, 20000, `${come}: F non gira il libro in mano`);
+          await p.keyboard.press("f");
+          await finche(async () => !(await girato()), 20000, `${come}: F non rimette il libro davanti`);
           await p.keyboard.press("q");
           await finche(async () => !(await sala.getByText(/rimetti a posto/i).count()), 10000, `${come}: il libro non torna sullo scaffale`);
           // LE FRECCE DI LATO GIRANO (il lettore: «trovo molta difficoltà a
