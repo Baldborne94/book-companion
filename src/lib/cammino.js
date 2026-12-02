@@ -154,6 +154,17 @@ function riconosciuti(libri, riconosce) {
 // saperlo — diceva «Malleus, non ce l'hai» a chi aveva l'omnibus in mano
 // (era la scena del lettore). I racconti no: la loro antologia la dice la
 // loro riga.
+// L'AUTORE DELLA RIGA E QUELLO DEL LIBRO: basta una parola del nome (quattro
+// lettere almeno) in comune, coi coautori; senza autore da una parte non si
+// puo' dire, e il titolo basta come prima
+const paroleDelNome = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4);
+function stessoAutore(voce, libro) {
+  const suoi = new Set(paroleDelNome(libro?.author));
+  const della = [voce?.a, ...(voce?.co || [])].flatMap(paroleDelNome);
+  if (!suoi.size || !della.length) return true;
+  return della.some((w) => suoi.has(w));
+}
+
 const CONTENITORI = new Map(
   TAVOLE.flatMap((t) => t.libri.filter((v) => v.in && v.tipo !== "racconto").map((v) => [v.t, v.in]))
 );
@@ -185,8 +196,11 @@ function costruisci(tav, { miei, perTitolo, tutti = [], numerati }, contati) {
     if (voce.tipo === "storia") return { voce, libro: libroSulloScaffale({ titolo: voce.t, autore: voce.a }, tutti) || null };
     const proprio = miei.get(chiave(voce.guida || tav.saga, voce.t));
     if (proprio) return { voce, libro: proprio };
+    // un titolo di un'altra guida e' tuo solo se l'autore torna: «Legacies of
+    // Betrayal» e' un'antologia dell'Eresia («Various») e il terzo di Witness
+    // (Erikson), e chi aveva la prima si vedeva dare per suo il secondo
     const altrui = perTitolo.get(voce.t);
-    if (altrui) return { voce, libro: altrui, altrui: true };
+    if (altrui && stessoAutore(voce, altrui)) return { voce, libro: altrui, altrui: true };
     const dove = voce.in || CONTENITORI.get(voce.t);
     const contiene = dove ? miei.get(chiave(tav.saga, dove)) || perTitolo.get(dove) : null;
     if (contiene) return { voce, libro: contiene, dentro: true };

@@ -61,7 +61,9 @@ export const GUIDE = [
     saga: "Space Wolf",
     libri: serie("Space Wolf", "William King", ["Space Wolf", "Ragnar's Claw", "Grey Hunter", "Wolfblade", "Sons of Fenris", ["Wolf's Honour", ["Wolf's Honor"], ["Lee Lightner"]]]),
   },
-  { saga: "Night Lords", libri: serie("Night Lords", "Aaron Dembski-Bowden", ["Soul Hunter", "Blood Reaver", "Void Stalker"]) },
+  // la trilogia sta anche nel Night Lords Omnibus (riga di sfondo dell'Eresia):
+  // chi ha l'omnibus ha i tre romanzi, come con Eisenhorn (`in`, `CONTENITORI`)
+  { saga: "Night Lords", libri: serie("Night Lords", "Aaron Dembski-Bowden", ["Soul Hunter", "Blood Reaver", "Void Stalker"]).map((v) => ({ ...v, in: "Night Lords Omnibus" })) },
   { saga: "Vaults of Terra", libri: serie("Vaults of Terra", "Chris Wraight", ["The Carrion Throne", "The Hollow Mountain", "The Dark City"]) },
   { saga: "Dark Imperium", libri: serie("Dark Imperium", "Guy Haley", ["Dark Imperium", "Plague War", "Godblight"]) },
   {
