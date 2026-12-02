@@ -12,6 +12,10 @@ const EN_VERO = "When we reached the inn the rain had been falling hard for hour
 // «lo», «una», «con», «del» sono anche spagnoli)
 const DIALOGO = "«Se lo vedi, dillo a tuo padre» disse la donna con una voce bassa. «No, non lo farò» rispose il ragazzo, e se ne andò lungo la strada del mulino con una lanterna in mano. Lo seguiva un cane magro, e la luna del colle lo guardava da lontano. «Se torni tardi, la porta è chiusa» gridò lei, ma lui non si voltò. ".repeat(5);
 const CA = "Quan vam arribar a l'hostal, la pluja queia espessa des de feia hores i els cavalls estaven esgotats. L'hostaler, un home gran amb la barba rogenca, ens va acollir sense gaires preguntes, abocant vi calent en gerres esquerdades mentre a fora el vent picava els porticons. Cap de nosaltres tenia ganes de parlar: el camí havia estat llarg, i el pensament del que ens esperava més enllà del pas pesava per a tothom. ".repeat(4);
+// un romanzo tradotto in portoghese che si dichiara inglese, e lo
+// spagnolo che non va confuso con lui
+const PT = "Quando chegamos à estalagem, a chuva caía forte havia horas e os cavalos estavam exaustos. O dono, um homem grande de barba ruiva, recebeu-nos sem muitas perguntas, servindo vinho quente em canecas lascadas enquanto lá fora o vento batia nas janelas. Nenhum de nós tinha vontade de falar: a estrada tinha sido longa, e o pensamento do que nos esperava além do passo pesava sobre cada um. Ele não disse nada, mas ela foi até a porta com uma lanterna na mão. ".repeat(4);
+const ES = "Cuando llegamos a la posada, la lluvia caía con fuerza desde hacía horas y los caballos estaban agotados. El dueño, un hombre grande de barba rojiza, nos recibió sin muchas preguntas, sirviendo vino caliente en jarras desportilladas mientras fuera el viento golpeaba las contraventanas. Ninguno de nosotros tenía ganas de hablar: el camino había sido largo, y el pensamiento de lo que nos esperaba más allá del paso pesaba sobre cada uno, pero nadie lo dijo. ".repeat(4);
 const FR = "Le vieil homme regarda la vallée et dit que ce n'est pas le moment de partir, car la neige est encore haute sur le col et les hommes de la compagnie ont besoin de repos. ".repeat(12);
 
 export default async (t) => {
@@ -23,6 +27,8 @@ export default async (t) => {
   t.eq("l'italiano dal testo, anche se il file dice inglese", verdettoLingua({ dichiarata: "en", testo: IT }).lingua, "it");
   t.eq("l'inglese dal testo", verdettoLingua({ dichiarata: "", testo: EN }).lingua, "en");
   t.eq("il francese dal testo", verdettoLingua({ testo: FR }).lingua, "fr");
+  t.eq("il portoghese dal testo, anche se il file dice inglese", verdettoLingua({ dichiarata: "en", testo: PT }).lingua, "pt");
+  t.eq("e lo spagnolo resta spagnolo", verdettoLingua({ dichiarata: "en", testo: ES }).lingua, "es");
   t.c("il polacco non è di casa, anche dichiarato inglese", casaDelTesto(PL) === "altra" && verdettoLingua({ dichiarata: "en", testo: PL }).lingua === "altra", JSON.stringify(verdettoLingua({ dichiarata: "en", testo: PL })));
   t.eq("e dichiarato polacco dice polacco", verdettoLingua({ dichiarata: "pl", testo: PL }).lingua, "pl");
   t.c("il russo non è di casa", casaDelTesto(RU) === "altra" && verdettoLingua({ dichiarata: "en", testo: RU }).lingua === "altra", "");

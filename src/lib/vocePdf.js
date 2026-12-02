@@ -59,6 +59,9 @@ const COMUNI = {
   fr: ["le", "les", "des", "est", "et", "une", "pas", "dans", "qui", "sur", "au", "du", "avec", "elle", "ce", "je"],
   es: ["el", "los", "las", "y", "una", "por", "con", "para", "del", "se", "su", "es", "no", "lo", "como", "pero"],
   de: ["der", "die", "das", "und", "ist", "nicht", "ein", "eine", "zu", "mit", "sich", "den", "auf", "dem", "ich", "sie"],
+  // le parole del portoghese che lo spagnolo non ha (un «Fulgrim» tradotto
+  // in portoghese si dichiarava inglese, e restava «un'altra lingua»)
+  pt: ["o", "os", "um", "uma", "não", "do", "da", "dos", "das", "em", "na", "com", "ele", "ela", "mas", "foi"],
 };
 const INSIEMI = Object.entries(COMUNI).map(([l, p]) => [l, new Set(p)]);
 export function linguaDelTesto(testo) {
