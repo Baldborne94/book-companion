@@ -53,7 +53,7 @@ export default async (t) => {
   }
   {
     const r = giro(libri, [fermo[0], f("Libri/Dune.epub", 500), fermo[2]], prima);
-    t.eq("fuori da ogni saga, nella cartella del tipo: un volume a sé, tolto come a mano", campiDi(r, "du"), JSON.stringify({ saga: "", series: "", sagaTolta: true }));
+    t.eq("fuori da ogni saga, nella cartella del tipo: un volume a sé, tolto come a mano", campiDi(r, "du"), JSON.stringify({ saga: "", series: "", parte: "", sagaTolta: true }));
   }
 
   {

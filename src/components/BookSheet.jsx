@@ -26,7 +26,8 @@ import { statoLexicanum, del40k, loreAMano, scriviLoreAMano, FANDOM } from "../l
 import { getCfi } from "../lib/annotations.js";
 import { frontiera } from "../lib/frontiera.js";
 import { soloDellaSerie, perchePrimaTace, fraseTace } from "../lib/trama.js";
-import { scritturaSaga } from "../lib/sagaBooks.js";
+import { scritturaSaga, riconosci, capitoloDi } from "../lib/sagaBooks.js";
+import { partiDellaRaccolta } from "../lib/parti.js";
 import { TUTTI } from "../data/generi.js";
 import BookCover from "./BookCover.jsx";
 
@@ -91,6 +92,7 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
   const [title, setTitle] = useState(book.title);
   const [author, setAuthor] = useState(book.author || "");
   const [series, setSeries] = useState(book.series || "");
+  const [parte, setParte] = useState(book.parte || "");
   const [genre, setGenre] = useState(book.genre || "");
   const [sceltaGenere, setSceltaGenere] = useState(false);
   const [saga, setSaga] = useState(book.saga || "");
@@ -99,6 +101,13 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
   );
 
   const uniq = (key) => [...new Set(books.map((b) => (b[key] || "").trim()).filter(Boolean))].sort();
+  // le parti che la raccolta ha gia': quelle scelte e i capitoli della
+  // guida, chiesti solo ai volumi della stessa saga
+  const partiProposte = useMemo(
+    () =>
+      partiDellaRaccolta({ saga }, books, (b) => capitoloDi(riconosci({ title: b.title, author: b.author, saga: b.saga }))),
+    [books, saga]
+  );
   const [notes, setNotes] = useState(book.notes || "");
   const [rating, setRating] = useState(book.rating || 0);
   // IL CUORE NON È UN VOTO: le stelle dicono quanto è buono, il cuore dice
@@ -386,6 +395,7 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
     title: title.trim() || book.title,
     author: author.trim(),
     series: series.trim(),
+    parte: parte.trim(),
     genre: genre.trim(),
     ...scritturaSaga(book, saga),
     sagaOrder: numeroLettura(sagaOrder),
@@ -658,6 +668,18 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
               options={uniq("series")}
               listId="bc-series"
             />
+            {/* la parte dentro la serie, scelta dal lettore: lo scaffale la
+                mette sopra il capitolo della guida (`capitoli` in ripiani) */}
+            {saga.trim() && (
+              <Field
+                label="Parte (il gruppo dentro la serie)"
+                value={parte}
+                onChange={setParte}
+                placeholder="es. Letture di sfondo"
+                options={partiProposte}
+                listId="bc-parti"
+              />
+            )}
             {/* la casella resta scrivibile — quello che ci scrivi tu vale
                 sempre — ma il tasto accanto apre l'elenco da toccare, che
                 e' l'unico modo civile di scegliere «Sword & sorcery» su un

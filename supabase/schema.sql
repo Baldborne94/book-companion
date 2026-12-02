@@ -23,6 +23,7 @@
 --   alter table public.books add column if not exists saga_tolta boolean not null default false;  -- la saga tolta a mano
 --   alter table public.books add column if not exists file_tolto boolean not null default false;  -- l'ebook tolto a mano
 --   alter table public.books add column if not exists tipo text;  -- fumetto o manga, scelto nella scheda
+--   alter table public.books add column if not exists parte text not null default '';  -- la parte dentro la serie
 --   alter table public.books add column if not exists scheda_at bigint not null default 0;  -- l'ora della scheda
 --   alter table public.books add column if not exists lettura_at bigint not null default 0;  -- l'ora della lettura
 -- Senza, l'app sincronizza comunque tutto il resto: rinuncia solo al
@@ -74,6 +75,9 @@ create table if not exists public.books (
   -- FUMETTO O MANGA, scelto nella scheda: un manga e un fumetto sono tutt'e
   -- due CBZ, e a dirli diversi e' il lettore. Vuoto = decide l'app.
   tipo text,
+  -- LA PARTE DENTRO LA SERIE, scelta dal lettore nella scheda o con la
+  -- terza cartella del disco: il sotto-ripiano in cui sta il libro
+  parte text not null default '',
   -- L'ORA DELLA SCHEDA (titolo, saga, voto, note…), separata da
   -- `updated_at`, che si muove anche leggendo: senza, la lettura di un
   -- dispositivo si portava via la saga scritta sull'altro.
@@ -91,6 +95,7 @@ alter table public.books add column if not exists fav boolean not null default f
 alter table public.books add column if not exists saga_tolta boolean not null default false;
 alter table public.books add column if not exists file_tolto boolean not null default false;
 alter table public.books add column if not exists tipo text;
+alter table public.books add column if not exists parte text not null default '';
 alter table public.books add column if not exists scheda_at bigint not null default 0;
 alter table public.books add column if not exists lettura_at bigint not null default 0;
 -- e il numero di collana regge i decimali (su una colonna gia' `real` non fa niente)

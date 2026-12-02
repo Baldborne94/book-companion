@@ -21,6 +21,15 @@ const chiave = (s) => String(s || "").trim().toLowerCase();
 // sul disco, e si confronta con quella
 export const casaDi = (b, tipo) => casaDelVolume(b, tipo).map(nomeSicuro);
 
+// il file sta una cartella sotto la casa della sua scheda, che ha una serie
+// sua e nessuna parte (con la parte la casa e' di quattro pezzi): quella
+// cartella e' la parte (`sagaDallaCartella`)
+function dentroLaSuaSerie(b, f, casa) {
+  if (casa.length !== 3) return false;
+  const qui = f.cartelle || [];
+  return qui.length === 4 && casa.every((c, i) => c.toLowerCase() === String(qui[i] || "").toLowerCase()) && !!sagaDallaCartella(qui)?.parte;
+}
+
 // dove andavano per un giorno i CBR convertiti sul disco: non sono volumi
 // della biblioteca, il controllo non li conta e la si svuota
 // (`cbrNeiConvertiti`, `svuotaConvertiti`)
@@ -452,6 +461,14 @@ export function controllaDisco(libri, file, { tipoDi = () => "libri", qui = () =
         const n = solo.sagaOrder ?? sagaDalTitolo({ title: solo.title, fileName: f.nome, fileType: solo.fileType })?.sagaOrder ?? numeroDalNome(f.nome);
         esito.daRaccogliere.push({ libro: solo, file: f, ...cartella, ...(n != null ? { sagaOrder: n } : {}) });
       } else if (aCasa(f)) esito.aPosto.push({ libro: c.libri[0], file: f });
+      else if (c.libri.length === 1 && dentroLaSuaSerie(solo, f, casaDi(solo, tipoDi(solo)))) {
+        // LA TERZA CARTELLA E' LA PARTE (il lettore: «fai contare anche il
+        // terzo livello»): un volume una cartella sotto la sua serie, con la
+        // scheda che una parte non ce l'ha, non e' fuori posto — «Riordina»
+        // lo riportava su. Si propone di scrivere la parte.
+        esito.aPosto.push({ libro: solo, file: f });
+        esito.daRaccogliere.push({ libro: solo, file: f, ...sagaDallaCartella(f.cartelle) });
+      }
       else if (c.case.size === 1) {
         const b = c.libri[0];
         esito.daSpostare.push({ libro: b, file: f, a: casaDi(b, tipoDi(b)) });
@@ -604,7 +621,7 @@ export function rapportoDisco(r) {
     if (bs.length) righe.push(`Mancano dal disco, ${dove} (${bs.length}):`, ...titoli(bs));
   if (r.senzaScheda.length) righe.push(`File senza scheda (${r.senzaScheda.length}):`, ...file(r.senzaScheda));
   if (r.altreEdizioni?.length) righe.push(`Altre edizioni di volumi che hanno gia' il loro file (${r.altreEdizioni.length}):`, ...r.altreEdizioni.map((x) => `${file([x.file])[0]} -> ${x.libro.title}`));
-  if (r.daRaccogliere?.length) righe.push(`Senza raccolta, nella cartella della loro saga (${r.daRaccogliere.length}):`, ...r.daRaccogliere.map((v) => `  - ${v.libro.title} -> ${v.saga}${v.ciclo ? ` / ${v.ciclo}` : ""}`));
+  if (r.daRaccogliere?.length) righe.push(`Senza raccolta, nella cartella della loro saga (${r.daRaccogliere.length}):`, ...r.daRaccogliere.map((v) => `  - ${v.libro.title} -> ${v.saga}${v.ciclo ? ` / ${v.ciclo}` : ""}${v.parte ? ` / ${v.parte}` : ""}`));
   if (r.daSegnare?.length) righe.push(`Sul disco, ma la scheda li crede persi (${r.daSegnare.length}):`, ...titoli(r.daSegnare));
   if (r.vuoti?.length) righe.push(`File vuoti, copie rimaste a meta' (${r.vuoti.length}):`, ...file(r.vuoti));
   if (r.doppioni.length) righe.push(`Copie in piu', stesso nome e stesso peso (${r.doppioni.length}):`, ...file(r.doppioni));

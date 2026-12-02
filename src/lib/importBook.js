@@ -1,7 +1,7 @@
 import { putFile, getFile, putCover, getCover, removeBookData, removeAux, putAux, spazioEsaurito } from "./bookStore.js";
 import { getProgress } from "./library.js";
 import { getMarks, getHighlights } from "./annotations.js";
-import { riconosci, nomeInBiblioteca, chiaveSaga, raccoltaDellaGuida, universiNumerati, numeroPerLaBiblioteca } from "./sagaBooks.js";
+import { riconosci, nomeInBiblioteca, chiaveSaga, raccoltaDellaGuida, universiNumerati, numeroPerLaBiblioteca, nucleoSerie } from "./sagaBooks.js";
 import { sagaDalTitolo } from "./sagaDalTitolo.js";
 import { sagaDallaCartella, numeroDalNome } from "./casa.js";
 import { dalMetadata } from "./sinossi.js";
@@ -712,6 +712,11 @@ export function completaSaga(meta, letto, fileName, libri, { cartelle } = {}) {
     if (cartella.ciclo && !meta.series) meta.series = cartella.ciclo;
     if (meta.sagaOrder == null) meta.sagaOrder = sagaDalTitolo({ title: meta.title, fileName, fileType: meta.fileType })?.sagaOrder ?? numeroDalNome(fileName);
   }
+  // E LA TERZA CARTELLA E' LA PARTE (`Libri/<raccolta>/<serie>/<parte>`),
+  // anche quando la saga l'ha detta il file: basta che la raccolta e la serie
+  // siano quelle della cartella
+  const dove = sagaDallaCartella(cartelle);
+  if (dove?.parte && !meta.parte && nucleoSerie(meta.saga) === nucleoSerie(dove.saga) && nucleoSerie(meta.series) === nucleoSerie(dove.ciclo)) meta.parte = dove.parte;
   return riconosciuto;
 }
 
