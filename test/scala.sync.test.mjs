@@ -36,6 +36,8 @@ const riga = () => ({
   file_tolto: false,
   // e il tipo scelto nella scheda (fumetto o manga)
   tipo: "manga",
+  // e la parte dentro la serie
+  parte: "Letture di sfondo",
   // e l'ora della scheda
   scheda_at: 1,
   // e l'ora della lettura
@@ -276,7 +278,7 @@ export default async function (t) {
       // sarebbe più niente da scendere
       const collana = decimale(r, "saga_order");
       if (collana) return collana;
-      for (const v of ["started_at", "genre", "impronta", "fav", "saga_tolta", "file_tolto", "tipo", "scheda_at", "lettura_at"]) {
+      for (const v of ["started_at", "genre", "impronta", "fav", "saga_tolta", "file_tolto", "parte", "tipo", "scheda_at", "lettura_at"]) {
         if (v in r) return { error: { message: `Could not find the '${v}' column of 'books'` } };
       }
       return decimale(r, "rating") || { error: null };

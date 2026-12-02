@@ -9,11 +9,16 @@ export function raccogliDallaCartella(libri, voci) {
   const per = new Map((voci || []).map((v) => [v.libro.id, v]));
   return (libri || []).map((b) => {
     const v = per.get(b?.id);
-    if (!v || String(b.saga || "").trim() || b.sagaTolta) return b;
+    if (!v) return b;
+    // la scheda che la raccolta ce l'ha gia' prende solo la parte della
+    // terza cartella, e solo se non ne ha una
+    if (String(b.saga || "").trim() || b.sagaTolta)
+      return v.parte && !String(b.parte || "").trim() && String(b.saga || "").trim() ? { ...b, parte: v.parte } : b;
     return {
       ...b,
       saga: nomeInBiblioteca(v.saga, libri),
       ...(v.ciclo && !String(b.series || "").trim() ? { series: v.ciclo } : {}),
+      ...(v.parte && v.ciclo && !String(b.series || "").trim() && !String(b.parte || "").trim() ? { parte: v.parte } : {}),
       ...(b.sagaOrder == null && v.sagaOrder != null ? { sagaOrder: v.sagaOrder } : {}),
     };
   });
@@ -25,5 +30,5 @@ export const fraseRaccogliere = (n, fatto = false) =>
   fatto
     ? `✓ ${n === 1 ? "Un volume messo" : `${n} volumi messi`} nella raccolta della ${n === 1 ? "sua" : "loro"} cartella:`
     : n === 1
-    ? "Un volume senza raccolta sta nella cartella della sua saga: mettilo in quella raccolta."
-    : `${n} volumi senza raccolta stanno nella cartella della loro saga: mettili in quelle raccolte.`;
+    ? "Un volume sta in una cartella che la scheda non dice (la raccolta, o la parte dentro la serie): mettilo lì."
+    : `${n} volumi stanno in una cartella che la scheda non dice (la raccolta, o la parte dentro la serie): mettili lì.`;

@@ -18,7 +18,7 @@ import { sagaDallaCartella, numeroDalNome, CARTELLE, casaDelVolume } from "./cas
 import { nomeSicuro } from "./hdd.js";
 import { ELIMINATI } from "./disco.js";
 import { sagaDalTitolo } from "./sagaDalTitolo.js";
-import { nomeInBiblioteca } from "./sagaBooks.js";
+import { nomeInBiblioteca, nucleoSerie } from "./sagaBooks.js";
 
 const chiave = (pezzi) => (pezzi || []).join("/");
 const percorso = (casa, f) => [...(casa || []), ...(f.cartelle || []), f.nome];
@@ -63,6 +63,12 @@ export function numeroDelFile(nome) {
   return sagaDalTitolo({ title: senza, fileName: nome, fileType: /\.(cbz|cbr)$/i.test(nome) ? "cbz" : undefined })?.sagaOrder ?? numeroDalNome(nome);
 }
 
+// il file sta una cartella sotto la serie della sua scheda
+function sottoLaSuaSerie(b, cartelle) {
+  const c = sagaDallaCartella(cartelle);
+  return !!c?.parte && nucleoSerie(c.saga) === nucleoSerie(b.saga) && nucleoSerie(c.ciclo) === nucleoSerie(b.series);
+}
+
 // COSA DICE LA CARTELLA DI UNA SCHEDA: il tipo (Fumetti, Manga), la saga e la
 // serie, come `casaDelVolume` li scrive. Solo i campi che cambiano.
 function campiDallaCartella(b, cartelle, tipo, libri) {
@@ -81,10 +87,13 @@ function campiDallaCartella(b, cartelle, tipo, libri) {
     // «Saga_ Parte»): e' la stessa, e la scheda non si riscrive (un file
     // riordinato dal tablet riscriveva la serie sull'altro dispositivo)
     if (testo(b.series) !== serie && nomeSicuro(testo(b.series)) !== serie) campi.series = serie;
+    // e la terza cartella e' la parte dentro la serie, con la stessa regola
+    const parte = c.parte || "";
+    if (testo(b.parte) !== parte && nomeSicuro(testo(b.parte)) !== parte) campi.parte = parte;
     if (b.sagaTolta) campi.sagaTolta = false;
   } else if (testo(b.saga)) {
     // nella cartella del tipo, fuori da ogni saga: un volume a se', tolto come a mano
-    Object.assign(campi, { saga: "", series: "", sagaTolta: true });
+    Object.assign(campi, { saga: "", series: "", parte: "", sagaTolta: true });
   }
   return campi;
 }
@@ -144,6 +153,11 @@ export function allineaDalNas({ libri = [], esito, file = [], casa = [], memoria
       // niente di scritto. Il resto, se la scheda dice un'altra casa, e' un
       // cambio dell'app: tocca a lei portarlo sul NAS
       if (!testo(b.saga) && !b.sagaTolta) campi = campiDallaCartella(b, f.cartelle, tipoDi(b), libri);
+      // E LA TERZA CARTELLA, dove la scheda una parte non ce l'ha: si
+      // scrive solo se la scheda non e' cambiata dopo l'ultimo sguardo — una
+      // parte tolta a mano e' un cambio dell'app, e il file sale di una
+      // cartella invece di ridargliela
+      else if (!testo(b.parte) && !(schedaAt(id) > quando) && sottoLaSuaSerie(b, f.cartelle)) campi = { parte: sagaDallaCartella(f.cartelle).parte };
     } else {
       // il NAS e' cambiato; anche la scheda, dopo l'ultimo sguardo? allora
       // vince il piu' recente, e senza la data della cartella la scheda

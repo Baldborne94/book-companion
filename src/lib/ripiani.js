@@ -177,27 +177,57 @@ const perLettura = (confronta) => (a, b) => {
 // quel capitolo ha NELLA GUIDA. L'ordine non si puo' prendere dai volumi —
 // e' il difetto che il banco ha visto — perche' un racconto non ha numero
 // di lettura e il suo capitolo finiva in coda: «Part 12» prima di «Part 4».
-const capitoli = (libri, parteDi) => {
-  if (!parteDi) return null;
+const capitoli = (libri, parteDi, scelte = true) => {
+  // LA PARTE SCELTA DAL LETTORE VINCE SULLA GUIDA (il lettore, con Fabius
+  // Bile che la guida dell'Eresia non conosce: «fai scegliere me dove
+  // metterle»). Si scrive nella scheda, o la dice la terza cartella del
+  // disco (`Libri/<raccolta>/<serie>/<parte>`); un nome che la guida ha
+  // gia' — «Letture di sfondo» — entra nel suo gruppo e ne prende il posto,
+  // uno nuovo sta dopo quelli della guida, nell'ordine in cui la lettura lo
+  // incontra, e prima di chi una parte non ce l'ha. Vale anche dove una
+  // guida non c'e'.
+  const parte = (b) => (scelte ? testo(b.parte) : "");
+  if (!parteDi && !libri.some(parte)) return null;
   const gruppi = new Map();
+  const scelti = [];
   for (const b of libri) {
-    const p = parteDi(b) || null;
+    if (parte(b)) {
+      scelti.push(b);
+      continue;
+    }
+    const p = (parteDi && parteDi(b)) || null;
     const nome = testo(p?.nome) || null;
     const k = nome === null ? null : nome.toLowerCase();
     if (!gruppi.has(k)) gruppi.set(k, { nome, libri: [], ordine: p?.ordine ?? null });
+    gruppi.get(k).libri.push(b);
+  }
+  let nuove = 0;
+  for (const b of scelti) {
+    const nome = parte(b);
+    const k = nome.toLowerCase();
+    if (!gruppi.has(k)) gruppi.set(k, { nome, libri: [], ordine: null, scelta: ++nuove });
     gruppi.get(k).libri.push(b);
   }
   // un capitolo solo non divide niente: e' il ciclo stesso con un nome in
   // piu', e una riga che non separa e' rumore
   if (gruppi.size < 2) return null;
   // chi un posto nella guida non ce l'ha chiude la fila, come i volumi
-  // senza numero dentro un ripiano
-  return [...gruppi.values()].sort((a, b) => {
-    if (a.ordine === b.ordine) return 0;
-    if (a.ordine == null) return 1;
-    if (b.ordine == null) return -1;
-    return a.ordine - b.ordine;
+  // senza numero dentro un ripiano: prima le parti scelte, poi il mucchio
+  // senza nome
+  const rango = (g) => (g.ordine != null ? 0 : g.scelta ? 1 : 2);
+  const fuori = [...gruppi.values()].sort((a, b) => {
+    if (rango(a) !== rango(b)) return rango(a) - rango(b);
+    if (rango(a) === 0) return a.ordine - b.ordine;
+    return (a.scelta || 0) - (b.scelta || 0);
   });
+  // i libri dentro ogni gruppo nell'ordine in cui erano arrivati, che e'
+  // quello di lettura: chi e' entrato dopo perche' scelto torna al suo posto
+  const posto = new Map(libri.map((b, i) => [b, i]));
+  for (const g of fuori) {
+    g.libri.sort((a, b) => posto.get(a) - posto.get(b));
+    delete g.scelta;
+  }
+  return fuori;
 };
 
 // UNA SERIE CHE SI CHIAMA COME LA SUA RACCOLTA NON E' UN'ALTRA SERIE
@@ -213,11 +243,17 @@ export function raccogliCicli(libri = [], campo = "series", parteDi = null, nome
     const s = testo(b[campo]);
     return s && casa && nucleoSerie(s) === casa ? "" : s;
   };
+  // le parti scelte dal lettore solo dentro una saga: dentro un autore i
+  // sotto-ripiani sono le sue saghe, come per i capitoli della guida
+  const scelte = campo === "series";
   if (!libri.some((b) => ciclo(b))) {
     // tutte le serie erano il nome della raccolta: un ciclo solo, che
-    // `senzaDoppione` toglie lasciando salire i capitoli della guida
-    if (!casa || !libri.some((b) => testo(b[campo]))) return null;
-    return [{ nome: testo(nomeRipiano), libri, primo: null, parti: capitoli(libri, parteDi) }];
+    // `senzaDoppione` toglie lasciando salire i capitoli della guida. E una
+    // raccolta senza serie ma con le parti scelte fa lo stesso: le parti
+    // sono il livello sotto la serie, e la serie qui e' la raccolta
+    const conParti = scelte && libri.some((b) => testo(b.parte));
+    if (!casa || (!conParti && !libri.some((b) => testo(b[campo])))) return null;
+    return [{ nome: testo(nomeRipiano), libri, primo: null, parti: capitoli(libri, parteDi, scelte) }];
   }
   const gruppi = new Map();
   for (const b of libri) {
@@ -259,7 +295,7 @@ export function raccogliCicli(libri = [], campo = "series", parteDi = null, nome
   // cosi' escono nell'ordine in cui la storia li incontra senza rifare
   // nessun conto — la stessa ragione per cui i cicli si raccolgono dopo
   // l'ordinamento del ripiano
-  for (const g of fuori) g.parti = capitoli(g.libri, parteDi);
+  for (const g of fuori) g.parti = capitoli(g.libri, parteDi, scelte);
   return fuori;
 }
 

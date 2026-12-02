@@ -3482,7 +3482,7 @@ export default function Library({
                           <span style={{ color: C.text }}>
                             {r.daRaccogliere
                               .slice(0, 12)
-                              .map((v) => `${v.libro.title} → ${v.saga}${v.ciclo ? ` · ${v.ciclo}` : ""}${v.sagaOrder != null ? ` n. ${v.sagaOrder}` : ""}`)
+                              .map((v) => `${v.libro.title} → ${v.saga}${v.ciclo ? ` · ${v.ciclo}` : ""}${v.parte ? ` · ${v.parte}` : ""}${v.sagaOrder != null ? ` n. ${v.sagaOrder}` : ""}`)
                               .join(" · ")}
                           </span>
                           {r.daRaccogliere.length > 12 ? ` e altri ${r.daRaccogliere.length - 12}` : ""}

@@ -16,6 +16,7 @@ const EMPTY_ROW = {
   title: "",
   author: "",
   series: "",
+  parte: "",
   file_type: "epub",
   genre: "",
   saga: "",
@@ -69,6 +70,10 @@ export const rowFromLocal = (book, state, updatedAt, schedaAt = 0, letturaAt = 0
   title: book.title || "",
   author: book.author || "",
   series: book.series || "",
+  // la parte dentro la serie, scelta dal lettore (nella scheda o con la
+  // terza cartella del disco): sale anche vuota, cosi' una scelta tolta si
+  // spegne anche lassu'
+  parte: book.parte || "",
   genre: book.genre || "",
   saga: book.saga || "",
   saga_order: book.sagaOrder ?? null,
@@ -144,6 +149,8 @@ export const localFromRow = (row) => ({
     // dispositivo a ogni giro. Se c'e', scende anche vuota — o una scelta
     // tolta sull'altro dispositivo resterebbe accesa qui per sempre.
     ...("tipo" in row ? { tipo: TIPI_SCELTI.includes(row.tipo) ? row.tipo : null } : {}),
+    // la parte come il tipo: solo se la colonna c'e'
+    ...("parte" in row ? { parte: row.parte || "" } : {}),
   },
   state: {
     status: row.status || "unread",
@@ -222,6 +229,11 @@ export const DEGRADE = [
     test: (m) => /saga_tolta/i.test(m),
     label: "saga tolta a mano",
     apply: (rows) => rows.map(({ saga_tolta, ...r }) => r),
+  },
+  {
+    test: (m) => /\bparte\b/i.test(m),
+    label: "parte dentro la serie",
+    apply: (rows) => rows.map(({ parte, ...r }) => r),
   },
   {
     test: (m) => /tipo/i.test(m),
@@ -627,7 +639,7 @@ export function frasePortata(esito) {
 // leggere la tocca a ogni pagina — ma i campi della SCHEDA vanno a chi ha
 // cambiato la scheda per ultimo. `null` = non si sa (orologi uguali, o lassu'
 // la colonna non c'e'): decide la riga, come prima.
-export const CAMPI_SCHEDA = ["title", "author", "series", "genre", "saga", "saga_order", "rating", "notes", "impronta", "fav", "saga_tolta", "file_tolto", "tipo"];
+export const CAMPI_SCHEDA = ["title", "author", "series", "genre", "saga", "saga_order", "rating", "notes", "impronta", "fav", "saga_tolta", "file_tolto", "tipo", "parte"];
 
 export function schedaPiuNuova(mia, sua) {
   if (!mia || !sua || sua.scheda_at == null) return null;

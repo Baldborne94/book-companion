@@ -24,7 +24,7 @@ export function contoDaEliminare(r, qui = null) {
 // restano lo stesso oggetto, cosi' chi scrive timbra solo chi e' cambiato)
 export function sciogliRaccolta(libri = [], ids = []) {
   const via = new Set(ids);
-  return libri.map((b) => (via.has(b.id) ? { ...b, saga: "", sagaTolta: true, series: "", sagaOrder: null } : b));
+  return libri.map((b) => (via.has(b.id) ? { ...b, saga: "", sagaTolta: true, series: "", parte: "", sagaOrder: null } : b));
 }
 
 export function fraseEliminaRaccolta(nome, { ids = [], conFile = 0 } = {}) {

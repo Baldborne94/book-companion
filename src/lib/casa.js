@@ -25,12 +25,21 @@ export function nomeNudo(nome) {
 // B.P.R.D. sotto Hellboy («tutto sotto Hellboy, come da saga», chiesto dal
 // lettore guardando la cartella dei fumetti). Un volume a se' sta nella
 // cartella del suo tipo. Una sola regola per chi sposta e per chi controlla.
+//
+// E LA PARTE DENTRO LA SERIE, terzo livello (il lettore: «sì, fai contare
+// anche il terzo livello»): «Libri/Warhammer 40K/The Horus Heresy/Letture
+// di sfondo». Solo sotto una serie che ha la sua cartella: senza, la parte
+// starebbe al secondo livello, e chi la rilegge la prenderebbe per la serie.
 export function casaDelVolume(b, tipo) {
   const saga = String(b?.saga || "").trim();
   const ciclo = String(b?.series || "").trim();
+  const parte = String(b?.parte || "").trim();
   const pezzi = [cartellaDelTipo(tipo)];
   if (saga) pezzi.push(saga);
-  if (saga && ciclo && ciclo.toLowerCase() !== saga.toLowerCase()) pezzi.push(ciclo);
+  if (saga && ciclo && ciclo.toLowerCase() !== saga.toLowerCase()) {
+    pezzi.push(ciclo);
+    if (parte) pezzi.push(parte);
+  }
   return pezzi;
 }
 
@@ -55,14 +64,17 @@ export async function casaDelDisco(scelta) {
 // lettore dopo l'importazione dal NAS: «voglio una regola per cui queste
 // cose non ricapitino», con i BLAME! chiamati «0 (1)» e i Freesia «v03»
 // sciolti fra i «Volumi soli»). Dentro Libri, Fumetti o Manga la prima
-// cartella e' la saga e la seconda la parte, come in `casaDelVolume`; le
+// cartella e' la saga e la seconda la serie, come in `casaDelVolume`; le
 // cartelle col trattino basso davanti (`_Doppioni`, `_Copie`) non sono saghe.
+// La terza cartella e' la parte dentro la serie (`parte`), solo sotto una
+// serie.
 export function sagaDallaCartella(cartelle) {
-  const [tipo, saga, parte] = (cartelle || []).map((c) => String(c || "").trim());
+  const [tipo, saga, ciclo, parte] = (cartelle || []).map((c) => String(c || "").trim());
   const sezioni = Object.values(CARTELLE).filter((c) => c !== CARTELLE.musica).map((c) => c.toLowerCase());
   if (!sezioni.includes(String(tipo || "").toLowerCase())) return null;
   if (!saga || saga.startsWith("_")) return null;
-  return { saga, ...(parte && !parte.startsWith("_") ? { ciclo: parte } : {}) };
+  if (!ciclo || ciclo.startsWith("_")) return { saga };
+  return { saga, ciclo, ...(parte && !parte.startsWith("_") ? { parte } : {}) };
 }
 
 // Il numero di un file che dice solo quello: «v03», «Vol. 3», «03», e
