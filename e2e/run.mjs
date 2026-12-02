@@ -1663,10 +1663,10 @@ const SCENE = [
       await pc.p.getByRole("button", { name: /Manutenzione/ }).first().click();
       await pc.p.getByRole("button", { name: "🌍 Lingue dei libri di una cartella" }).click();
       const frase = await finche(() => testoAvviso(pc.p, /^Guardati 3 libri/), 30000, "il rapporto delle lingue non si vede");
-      if (frase !== "Guardati 3 libri: 2 sono in altre lingue (francese 1, un'altra lingua 1).") throw new Error(`il rapporto: ${frase}`);
+      if (frase !== "Guardati 3 libri: 2 sono in altre lingue (francese 1, polacco 1).") throw new Error(`il rapporto: ${frase}`);
       const righe = await pc.p.locator("li").allInnerTexts();
       const gospoda = righe.find((t) => /Gospoda/.test(t)) || "";
-      if (!/Libri \/ Saghe/.test(gospoda) || !/il file dice inglese/.test(gospoda)) throw new Error(`la riga del polacco: ${gospoda}`);
+      if (!/Libri \/ Saghe/.test(gospoda) || !/il file si dichiara in inglese/.test(gospoda)) throw new Error(`la riga del polacco: ${gospoda}`);
       if (righe.some((t) => /La locanda/.test(t))) throw new Error("l'italiano dichiarato inglese è fra le altre lingue");
 
       // sul tablet: i romanzi col file qui, niente cartelle
