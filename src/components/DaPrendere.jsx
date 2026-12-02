@@ -21,6 +21,7 @@ import { costo, soldi, riassunto, leggiTetto } from "../lib/spesa.js";
 import { CampoChiave, TettoFinito } from "./TettoOracolo.jsx";
 import { copertinaNota, nuovoCercatore } from "../lib/copertineRete.js";
 import { camminoDellaGuida, guideIntere } from "../lib/cammino.js";
+import CosaManca from "./CosaManca.jsx";
 
 // uno per tutta la pagina: poche domande alla volta, mai due uguali
 const copertinaDiVoce = nuovoCercatore();
@@ -511,6 +512,8 @@ export default function DaPrendere({ books, onClose, onGuida, rileggi = 0 }) {
             ))}
           </div>
         )}
+
+        <CosaManca books={books} lista={lista} onTieni={(v) => salva(tieni(leggiDaPrendere(), v))} />
 
         {guide.length > 0 && (
           <div style={{ marginBottom: 26 }}>
