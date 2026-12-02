@@ -2107,7 +2107,9 @@ export default function Library({
     try {
       const { controllaLingue, campioneEpub, campionePdf } = await import("../lib/lingue.js");
       const { apriEpubAFette } = await import("../lib/epubAFette.js");
+      const { linguaPerFranc } = await import("../lib/linguaPerFranc.js");
       const rapporto = await controllaLingue(voci, {
+        nomina: linguaPerFranc,
         vivo: () => lingueViva.current,
         onPasso: (i, n, v) => setLingue((l) => (l?.guardo ? { ...l, i, n, dove: v.nome } : l)),
         campione: {
