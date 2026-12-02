@@ -15,6 +15,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.111.0",
     "epubjs": "^0.3.93",
+    "franc": "^6.2.0",
     "jszip": "^3.10.1",
     "node-unrar-js": "^2.0.2",
     "pdfjs-dist": "^6.3.289",

@@ -30,17 +30,42 @@ export const NOMI_LINGUE = {
 const TRE = { ita: "it", eng: "en", fre: "fr", fra: "fr", spa: "es", ger: "de", deu: "de", por: "pt", dut: "nl", nld: "nl", pol: "pl", rus: "ru", jpn: "ja", chi: "zh", zho: "zh", kor: "ko", swe: "sv", cze: "cs", ces: "cs", hun: "hu", cat: "ca" };
 const PER_NOME = { italian: "it", italiano: "it", english: "en", inglese: "en", french: "fr", spanish: "es", german: "de", portuguese: "pt", dutch: "nl", polish: "pl", russian: "ru", japanese: "ja", chinese: "zh", korean: "ko", swedish: "sv", czech: "cs", hungarian: "hu", catalan: "ca" };
 
-// «en-US», «eng», «English» → «en»; quel che non si riconosce → «»
+// «en-US», «eng», «English», «por» → «en», «pt»; quel che non si
+// riconosce → «». Un codice di tre lettere che ha la sua forma di due
+// prende quella (la regola di Unicode, `Intl`): «por» e' «pt», «cmn» «zh»
 export function codiceLingua(s) {
   const t = String(s || "").trim().toLowerCase();
   if (!t) return "";
   if (PER_NOME[t]) return PER_NOME[t];
   const testa = t.split(/[-_]/)[0];
   if (testa.length === 2 && /^[a-z]{2}$/.test(testa)) return testa;
-  return TRE[testa] || "";
+  if (TRE[testa]) return TRE[testa];
+  if (!/^[a-z]{3}$/.test(testa) || testa === "und") return "";
+  try {
+    return Intl.getCanonicalLocales(testa)[0].toLowerCase();
+  } catch {
+    return "";
+  }
 }
 
-export const nomeLingua = (c) => NOMI_LINGUE[c] || c;
+// il nome in italiano di ogni lingua: la tavola per le solite, poi quel che
+// sa il browser («rumeno», «galiziano», «norvegese bokmål»)
+let nomiDelBrowser = null;
+export function nomeLingua(c) {
+  if (NOMI_LINGUE[c]) return NOMI_LINGUE[c];
+  try {
+    nomiDelBrowser ??= new Intl.DisplayNames(["it"], { type: "language" });
+    const n = nomiDelBrowser.of(c);
+    if (n && n.toLowerCase() !== String(c).toLowerCase()) return n;
+  } catch {
+    /* un codice che il browser non conosce: si dice com'e' */
+  }
+  return c;
+}
+
+// TUTTE LE LINGUE: chi le nomina sta in `linguaPerFranc.js` (franc pesa
+// cento kilobyte, e la Libreria che legge solo `nomeLingua` non lo carica);
+// il controllo lo passa a `verdettoLingua` come `nomina`
 
 // la prima <dc:language> dell'OPF
 export function linguaDellOpf(opf) {
@@ -84,14 +109,20 @@ export function casaDelTesto(testo) {
   return it >= en ? "it" : "en";
 }
 
-// IL VERDETTO di un libro: il testo, se sa dire la lingua; poi il testo che
-// non e' di casa (con la lingua dichiarata, se non e' di casa anche lei) o
-// che lo e'; poi quel che il file dichiara; se no non si sa
-export function verdettoLingua({ dichiarata = "", testo = "" } = {}) {
+// IL VERDETTO di un libro: il testo, se sa dire la lingua (e se non e' di
+// casa, col nome che gli da' franc); poi il testo che non e' di casa (col
+// nome di franc, o quello dichiarato se non e' di casa anche lui) o che lo
+// e'; poi quel che il file dichiara; se no non si sa
+export function verdettoLingua({ dichiarata = "", testo = "" } = {}, nomina = () => "") {
   const dalTesto = linguaDelTesto(testo);
-  if (dalTesto) return { lingua: dalTesto, da: "testo", dichiarata };
+  // l'italiano e l'inglese li dicono le parole di casa; ogni altra lingua
+  // la dice franc, che le conosce tutte (le liste brevi scambiano il
+  // galiziano per spagnolo)
+  const perFranc = dalTesto && DI_CASA.has(dalTesto) ? "" : nomina(testo);
+  const fuori = perFranc && !DI_CASA.has(perFranc) ? perFranc : "";
+  if (dalTesto) return { lingua: DI_CASA.has(dalTesto) ? dalTesto : fuori || dalTesto, da: "testo", dichiarata };
   const casa = casaDelTesto(testo);
-  if (casa === "altra") return { lingua: dichiarata && !DI_CASA.has(dichiarata) ? dichiarata : "altra", da: "testo", dichiarata };
+  if (casa === "altra" || (!casa && fuori)) return { lingua: fuori || (dichiarata && !DI_CASA.has(dichiarata) ? dichiarata : "altra"), da: "testo", dichiarata };
   if (casa) return { lingua: casa, da: "testo", dichiarata };
   if (dichiarata) return { lingua: dichiarata, da: "file", dichiarata };
   return { lingua: "", da: null, dichiarata };
@@ -153,7 +184,7 @@ export async function campionePdf(pdf, { testoPagina, voglio = CAMPIONE } = {}) 
 // IL GIRO: un file alla volta, un intoppo e' di quel file. `voci`:
 // [{ nome, dove, tipo: "epub" | "pdf", leggi: () => Promise<Blob> }];
 // `campione[tipo](blob)` dice { dichiarata, testo, titolo }.
-export async function controllaLingue(voci = [], { campione, onPasso, vivo = () => true } = {}) {
+export async function controllaLingue(voci = [], { campione, onPasso, vivo = () => true, nomina } = {}) {
   const esiti = [];
   let i = 0;
   for (const v of voci) {
@@ -162,7 +193,7 @@ export async function controllaLingue(voci = [], { campione, onPasso, vivo = () 
     let esito;
     try {
       const c = await campione[v.tipo]?.(await v.leggi());
-      esito = c ? { ...v, titolo: c.titolo, ...verdettoLingua(c) } : { ...v, lingua: "", da: null, guaio: "non si apre" };
+      esito = c ? { ...v, titolo: c.titolo, ...verdettoLingua(c, nomina) } : { ...v, lingua: "", da: null, guaio: "non si apre" };
     } catch (e) {
       esito = { ...v, lingua: "", da: null, guaio: e?.message || "non si legge" };
     }

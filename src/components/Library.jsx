@@ -2107,7 +2107,9 @@ export default function Library({
     try {
       const { controllaLingue, campioneEpub, campionePdf } = await import("../lib/lingue.js");
       const { apriEpubAFette } = await import("../lib/epubAFette.js");
+      const { linguaPerFranc } = await import("../lib/linguaPerFranc.js");
       const rapporto = await controllaLingue(voci, {
+        nomina: linguaPerFranc,
         vivo: () => lingueViva.current,
         onPasso: (i, n, v) => setLingue((l) => (l?.guardo ? { ...l, i, n, dove: v.nome } : l)),
         campione: {
@@ -3386,7 +3388,7 @@ export default function Library({
                     <span style={{ color: C.text }}>{x.titolo || x.nome}</span>
                     {x.titolo && x.titolo !== x.nome ? ` · ${x.nome}` : ""}
                     {x.dove ? ` · ${x.dove}` : ""}
-                    {x.dichiarata && x.dichiarata !== x.lingua ? ` · il file dice ${nomeLingua(x.dichiarata)}` : ""}
+                    {x.dichiarata && x.dichiarata !== x.lingua ? ` · il file si dichiara in ${nomeLingua(x.dichiarata)}` : ""}
                     {x.guaio ? ` · ${x.guaio}` : ""}
                   </li>
                 );
