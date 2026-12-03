@@ -2,7 +2,7 @@
 // resoconto fatto a mano: «riportami questa cosa anche nell'app… e che si
 // aggiorni ogni volta che aggiungo o tolgo qualcosa». E i due difetti delle
 // guide che il resoconto ha trovato (Witness, Night Lords).
-import { cosaManca, dalleGuide, daChiedere, daRicordare, buchi, nomiDaCercare, aggiornaDaHardcover, SCADE_MS } from "../src/lib/cosaManca.js";
+import { cosaManca, idDellaVoce, dalleGuide, daChiedere, daRicordare, buchi, nomiDaCercare, aggiornaDaHardcover, SCADE_MS } from "../src/lib/cosaManca.js";
 import { camminoDellaGuida } from "../src/lib/cammino.js";
 import { TAVOLE } from "../src/lib/sagaBooks.js";
 import { ChiaveRifiutata } from "../src/lib/hardcover.js";
@@ -132,6 +132,27 @@ export default async (t) => {
     const k = [1, 2].map((n) => libro(`Kingdom v0${n}`, { author: "Yasuhisa Hara", saga: "Kingdom", fileType: "cbz", sagaOrder: n }));
     const m = { "one piece": mem("One Piece", [1, 2, 3, 4, 5].map((n) => [n, `One Piece, Vol. ${n}`, "Eiichiro Oda"])), kingdom: mem("Kingdom", [1, 2, 3].map((n) => [n, `Kingdom, Vol. ${n}`, "Yasuhisa Hara"])) };
     t.eq("la saga di cui hai un volume solo sta in fondo", cosaManca([...op, ...k], m).map((r) => r.saga).join(), "Kingdom,One Piece");
+  }
+
+  {
+    // il caso del lettore: lo Hobbit sotto «Tolkienverse», la serie «Middle
+    // Earth», e la trilogia in un volume solo
+    const tk = [
+      libro("The Hobbit", { author: "J.R.R. Tolkien", saga: "Tolkienverse" }),
+      libro("The Lord of the Rings", { author: "J.R.R. Tolkien", saga: "Middle Earth" }),
+      libro("Beren e Lúthien", { author: "J. R. R. Tolkien", saga: "Middle Earth" }),
+    ];
+    const m = { "middle earth": mem("Middle Earth", [[1, "The Hobbit, or There and Back Again", "J.R.R. Tolkien"], [2, "The Fellowship of the Ring", "J.R.R. Tolkien"], [3, "The Two Towers: The Ring Goes East", "J.R.R. Tolkien"]]) };
+    const r = riga(cosaManca(tk, m), "Middle Earth");
+    t.eq("lo Hobbit in un'altra raccolta, dello stesso autore, e' tuo", titoli(r), "The Fellowship of the Ring | The Two Towers: The Ring Goes East");
+    const dAltri = [libro("The Hobbit", { author: "Qualcun Altro", saga: "Parodie" }), ...tk.slice(1)];
+    t.c("…ma non lo stesso titolo di un altro autore", /The Hobbit/.test(titoli(riga(cosaManca(dAltri, m), "Middle Earth"))));
+    const giaTuoi = new Set(r.manca.map((v) => idDellaVoce("Middle Earth", v)));
+    const segnato = riga(cosaManca(tk, m, { giaTuoi }), "Middle Earth");
+    t.eq("«✓ Ce l'ho» toglie i volumi dalla lista", segnato.manca.length, 0);
+    t.eq("…e si contano, per poterli rimettere", segnato.segnati.length, 2);
+    const guida = riga(cosaManca([libro("Eisenhorn Omnibus", { author: "Dan Abnett", saga: "Warhammer 40K" })], {}, { giaTuoi: new Set([idDellaVoce("Warhammer 40K", { titolo: "The Magos", autore: "Dan Abnett" })]) }), "Warhammer 40K");
+    t.eq("anche dalle guide", `${guida.manca.length} ${guida.segnati.length}`, "0 1");
   }
 
   // ---- i buchi --------------------------------------------------------------

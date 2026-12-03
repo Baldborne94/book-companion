@@ -19,6 +19,7 @@ import { camminiDi, camminoDellaGuida, volume } from "./cammino.js";
 import { TAVOLE } from "./sagaBooks.js";
 import { segnaposto } from "./segnaposto.js";
 import { serieHardcover, PASSO_MS, ChiaveRifiutata } from "./hardcover.js";
+import { idTitolo, idNumero } from "./daPrendere.js";
 
 const KEY = "bc_cosa_manca";
 // una serie si richiede a Hardcover dopo un mese: escono volumi nuovi
@@ -188,7 +189,7 @@ export async function aggiornaDaHardcover(voci, chiedi, { memoria = leggiMemoria
   return memoria;
 }
 
-function mancaDaHardcover(g, mem) {
+function mancaDaHardcover(g, mem, tutti = []) {
   if (dEdizione(g.libri.map((b) => testo(b.title))) && !dEdizione((mem.volumi || []).map((v) => v.t))) return { noti: new Set(), manca: [], inArrivo: [] };
   const autori = new Set(g.libri.flatMap((b) => paroleDelNome(b.author)));
   // lo stesso autore, o un titolo che e' il nome della serie col numero
@@ -215,12 +216,22 @@ function mancaDaHardcover(g, mem) {
   // Weeping»: conta il titolo prima dei due punti)
   // (ma non quando prima dei due punti c'e' solo il nome della serie: «The
   // Girl from the Other Side: Siúil, a Rún, Vol. 9»)
+  // (e prima della virgola o della parentesi: «The Hobbit, or There and
+  // Back Again» e' il tuo «The Hobbit»)
   const nomiDellaSerie = [nome, piano(g.saga)];
   const principale = (t) => {
-    const p = piano(String(t || "").split(":")[0]);
+    const p = piano(String(t || "").split(/[:,(]/)[0]);
     return p.length >= 4 && !nomiDellaSerie.some((n) => n.startsWith(p)) ? p : piano(t);
   };
-  const tuo = (v) => numeri.has(v.n) || (principale(v.t).length >= 4 && titoli.some((t) => t.includes(principale(v.t))));
+  // UN LIBRO CHE HAI IN UN'ALTRA RACCOLTA E' TUO lo stesso (il lettore, con
+  // lo Hobbit sotto «Tolkienverse» e la serie «Middle Earth»: «perché mi dici
+  // che i libri mancano?»), se e' dello stesso autore
+  const altrove = (v) => {
+    const suoi = paroleDelNome(v.a);
+    if (!suoi.length) return [];
+    return tutti.filter((b) => b && !segnaposto(b) && chiave(b.saga) !== chiave(g.saga) && paroleDelNome(b.author).some((w) => suoi.includes(w))).map((b) => piano(b.title));
+  };
+  const tuo = (v) => numeri.has(v.n) || (principale(v.t).length >= 4 && [...titoli, ...altrove(v)].some((t) => t.includes(principale(v.t))));
   const vol = (mem.volumi || []).filter(suoAutore);
   return {
     // i numeri che la serie conosce, tuoi o no: un buco nei tuoi numeri che
@@ -247,24 +258,37 @@ export function buchi(g) {
 
 // Una riga per saga dello scaffale che ha qualcosa che manca o che aspetta:
 // { saga, fonte: "guida"|"hardcover"|"numeri", guide, manca, inArrivo, buchi }
-export function cosaManca(libri = [], memoria = {}, { tavole = TAVOLE, guide = dalleGuide(libri, { tavole }) } = {}) {
+// «✓ CE L'HO» (il lettore, con la trilogia dell'Anello in un volume solo:
+// nessuna fonte dice che quel volume contiene i tre): un volume segnato
+// non manca piu'. Il segno e' lo scarto della lista di «Da prendere»
+// (`scarta`, che viaggia), con l'id delle proposte: `giaTuoi` sono quegli id.
+export const idDellaVoce = (saga, v) => (v.titolo ? idTitolo(v.titolo, v.autore) : idNumero(saga, "", v.numero));
+
+export function cosaManca(libri = [], memoria = {}, { tavole = TAVOLE, guide = dalleGuide(libri, { tavole }), giaTuoi = new Set() } = {}) {
   const righe = [];
+  const togli = (saga, voci) => voci.filter((v) => !giaTuoi.has(idDellaVoce(saga, v)));
+  const segnati = (saga, voci) => voci.filter((v) => giaTuoi.has(idDellaVoce(saga, v))).map((v) => idDellaVoce(saga, v));
   for (const [k, g] of perSaga(libri)) {
     const dg = guide.get(k);
     if (dg) {
-      if (dg.manca.length) righe.push({ tuoi: g.libri.length, saga: g.saga, fonte: "guida", guide: dg.guide, manca: dg.manca, inArrivo: [], buchi: [] });
+      if (dg.manca.length) righe.push({ tuoi: g.libri.length, saga: g.saga, fonte: "guida", guide: dg.guide, manca: togli(g.saga, dg.manca), inArrivo: [], buchi: [], segnati: segnati(g.saga, dg.manca) });
       continue;
     }
     const mem = daGuardare(g) ? memoria[k] : null;
     if (mem?.volumi?.length) {
-      const { noti, manca, inArrivo } = mancaDaHardcover(g, mem);
+      const { noti, manca: tutte, inArrivo } = mancaDaHardcover(g, mem, libri);
       // e i buchi nei tuoi numeri che Hardcover non conosce (Freesia: ne ha uno)
-      const altri = buchi(g).filter((n) => !noti.has(n));
-      if (manca.length || inArrivo.length || altri.length) righe.push({ tuoi: g.libri.length, saga: g.saga, fonte: "hardcover", serieHC: mem.nome, manca, inArrivo, buchi: altri });
+      const tuttiBuchi = buchi(g).filter((n) => !noti.has(n));
+      const manca = togli(g.saga, tutte);
+      const altri = tuttiBuchi.filter((n) => !giaTuoi.has(idNumero(g.saga, "", n)));
+      const sono = [...segnati(g.saga, tutte), ...tuttiBuchi.filter((n) => giaTuoi.has(idNumero(g.saga, "", n))).map((n) => idNumero(g.saga, "", n))];
+      if (manca.length || inArrivo.length || altri.length || sono.length) righe.push({ tuoi: g.libri.length, saga: g.saga, fonte: "hardcover", serieHC: mem.nome, manca, inArrivo, buchi: altri, segnati: sono });
       continue;
     }
-    const b = buchi(g);
-    if (b.length) righe.push({ tuoi: g.libri.length, saga: g.saga, fonte: "numeri", manca: [], inArrivo: [], buchi: b });
+    const tuttiBuchi = buchi(g);
+    const b = tuttiBuchi.filter((n) => !giaTuoi.has(idNumero(g.saga, "", n)));
+    const sono = tuttiBuchi.filter((n) => giaTuoi.has(idNumero(g.saga, "", n))).map((n) => idNumero(g.saga, "", n));
+    if (b.length || sono.length) righe.push({ tuoi: g.libri.length, saga: g.saga, fonte: "numeri", manca: [], inArrivo: [], buchi: b, segnati: sono });
   }
   // dalla saga a cui manca di piu'; ma quella di cui hai un volume solo (One
   // Piece: il primo, e 115 dopo) sta in fondo, o coprirebbe le altre
