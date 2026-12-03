@@ -226,7 +226,7 @@ export default async function (t) {
   t.eq("le chiavi riordinate (jsonb) non fanno un quaderno diverso", JSON.stringify(fondiQuaderno(rimescolata)), JSON.stringify(fuso));
   t.eq("spazzatura fuori", fondiQuaderno([null, { no: 1 }, "x"], "boh").length, 0);
 
-  const base = { reader: null, music_favs: [], music_lists: [], glossari: {}, racconti: [], tempo: {}, obiettivi: {}, updated_at: 5 };
+  const base = { reader: null, glossari: {}, racconti: [], tempo: {}, obiettivi: {}, updated_at: 5 };
   const m = mergePrefs({ ...base, quaderno: tablet }, { ...base, quaderno: telefono, updated_at: 1 });
   t.eq("la sincronizzazione fonde il quaderno anche se il cloud e' piu' vecchio", m.merged.quaderno.length, 3);
   t.c("… e lo scrive in casa", m.applyLocal);

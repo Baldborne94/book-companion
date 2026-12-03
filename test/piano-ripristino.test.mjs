@@ -2,7 +2,7 @@
 // `restoreLibrary` era provata da capo a fondo su archivi finti, ma la
 // decisione che la governa — `planRestore` — non aveva un controllo suo, e
 // un errore qui non alza niente: sovrascrive una biblioteca.
-import { planRestore, planMelodie } from "../src/lib/restoreLibrary.js";
+import { planRestore } from "../src/lib/restoreLibrary.js";
 
 const libro = (id, extra = {}) => ({ id, title: `Titolo ${id}`, ...extra });
 const ids = (l) => l.map((b) => b.id).join(",");
@@ -48,8 +48,4 @@ export default async function (t) {
   const pieno = planRestore({ archiveBooks: [libro("a")], localBooks: [libro("a")], localFileIds: new Set(["a"]) });
   t.eq("chi ha già i byte non li riprende", pieno.fill.length, 0);
   t.eq("ma è tenuto", ids(pieno.kept), "a");
-
-  // ---- LE MELODIE: stessa regola, per id ----------------------------------
-  const mel = planMelodie([{ id: "m1" }, { id: "m2" }, { name: "senza id" }], [{ id: "m2" }]);
-  t.eq("entra solo quella che manca", mel.map((m) => m.id).join(","), "m1");
 }

@@ -149,7 +149,6 @@ export function spartisciQui(qui) {
   const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   return {
     libri: n(qui.libri?.byte) + n(qui.copertine?.byte),
-    melodie: n(qui.melodie?.byte),
   };
 }
 

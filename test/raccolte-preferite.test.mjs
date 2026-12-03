@@ -49,7 +49,7 @@ export default async function (t) {
   t.c("a parita' d'ora vince la lapide", !preferiteVive(fondiPreferite([{ id: "saga:z", updatedAt: 5 }], [{ id: "saga:z", updatedAt: 5, deleted: true }])).has("saga:z"));
   t.eq("voci storte si scartano", fondiPreferite([null, { nome: "senza id" }], undefined).length, 0);
 
-  const base = { reader: null, music_favs: [], music_lists: [], glossari: {}, racconti: [], tempo: {}, obiettivi: {}, quaderno: [], da_prendere: [], updated_at: 5 };
+  const base = { reader: null, glossari: {}, racconti: [], tempo: {}, obiettivi: {}, quaderno: [], da_prendere: [], updated_at: 5 };
   const m = mergePrefs({ ...base, raccolte_fav: tablet }, { ...base, raccolte_fav: telefono, updated_at: 1 });
   t.c("la sincronizzazione fonde il cuore anche col cloud piu' vecchio", preferiteVive(m.merged.raccolte_fav).has("saga:y") && !preferiteVive(m.merged.raccolte_fav).has("saga:x"));
   t.c("…e lo scrive qui e lassu'", m.applyLocal && m.pushRemote);

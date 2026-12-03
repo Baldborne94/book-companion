@@ -3,7 +3,7 @@
 // ripartire dal punto in cui si è interrotta»). Ogni funzione prende il suo
 // deposito da fuori: niente stub lasciati su `globalThis`.
 import {
-  chiaveMelodia, puntoDi, segnaPunto, dimenticaPunto, daDoveRiprendere, segnaDove, doveDi, minuti, embedUrl, parseYouTube, PUNTI_TENUTI, MARGINE,
+  chiaveMelodia, puntoDi, segnaPunto, dimenticaPunto, daDoveRiprendere, segnaDove, doveDi, minuti, PUNTI_TENUTI, MARGINE,
 } from "../src/lib/music.js";
 
 const deposito = () => {
@@ -13,22 +13,22 @@ const deposito = () => {
 
 export default async function (t) {
   // ---- chi ha un punto ---------------------------------------------------------
-  const file = { id: "a", trackId: "T1", name: "Pioggia" };
-  const video = { id: "b", url: "https://www.youtube.com/watch?v=abcdefghijk", name: "Camino" };
-  const lista = { id: "c", url: "https://www.youtube.com/playlist?list=PL123", name: "Arpe" };
-  t.eq("un file per il suo brano", chiaveMelodia(file), "f:T1");
-  t.eq("un video per il suo id", chiaveMelodia(video), "y:abcdefghijk");
-  t.eq("lo stesso video da youtu.be e' lo stesso", chiaveMelodia({ url: "https://youtu.be/abcdefghijk" }), "y:abcdefghijk");
-  t.eq("una playlist non ha un punto solo", chiaveMelodia(lista), null);
+  const file = { id: "nd:S1", nd: "S1", name: "Pioggia" };
+  const video = { id: "nd:S2", nd: "S2", name: "Camino" };
+  // una voce che non e' di BaldMusic (un brano del dispositivo di prima)
+  const lista = { id: "c", trackId: "T1", name: "Arpe" };
+  t.eq("un brano di BaldMusic per il suo id", chiaveMelodia(file), "n:S1");
+  t.eq("ogni brano il suo", chiaveMelodia(video), "n:S2");
+  t.eq("una voce che non e' di BaldMusic non ha un punto", chiaveMelodia(lista), null);
 
   // ---- si scrive, si rilegge ---------------------------------------------------
   const st = deposito();
   t.eq("niente punto, da capo", puntoDi(file, st), 0);
   segnaPunto(file, 52.7, 120, { st, ora: 1 });
   t.eq("ripresa al secondo intero", puntoDi(file, st), 52);
-  t.eq("il player del file non vede quello del video", puntoDi(video, st), 0);
+  t.eq("un brano non vede il punto di un altro", puntoDi(video, st), 0);
   segnaPunto(lista, 30, 300, { st, ora: 2 });
-  t.eq("una playlist non si segna", Object.keys(JSON.parse(st.getItem("bc_melodia_punti"))).length, 1);
+  t.eq("una voce senza chiave non si segna", Object.keys(JSON.parse(st.getItem("bc_melodia_punti"))).length, 1);
   segnaPunto(file, 2, 120, { st, ora: 3 });
   t.eq("i primi secondi non contano: da capo", puntoDi(file, st), 0);
   segnaPunto(file, 60, 120, { st, ora: 4 });
@@ -43,10 +43,10 @@ export default async function (t) {
 
   // ---- se ne tengono le piu' recenti ---------------------------------------------
   const tanti = deposito();
-  for (let i = 0; i < PUNTI_TENUTI + 3; i++) segnaPunto({ trackId: `T${i}` }, 30, 100, { st: tanti, ora: i });
+  for (let i = 0; i < PUNTI_TENUTI + 3; i++) segnaPunto({ nd: `T${i}` }, 30, 100, { st: tanti, ora: i });
   const punti = JSON.parse(tanti.getItem("bc_melodia_punti"));
   t.eq("al piu' PUNTI_TENUTI", Object.keys(punti).length, PUNTI_TENUTI);
-  t.c("via le piu' vecchie", !("f:T0" in punti) && `f:T${PUNTI_TENUTI + 2}` in punti);
+  t.c("via le piu' vecchie", !("n:T0" in punti) && `n:T${PUNTI_TENUTI + 2}` in punti);
   const rotto = deposito();
   rotto.setItem("bc_melodia_punti", "5");
   t.eq("un deposito che non e' una mappa vale vuoto", puntoDi(file, rotto), 0);
@@ -79,9 +79,4 @@ export default async function (t) {
   t.eq("minuti e secondi", minuti(133), "2:13");
   t.eq("i secondi a due cifre", minuti(62), "1:02");
   t.eq("le ore", minuti(3725), "1:02:05");
-
-  // ---- YouTube riparte dal punto --------------------------------------------------
-  t.c("il video dal suo punto", /[?&]start=52(&|$)/.test(embedUrl(parseYouTube(video.url), { inizio: 52.9 })), embedUrl(parseYouTube(video.url), { inizio: 52.9 }));
-  t.c("senza punto niente start", !/start=/.test(embedUrl(parseYouTube(video.url))));
-  t.c("una playlist non salta", !/start=/.test(embedUrl(parseYouTube(lista.url), { inizio: 52 })));
 }

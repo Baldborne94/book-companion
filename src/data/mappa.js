@@ -460,39 +460,21 @@ export const MAPPA = [
   // ---- MUSICA ------------------------------------------------------------
   {
     luogo: "musica",
-    nome: "Due sorgenti, un elenco solo",
-    cosa: "I tuoi file audio e i link di YouTube. Solo i file suonano a schermo spento: il lettore di YouTube si mette in pausa da sé, e non è nostro.",
-    dove: "La sala della musica.",
+    nome: "La musica di BaldMusic",
+    cosa: "La musica del tuo NAS, in streaming: le raccolte delle cartelle e le playlist. Ogni brano riprende da dove si era fermato, e un libro ricorda la raccolta che suonava mentre lo leggevi. La password non si salva.",
+    dove: "La sala della musica: collega BaldMusic la prima volta, poi le raccolte sono lì.",
   },
   {
     luogo: "musica",
-    nome: "Raccolte e timer del sonno",
-    cosa: "Metti insieme le melodie che ti accompagnano, e la musica si spegne da sola con una dissolvenza.",
-    dove: "La sala della musica.",
-  },
-  {
-    luogo: "musica",
-    nome: "Una cartella, le sue raccolte",
-    cosa: "Scegli una cartella del tablet: ogni sottocartella con della musica diventa una raccolta col suo nome, i brani in ordine. Rifarlo aggiunge solo i brani nuovi.",
-    dove: "La sala della musica → «＋ Aggiungi» → «📁 Da una cartella».",
-  },
-  {
-    luogo: "musica",
-    nome: "Le stesse raccolte su ogni dispositivo",
-    cosa: "Raccolte e nomi dei brani arrivano sugli altri tuoi dispositivi; i file no, restano dove li hai caricati. Copiali tu (cavo, Quick Share, chiavetta) e sceglili: si riconoscono dal nome e dal peso e suonano nelle stesse raccolte. Un brano che manca si salta.",
-    dove: "La sala della musica: l'avviso «… stanno su un altro dispositivo», con «📁 Scegli la cartella» e «♫ Scegli i file».",
-  },
-  {
-    luogo: "musica",
-    nome: "I brani doppi si uniscono",
-    cosa: "La stessa cartella importata su due dispositivi lascia ogni canzone due volte, una «non qui». Prima l'elenco, poi un tocco: resta un brano per canzone, nelle stesse raccolte, e ogni dispositivo tiene il suo file.",
-    dove: "La sala della musica: l'avviso «… ci sono due volte», con «Guarda i doppioni».",
+    nome: "Timer del sonno",
+    cosa: "La musica si spegne da sola dopo il tempo scelto, con una dissolvenza.",
+    dove: "La sala della musica, «In ascolto» → «🌙 Timer».",
   },
   {
     luogo: "musica",
     nome: "Cerca, scegli, suona",
-    cosa: "Le raccolte in griglia e i brani in ordine coi salti per lettera; una ricerca sola per brani e raccolte, a parole sparse. Il tocco su un brano suona da lì in avanti, e il suo menu «⋯» lo mette nelle raccolte, lo rinomina o lo dimentica. Una raccolta si rinomina o si elimina dal «⋯» della sua casella (i brani restano).",
-    dove: "La sala della musica: la ricerca in cima, poi «Raccolte» e «Brani».",
+    cosa: "Una ricerca sola per raccolte e brani, a parole sparse. Una raccolta aperta è una pagina coi suoi brani: il tocco su un brano suona da lì in avanti.",
+    dove: "La sala della musica: la ricerca in cima.",
   },
 
   // ---- IMPOSTAZIONI ------------------------------------------------------

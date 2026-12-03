@@ -24,7 +24,6 @@ const { scriviCopia, nomeCopia, COPIE } = await import("../src/lib/copiaDisco.js
 const { sbircia, restoreLibrary } = await import("../src/lib/restoreLibrary.js");
 const { saveBooks, loadBooks, setProgress, getProgress, setStatus, getStatus } = await import("../src/lib/library.js");
 const { setCfi, getCfi, saveMarks, getMarks } = await import("../src/lib/annotations.js");
-const { saveFavorites, getFavoritesRaw, saveLists, getListsRaw } = await import("../src/lib/music.js");
 
 // un disco finto: cartelle e file in memoria, con le stesse chiamate del
 // browser. `tronca` scrive meno byte di quelli chiesti, come un disco pieno
@@ -74,9 +73,7 @@ export default async (t) => {
   setCfi("mort", "epubcfi(/6/14!/4/2/1:0)");
   saveMarks("mort", [{ id: "m1", cfi: "epubcfi(/6/14!/4/2/1:0)", label: "la Morte", createdAt: 5 }]);
   setStatus("kingdom5", "read");
-  saveFavorites([{ id: "pioggia", name: "Pioggia sul tetto", url: "https://www.youtube.com/watch?v=abc" }]);
   memoria.bc_obiettivi = JSON.stringify({ 2026: { n: 24, t: 1 } });
-  saveLists([{ id: "notte", name: "Notte di lettura", brani: ["pioggia"] }]);
   memoria["bc_gloss_saga:malazan"] = JSON.stringify([{ t: "Warren", d: "i sentieri magici", addedAt: 1 }]);
 
   const casa = disco();
@@ -108,8 +105,6 @@ export default async (t) => {
   t.eq("…anche del letto", getStatus("kingdom5"), "read");
   t.eq("torna il punto di lettura", getCfi("mort"), "epubcfi(/6/14!/4/2/1:0)");
   t.eq("tornano i segnalibri", getMarks("mort")[0]?.label, "la Morte");
-  t.eq("tornano le melodie", getFavoritesRaw().map((f) => f.name).join(), "Pioggia sul tetto");
-  t.eq("tornano le raccolte", getListsRaw().map((r) => r.name).join(), "Notte di lettura");
   t.c("torna il glossario", /Warren/.test(memoria["bc_gloss_saga:malazan"] || ""));
   t.eq("torna il diario (l'obiettivo dell'anno)", JSON.parse(memoria.bc_obiettivi || "null")?.[2026]?.n, 24);
 

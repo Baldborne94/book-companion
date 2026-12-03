@@ -26,7 +26,15 @@ export function avviaNavidrome(porta, { utente = "lettore", password = "segreta"
     if (metodo === "getPlaylists") return json(res, { status: "ok", playlists: { playlist } });
     if (metodo === "getPlaylist") return json(res, { status: "ok", playlist: { id: q.get("id"), entry: brani[q.get("id")] || [] } });
     if (metodo === "stream") {
-      res.writeHead(200, { ...cors, "content-type": "audio/wav", "content-length": audio.length, "accept-ranges": "none" });
+      // a pezzi come il vero: senza, il browser non salta dentro il brano
+      const pezzo = /bytes=(\d+)-(\d*)/.exec(req.headers.range || "");
+      if (pezzo) {
+        const da = Number(pezzo[1]);
+        const a = pezzo[2] ? Math.min(Number(pezzo[2]), audio.length - 1) : audio.length - 1;
+        res.writeHead(206, { ...cors, "content-type": "audio/wav", "content-length": a - da + 1, "content-range": `bytes ${da}-${a}/${audio.length}`, "accept-ranges": "bytes" });
+        return res.end(audio.subarray(da, a + 1));
+      }
+      res.writeHead(200, { ...cors, "content-type": "audio/wav", "content-length": audio.length, "accept-ranges": "bytes" });
       return res.end(audio);
     }
     res.writeHead(404, cors);

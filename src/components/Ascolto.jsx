@@ -200,9 +200,8 @@ export function Comandi({ playing, onPrev, onToggle, onNext, grande = false }) {
 // da dove viene quel che suona, in una riga
 export function sottotitolo({ current, queue, nomeRaccolta }) {
   if (!current) return "";
-  const dove = queue ? `${nomeRaccolta || "Le tue melodie"} · ${queue.index + 1} di ${queue.total}${queue.shuffle ? " · 🔀" : ""}` : "";
-  const fonte = current.src ? "♫ dal tuo archivio" : "♪ da YouTube";
-  return dove ? `${dove}` : fonte;
+  const dove = queue ? `${nomeRaccolta || "BaldMusic"} · ${queue.index + 1} di ${queue.total}${queue.shuffle ? " · 🔀" : ""}` : "";
+  return dove || "♫ da BaldMusic";
 }
 
 // IL PANNELLO «IN ASCOLTO» della sala della musica: copertina, nome intero,
@@ -325,11 +324,6 @@ export function InAscolto({ music, playerRef, nomeRaccolta, vuoto = null, childr
       <div style={{ fontSize: F.piccolo, color: C.arcane, marginTop: 4, lineHeight: 1.4, overflowWrap: "break-word" }}>
         {sottotitolo({ current, queue, nomeRaccolta })}
       </div>
-      {/* si dice solo quel che cambia le cose: YouTube si ferma a schermo
-          spento, i file no (e sono quasi tutti file) */}
-      {queue && !current.src && (
-        <div style={{ fontSize: F.minuscolo, color: C.muted, marginTop: 2 }}>♪ da YouTube · solo a schermo acceso</div>
-      )}
       <div style={{ margin: "10px 0 4px" }}>
         <Avanzamento tempo={tempo} onSeek={(t) => p()?.seek(t)} />
       </div>

@@ -169,7 +169,7 @@ export default async function (t) {
   t.eq("senza obiettivo, come prima", rigaDiario(d, 2026), "Quest'anno hai finito 3 libri");
 
   // ---- viaggiano nelle preferenze --------------------------------------------
-  const base = { music_favs: [], music_lists: [], glossari: {}, racconti: [], reader: null, last_opened: null };
+  const base = { glossari: {}, racconti: [], reader: null, last_opened: null };
   const loc = { ...base, tempo: qui, obiettivi: qui2, updated_at: 100 };
   const rem = { ...base, tempo: lassu, obiettivi: lassu2, updated_at: 999 };
   const m = mergePrefs(loc, rem);

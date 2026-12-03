@@ -12,7 +12,6 @@ import { preparaArchivio, segnaArchivio, ultimoArchivio, promemoriaArchivio, ind
 import PezziArchivio from "./PezziArchivio.jsx";
 import { restoreLibrary, sbircia } from "../lib/restoreLibrary.js";
 import { frasiDiario } from "../lib/archivioDiario.js";
-import { getFavorites, isFile } from "../lib/music.js";
 import { cercaOvunque, abbastanzaLunga } from "../lib/librarySearch.js";
 import { portaACasa, cloudUsage, localFileIds } from "../lib/sync.js";
 import {
@@ -1161,9 +1160,6 @@ export default function Library({
   // scaffale e solo a cloud collegato.
   const [cloud, setCloud] = useState(null);
   const inputRef = useRef(null);
-  // Le melodie caricate da file vivono solo qui, come i libri: chi ne ha
-  // deve poter fare un archivio anche senza avere un libro in libreria.
-  const melodie = getFavorites().filter(isFile).length;
 
   // Lo sfratto della memoria: se il browser non ha concesso la persistenza,
   // biblioteca, evidenziazioni, diario e punti di lettura stanno in uno
@@ -2187,7 +2183,7 @@ export default function Library({
   const [ultimoArch, setUltimoArch] = useState(ultimoArchivio);
   const promemoria = promemoriaArchivio({
     ultimo: ultimoArch,
-    roba: books.length + melodie,
+    roba: books.length,
     persistenza: persist,
   });
 
@@ -2198,9 +2194,7 @@ export default function Library({
   const [pezzi, setPezzi] = useState(null);
 
   async function handleExport() {
-    // anche una biblioteca senza libri vale un archivio, se ci sono melodie
-    // caricate da file: quei byte stanno solo qui
-    if (!books.length && !melodie) return;
+    if (!books.length) return;
     notify("Preparo il backup…");
     try {
       const prep = await preparaArchivio();
@@ -2235,10 +2229,8 @@ export default function Library({
     }
   }
 
-  // PRIMA SI SBIRCIA, POI SI SCEGLIE. L'archivio e' un blocco unico e
-  // finora entrava tutto senza chiedere: chi voleva solo i libri si
-  // ritrovava in casa anche le melodie. Qui si legge il solo indice — non
-  // si estrae un byte — e si mostra cosa c'e' dentro.
+  // PRIMA SI SBIRCIA, POI SI SCEGLIE. Qui si legge il solo indice — non si
+  // estrae un byte — e si mostra cosa c'e' dentro.
   const [archivio, setArchivio] = useState(null);
   // I titoli proposti e quelli spuntati: `null` = pannello chiuso
   const [titoli, setTitoli] = useState(null);
@@ -2339,7 +2331,7 @@ export default function Library({
     if (!files?.length || restoring) return;
     try {
       const dentro = await sbircia(files);
-      setArchivio({ dentro, prendi: { libri: dentro.libri > 0, melodie: dentro.melodie > 0, diario: !!dentro.diario } });
+      setArchivio({ dentro, prendi: { libri: dentro.libri > 0, diario: !!dentro.diario } });
     } catch (err) {
       notify(err?.message || "Archivio illeggibile");
     } finally {
@@ -2358,8 +2350,6 @@ export default function Library({
       const parts = [
         r.added ? `${r.added} ${r.added === 1 ? "libro tornato" : "libri tornati"}` : null,
         r.files ? `${r.files} ${r.files === 1 ? "file" : "file"} recuperati` : null,
-        r.melodie ? `${r.melodie} ${r.melodie === 1 ? "melodia tornata" : "melodie tornate"}` : null,
-        r.raccolte ? `${r.raccolte} ${r.raccolte === 1 ? "raccolta" : "raccolte"}` : null,
         r.termini ? `${r.termini} ${r.termini === 1 ? "termine" : "termini"} di glossario` : null,
         ...frasiDiario(r.diario),
         r.kept ? `${r.kept} gia' in libreria` : null,
@@ -2905,7 +2895,7 @@ export default function Library({
         scaffale
       )}
 
-      {(books.length > 0 || melodie > 0) && (
+      {books.length > 0 && (
         <>
         <div
           style={{
@@ -2942,12 +2932,11 @@ export default function Library({
           ) : (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               {books.length} {books.length === 1 ? "libro custodito" : "libri custoditi"}
-              {melodie ? ` · ${melodie} ${melodie === 1 ? "melodia" : "melodie"}` : ""}
               {/* IL PESO NON STA PIU' QUI, ed e' la cura di un numero che
                   diceva il falso per posizione: «286 libri custoditi · 978
                   MB» si legge come «i tuoi libri pesano 978 MB», mentre
                   quella e' la stima del browser su TUTTO quel che l'app
-                  tiene qui — copertine, melodie, dizionario offline, cache.
+                  tiene qui — copertine, dizionario offline, cache.
                   E due righe sotto la barra del cloud dice «274 libri · 940
                   MB»: quattro numeri vicini che sembrano parlare della
                   stessa cosa (segnalato: «queste diciture mi confondono
@@ -4159,7 +4148,7 @@ function SceltaTitoli({
 
 function SceltaArchivio({ archivio, onCambia, onChiudi, onVai }) {
   const { dentro, prendi } = archivio;
-  const niente = !prendi.libri && !prendi.melodie && !prendi.diario;
+  const niente = !prendi.libri && !prendi.diario;
   const righe = [
     dentro.libri && {
       id: "libri",
@@ -4170,14 +4159,6 @@ function SceltaArchivio({ archivio, onCambia, onChiudi, onVai }) {
             dentro.termini === 1 ? "termine" : "termini"
           } di glossario`
         : "con segnalibri, evidenziazioni e punto di lettura",
-    },
-    dentro.melodie && {
-      id: "melodie",
-      testo: `${dentro.melodie} ${dentro.melodie === 1 ? "melodia" : "melodie"}`,
-      // le raccolte seguono le melodie: sono elenchi di quei brani
-      sotto: dentro.raccolte
-        ? `con ${dentro.raccolte} ${dentro.raccolte === 1 ? "raccolta" : "raccolte"}`
-        : "i file caricati da te",
     },
     dentro.diario && {
       id: "diario",
@@ -4318,7 +4299,6 @@ function SceltaArchivio({ archivio, onCambia, onChiudi, onVai }) {
 function quantoArchivio(prep) {
   const parti = [
     prep.libri ? `${prep.libri} ${prep.libri === 1 ? "libro" : "libri"}` : null,
-    prep.melodie ? `${prep.melodie} ${prep.melodie === 1 ? "melodia" : "melodie"}` : null,
   ].filter(Boolean);
   return parti.join(" e ");
 }

@@ -141,7 +141,7 @@ export default async function (t) {
   t.c("… e lo scarto viaggia", fuso.some((v) => v.id === "n:x||3" && v.scartata));
   const tolta = fondiDaPrendere(togli(tablet, idTitolo("Tigana", "Kay"), 50), tablet);
   t.eq("la lapide piu' recente vince", vive(tolta).length, 0);
-  const base0 = { reader: null, music_favs: [], music_lists: [], glossari: {}, racconti: [], tempo: {}, obiettivi: {}, quaderno: [], updated_at: 5 };
+  const base0 = { reader: null, glossari: {}, racconti: [], tempo: {}, obiettivi: {}, quaderno: [], updated_at: 5 };
   const m = mergePrefs({ ...base0, da_prendere: tablet }, { ...base0, da_prendere: telefono, updated_at: 1 });
   t.eq("la sincronizzazione fonde la lista anche col cloud piu' vecchio", vive(m.merged.da_prendere).length, 2);
   t.c("… la scrive in casa e la manda su", m.applyLocal && m.pushRemote);

@@ -5,7 +5,7 @@ import { apriZip } from "./zipAFette.js";
 // L'archivio era UNO zip costruito in memoria nel browser: bene finche' la
 // biblioteca erano ePub da tre megabyte, ma un fumetto pesa 50-300 MB e
 // venti manga fanno tre gigabyte — un solo zip cosi' fa chiudere la scheda
-// sul tablet, cioe' l'unica rete che fumetti e melodie hanno si strappa
+// sul tablet, cioe' l'unica rete che i fumetti hanno si strappa
 // proprio quando serve. Qui si decide COME spartire, e basta: niente
 // IndexedDB, niente browser, cosi' un test lo prova con dei numeri.
 //
@@ -27,7 +27,7 @@ export const TETTO_PEZZO = 128 * 1024 * 1024;
 export const GREZZO_DA = 50 * 1024 * 1024;
 export const PREFISSO = "book-companion-backup";
 
-// `voci`: [{ specie: "libro"|"copertina"|"melodia", id, byte, nome, ext,
+// `voci`: [{ specie: "libro"|"copertina", id, byte, nome, ext,
 // percorso }] nell'ordine della biblioteca — la copertina subito dopo il
 // suo libro, cosi' di norma finiscono nello stesso zip. Torna i pezzi numerati: prima gli zip, poi i grezzi,
 // cosi' «i pezzi 1-3 sono zip, dal 4 in poi i fumetti» si dice in una riga.
@@ -98,14 +98,13 @@ export function leggiNomePezzo(nome) {
 // pezzo solo sa di tutti gli altri — e cambia solo `pezzo`, che dice quale
 // e' questo. Per ogni pezzo si scrive cosa porta: i libri il cui FILE sta
 // li' dentro (le copertine non contano: sono un di piu', non il libro) e
-// le melodie. Un grezzo porta anche il suo nome e la sua misura, che sono
+// basta. Un grezzo porta anche il suo nome e la sua misura, che sono
 // il modo di riconoscerlo quando torna.
 export function mappaPezzi(piano, data) {
   return piano.pezzi.map((p) => ({
     n: p.n,
     tipo: p.tipo,
     libri: p.voci.filter((v) => v.specie === "libro").map((v) => v.id),
-    melodie: p.voci.filter((v) => v.specie === "melodia").map((v) => v.id),
     ...(p.tipo === "grezzo"
       ? { nome: nomePezzo({ data, n: p.n, di: p.di, tipo: "grezzo", voce: p.voci[0] }), byte: p.byte }
       : {}),
@@ -219,7 +218,7 @@ export function unisciSbirciate(sbirciate) {
   }
   const base = zips[0];
   const data = base.data;
-  const attesi = Array.isArray(data.pezzi) && data.pezzi.length ? data.pezzi : [{ n: 1, tipo: "zip", libri: [], melodie: [] }];
+  const attesi = Array.isArray(data.pezzi) && data.pezzi.length ? data.pezzi : [{ n: 1, tipo: "zip", libri: [] }];
   // due archivi diversi scelti insieme: vale quello del primo pezzo, e
   // gli altri si dicono estranei invece di mescolarli
   const zipSuoi = zips.filter((z) => z.serie === base.serie && z.di === base.di);
@@ -239,7 +238,7 @@ export function unisciSbirciate(sbirciate) {
   const presenti = attesi.map((p) => p.n).filter((n) => presi.has(n));
   const mancanti = attesi
     .filter((p) => !presi.has(p.n))
-    .map((p) => ({ n: p.n, tipo: p.tipo, libri: (p.libri || []).length, melodie: (p.melodie || []).length }));
+    .map((p) => ({ n: p.n, tipo: p.tipo, libri: (p.libri || []).length }));
   return {
     senzaIndice: false,
     data,
@@ -248,15 +247,14 @@ export function unisciSbirciate(sbirciate) {
     presenti,
     mancanti,
     tomiMancanti: mancanti.reduce((s, p) => s + p.libri, 0),
-    melodieMancanti: mancanti.reduce((s, p) => s + p.melodie, 0),
     zips: [...perN.values()].map((z) => z.zip),
     grezzi,
     estranei: estranei + fuori,
   };
 }
 
-// Il modo di ritrovare i byte di un libro, di una copertina o di una
-// melodia in un insieme di pezzi. Un percorso si cerca in TUTTI gli zip:
+// Il modo di ritrovare i byte di un libro o di una copertina in un
+// insieme di pezzi. Un percorso si cerca in TUTTI gli zip:
 // l'indice dice in quale pezzo sta, ma i nomi dentro gli zip sono unici e
 // cercarli dappertutto regge anche un archivio di prima dei pezzi.
 export function sorgente(insieme) {
@@ -279,7 +277,6 @@ export function frasePezzi(insieme) {
   if (!insieme.mancanti.length) return testa;
   const cosa = [
     insieme.tomiMancanti ? `${insieme.tomiMancanti} ${insieme.tomiMancanti === 1 ? "tomo" : "tomi"}` : null,
-    insieme.melodieMancanti ? `${insieme.melodieMancanti} ${insieme.melodieMancanti === 1 ? "melodia" : "melodie"}` : null,
   ].filter(Boolean);
   const quali = insieme.mancanti.map((p) => p.n);
   return `${testa} · ${quali.length === 1 ? "manca il" : "mancano i"} ${elenco(quali)}${cosa.length ? ` (${cosa.join(" e ")})` : ""}`;

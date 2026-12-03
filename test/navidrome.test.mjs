@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { md5 } from "../src/lib/md5.js";
 import { normalizzaServer, credenziali, salvaCollegamento, collegato, CHIAVE_NAVIDROME, indirizzo, chiama, raccolteNavidrome, braniNavidrome, streamDi, fraseNavidrome, provaServer } from "../src/lib/navidrome.js";
-import { chiaveMelodia, legameMusica, comeRiprendere, stessaMelodia } from "../src/lib/music.js";
+import { chiaveMelodia, legameMusica, comeRiprendere } from "../src/lib/music.js";
 
 const memoria = () => {
   const m = new Map();
@@ -80,8 +80,6 @@ export default async (t) => {
   const music = { current: { nd: "s2", name: "Hakuna Matata", src: "https://…" }, queue: { origine: "nd:p3", raccolta: "nd:p3", nome: "Disney Italia" } };
   const legame = legameMusica(music);
   t.eq("il libro ricorda il brano, la raccolta e il suo nome", `${legame.nd} ${legame.raccolta} ${legame.nomeRaccolta} ${legame.coda}`, "s2 nd:p3 Disney Italia true");
-  const come = comeRiprendere(legame, { raccolte: [], favs: [], tutte: [] });
+  const come = comeRiprendere(legame);
   t.eq("…e la riprende dal NAS", `${come.navidrome?.id} ${come.navidrome?.name}`, "nd:p3 Disney Italia");
-  t.eq("lo stesso brano si ritrova fra quelli chiesti al NAS", brani.findIndex((b) => stessaMelodia(come.melodia, b)), 1);
-  t.c("un brano di qui non è un brano di BaldMusic", !stessaMelodia({ trackId: "a" }, { nd: "a" }) && !stessaMelodia({ nd: "a" }, { trackId: "a" }));
 };
