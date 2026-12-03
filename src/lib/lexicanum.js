@@ -943,10 +943,6 @@ async function trovaLore(raw, deposito, wiki) {
   return null;
 }
 
-export async function cercaLore(raw, deposito = DEPOSITO, wiki = LEXICANUM) {
-  return (await trovaLore(raw, deposito, wiki))?.voce || null;
-}
-
 // ---------------------------------------------------------------------------
 // UN NOME, PIU' VOCI (segnalato dal lettore in Mechanicum: «Reavers» apriva
 // i Reaver Jetbike degli Eldar Oscuri, e lì erano i Titani classe Reaver).

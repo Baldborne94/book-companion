@@ -9,9 +9,12 @@
 // nessuno lo verifica a occhio. Il caso peggiore è il prologo: quattro
 // percorsi ALTERNATIVI che nella nostra tavola stanno in fila, quindi una
 // camminata ingenua ti manda a leggere il percorso di un'altra fazione.
-import { prossimoPasso, lettiDelCammino, camminoDi } from "../src/lib/cammino.js";
+import { camminiDi, prossimoPasso, lettiDelCammino } from "../src/lib/cammino.js";
 
-// la forma che `camminoDi` produce
+// il primo dei cammini del ripiano, quello che comanda
+const camminoDi = (libri, opzioni) => camminiDi(libri, opzioni)[0] || null;
+
+// la forma che `camminiDi` produce
 const cammino = (righe) => ({
   saga: "Finta",
   tappe: righe.map(([voce, libro]) => ({ voce, libro: libro || null })),

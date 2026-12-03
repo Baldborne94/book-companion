@@ -14,14 +14,17 @@
 // cominciare».
 import { chiaveRacconto, fondiRacconti } from "../src/lib/racconti.js";
 import { serieDaScrivere, numerazioneGuida, campiDaScrivere } from "../src/lib/numeraCammino.js";
-import { lettiDelCammino, camminoDi, postiDelCammino } from "../src/lib/cammino.js";
+import { camminiDi, lettiDelCammino, postiDelCammino } from "../src/lib/cammino.js";
 import { parteDiUnaStoria, gruppoDi } from "../src/lib/saga.js";
 import { soloDellaSerie } from "../src/lib/trama.js";
 import HORUS from "../src/data/horusHeresy.js";
 
+// il primo dei cammini del ripiano, quello che comanda
+const camminoDi = (libri, opzioni) => camminiDi(libri, opzioni)[0] || null;
+
 const cammino = (righe) => ({
   saga: "Finta",
-  // il posto si chiede alla tavola come in `camminoDi`, o il test proverebbe
+  // il posto si chiede alla tavola come in `camminiDi`, o il test proverebbe
   // una numerazione che nell'app non esiste
   tappe: postiDelCammino(
     righe.map(([voce, libro]) => ({ voce, libro: libro || null })),

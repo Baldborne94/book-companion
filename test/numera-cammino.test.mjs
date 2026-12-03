@@ -11,9 +11,12 @@
 // dalla scheda — e in tutt'e due i casi sullo scaffale sembra tutto a
 // posto.
 import { numerazioneGuida, sagaComune, campiDaScrivere } from "../src/lib/numeraCammino.js";
-import { camminoDi, postiDelCammino } from "../src/lib/cammino.js";
+import { camminiDi, postiDelCammino } from "../src/lib/cammino.js";
 
-// la forma che `camminoDi` produce: una tappa per voce della guida, col
+// il primo dei cammini del ripiano, quello che comanda
+const camminoDi = (libri, opzioni) => camminiDi(libri, opzioni)[0] || null;
+
+// la forma che `camminiDi` produce: una tappa per voce della guida, col
 // libro dentro se ce l'hai. IL POSTO SI CALCOLA COME LÀ — chiedendolo alla
 // tavola — o il test proverebbe una numerazione che nell'app non esiste.
 const cammino = (righe, saga = "Finta") => ({

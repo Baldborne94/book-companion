@@ -579,7 +579,6 @@ export function argomentiPesati(elenchi = [], quanti = 3) {
     .slice(0, quanti)
     .map((c) => ({ nome: c.nome, peso: c.peso, fonti: c.fonti.sort((x, y) => y.peso - x.peso).map((f) => f.titolo) }));
 }
-export const argomentiComuni = (elenchi = [], quanti = 3) => argomentiPesati(elenchi, quanti).map((c) => c.nome);
 
 // Ordinati per voto, i primi della lista sono libri per ragazzi e fumetti:
 // hanno lettori entusiasti e tanti voti, e a chi legge Erikson non dicono

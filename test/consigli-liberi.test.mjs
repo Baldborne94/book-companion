@@ -14,7 +14,6 @@ import {
   prossimiDellaSaga,
   inFila,
   primiDiSerie,
-  argomentiComuni,
   daGusti,
   argomentiPesati,
   pesoLibro,
@@ -209,11 +208,11 @@ export default async function (t) {
   // ---- i gusti --------------------------------------------------------------------
   t.eq(
     "gli argomenti comuni, senza i generici, contati una volta per libro",
-    argomentiComuni([
+    argomentiPesati([
       ["Fiction", "Fantasy", "Fantasy", "epic", "Fiction, fantasy, general"],
       ["Fantasy", "Large type books", "epic"],
       ["Fantasy", "Wizards"],
-    ]).join(","),
+    ]).map((c) => c.nome).join(","),
     "Fantasy,epic,Wizards"
   );
   const d = (title, autore, extra = {}) => ({

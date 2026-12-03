@@ -54,8 +54,6 @@ const CRITERI = {
   autore: "Volumi soli",
 };
 
-export const CRITERI_VALIDI = Object.keys(CRITERI);
-
 // UN RIPIANO DA UN LIBRO SOLO NON E' UN RIPIANO — MA UNA SAGA SI'.
 //
 // Un'intestazione con sotto un unico dorso costa due righe di schermo per

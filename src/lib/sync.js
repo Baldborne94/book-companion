@@ -33,7 +33,7 @@ import { leggiObiettivi, scriviObiettivi, fondiObiettivi } from "./obiettivo.js"
 import { leggiQuaderno, scriviQuaderno, fondiQuaderno } from "./quaderno.js";
 import { leggiDaPrendere, scriviDaPrendere, fondiDaPrendere } from "./daPrendere.js";
 import { aGruppi } from "./aGruppi.js";
-import { avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, withRepush, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
+import { avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
 
 
@@ -42,17 +42,12 @@ import { raccontaGiro } from "./resoconto.js";
 export { contaSpazio };
 
 const LAST_SYNC_KEY = "bc_lastsync";
-const REPUSH_KEY = "bc_repush";
 const PREFS_UPD_KEY = "bc_prefs_upd";
 
 export const getLastSync = () => parseInt(localStorage.getItem(LAST_SYNC_KEY), 10) || 0;
 
 const filePath = (uid, book) => `${uid}/${book.id}.${book.fileType || "epub"}`;
 const coverPath = (uid, id) => `${uid}/${id}.cover`;
-// per un pezzo le melodie sono salite in `uid/melodie/`: la cartella resta
-// nel conto dello spazio finche' non e' vuota, e la spazzata qui sotto la
-// svuota una volta per dispositivo
-const MELODIE_SVUOTATE_KEY = "bc_melodie_svuotate";
 
 export async function getSession() {
   const sb = await getClient();
@@ -342,21 +337,11 @@ export async function syncNow({ onProgress, onLibri } = {}) {
     touchBook(id, riga.updated_at);
   }
 
-  // Finche' lo schema resta indietro il flag non si chiude: al primo invio
-  // completo i campi persi tornano nel cloud da soli.
-  const repairing = localStorage.getItem(REPUSH_KEY) !== "done";
-  // `piano.pull` e non `pull`: una riga che doveva scendere e non e' arrivata
-  // intera e' comunque piu' nuova lassu', e il rinvio di riparazione non
-  // deve rimandarci sopra la copia vecchia di qui
-  const toPush = repairing ? withRepush({ push, pull: piano.pull, removeLocal, localRows }) : push;
-  let degraded = false;
-
-  if (toPush.length) {
-    say(`Invio ${toPush.length} ${toPush.length === 1 ? "libro" : "libri"}…`);
-    const rows = toPush.map((r) => ({ ...normalizeRow(r), user_id: uid }));
+  if (push.length) {
+    say(`Invio ${push.length} ${push.length === 1 ? "libro" : "libri"}…`);
+    const rows = push.map((r) => ({ ...normalizeRow(r), user_id: uid }));
     const missing = await upsertBooks((p) => sb.from("books").upsert(p), rows);
-    degraded = missing.length > 0;
-    if (degraded) say(`Sincronizzato (${missing.join(", ")}: aggiorna lo schema)`);
+    if (missing.length) say(`Sincronizzato (${missing.join(", ")}: aggiorna lo schema)`);
     const deletedIds = push.filter((r) => r.deleted).map((r) => r.id);
     if (deletedIds.length) {
       const paths = deletedIds.flatMap((id) => [
@@ -370,13 +355,12 @@ export async function syncNow({ onProgress, onLibri } = {}) {
       clearTombstones(deletedIds);
     }
   }
-  if (!degraded) localStorage.setItem(REPUSH_KEY, "done");
 
   // I FILE DEI LIBRI NON SALGONO SU SUPABASE: il secchio si tiene le
   // copertine, e dei libri quel che c'era da prima.
   let secchio = null;
   try {
-    secchio = contaSpazio(await elenca(sb, uid), []);
+    secchio = contaSpazio(await elenca(sb, uid));
   } catch {
     /* senza l'elenco non si indovina: si riprova al giro dopo */
   }
@@ -445,27 +429,6 @@ export async function syncNow({ onProgress, onLibri } = {}) {
       } catch {
         /* si riprova al giro dopo */
       }
-    }
-  }
-
-  // I FILE AUDIO NON SALGONO PIU' (deciso dal lettore: «ogni dispositivo ha
-  // i suoi file e condivide solo i link»). Per un pezzo sono saliti nella
-  // cartella `melodie/` del secchio, e quei byte adesso non li scarica piu'
-  // nessuno: si tolgono, una volta per dispositivo, cosi' non restano a
-  // pesare sul gigabyte del piano. Chi ha i file ce li ha ancora in casa.
-  if (!localStorage.getItem(MELODIE_SVUOTATE_KEY)) {
-    try {
-      const avanzi = (await elenca(sb, `${uid}/melodie`))
-        .filter((o) => o?.metadata)
-        .map((o) => `${uid}/melodie/${o.name}`);
-      if (avanzi.length) {
-        say("Tolgo dal cloud le melodie di una volta…");
-        const { error } = await sb.storage.from(BUCKET).remove(avanzi);
-        if (error) throw error;
-      }
-      localStorage.setItem(MELODIE_SVUOTATE_KEY, "1");
-    } catch {
-      /* si riprova al giro dopo: il resto della sincronizzazione non aspetta */
     }
   }
 
@@ -700,7 +663,7 @@ export async function syncNow({ onProgress, onLibri } = {}) {
   });
   return {
     racconto,
-    pushed: toPush.length,
+    pushed: push.length,
     pulled: pull.length,
     removed: removeLocal.length,
     // i file che non sono saliti: si contano e si dicono, non alzano piu'
@@ -835,10 +798,9 @@ export async function portaACasa(libri, { onProgress, vivo } = {}) {
 
 // QUANTO PESI LASSU'.
 //
-// Il piano gratuito da' un gigabyte, e finora ci si navigava al buio: te ne
-// accorgevi quando qualcosa smetteva di caricarsi. Qui si chiede l'elenco
-// del secchio e si sommano le dimensioni, separando i libri dalle melodie —
-// perche' la risposta interessante non e' «quanto», e' «chi».
+// Qui si chiede l'elenco del secchio e si sommano le dimensioni, separando
+// i libri dalle copertine — perche' la risposta interessante non e'
+// «quanto», e' «chi».
 //
 // Il conto e' quello che c'e' VERAMENTE nel secchio, non quello che secondo
 // noi ci dovrebbe essere: cosi' vengono fuori anche gli avanzi di libri
@@ -863,7 +825,7 @@ export async function cloudUsage() {
   const sb = await getClient();
   const uid = session.user.id;
   try {
-    return contaSpazio(await elenca(sb, uid), await elenca(sb, `${uid}/melodie`));
+    return contaSpazio(await elenca(sb, uid));
   } catch {
     return null;
   }

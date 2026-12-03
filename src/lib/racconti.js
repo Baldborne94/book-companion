@@ -63,7 +63,7 @@ export function scriviRacconti(elenco) {
   }
 }
 
-// UNIONE, MAI SOSTITUZIONE — la regola delle melodie e delle
+// UNIONE, MAI SOSTITUZIONE — la regola dei segnalibri e delle
 // evidenziazioni. Qui pero' non servono lapidi, e la differenza va detta:
 // un racconto spuntato per sbaglio e poi tolto TORNA al primo giro, se
 // l'altro dispositivo lo aveva. E' il lato sicuro: fra «un racconto letto

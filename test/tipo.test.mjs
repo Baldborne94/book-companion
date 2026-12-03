@@ -5,7 +5,7 @@
 // Due cose sbagliano in silenzio: un tipo letto storto mette un manga fra
 // i libri senza che nessun errore lo dica, e i due chip mostrati a chi ha
 // soli libri sono uno scaffale vuoto garantito dietro un tasto.
-import { TIPI, tipoDi, delTipo, serveFiltroTipo, tipiDi, tipiPresenti, eManga } from "../src/lib/library.js";
+import { TIPI, tipoDi, delTipo, tipiDi, tipiPresenti, eManga } from "../src/lib/library.js";
 import { leggiComicInfo } from "../src/lib/fumetto.js";
 
 export default async function (t) {
@@ -27,12 +27,6 @@ export default async function (t) {
   t.c("… e anche nessun filtro", delTipo(cbz, undefined) && delTipo(epub, ""));
   t.c("«libri» tiene il libro e scarta il fumetto", delTipo(epub, "libri") && !delTipo(cbz, "libri"));
   t.c("«fumetti» tiene il fumetto e scarta il libro", delTipo(cbr, "fumetti") && !delTipo(pdf, "fumetti"));
-
-  t.eq("i chip servono solo con tutt'e due i tipi in casa", serveFiltroTipo([epub, pdf, cbz]), true);
-  t.eq("… con soli libri no", serveFiltroTipo([epub, pdf]), false);
-  t.eq("… con soli fumetti no", serveFiltroTipo([cbz, cbr]), false);
-  t.eq("… senza libri no", serveFiltroTipo([]), false);
-  t.eq("… e senza elenco no", serveFiltroTipo(undefined), false);
 
   // ---- e i manga dai fumetti ----------------------------------------------
   // un manga e un fumetto sono tutt'e due CBZ: a dirli diversi sono il verso

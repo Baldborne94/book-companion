@@ -2941,14 +2941,7 @@ export default function Library({
                   MB»: quattro numeri vicini che sembrano parlare della
                   stessa cosa (segnalato: «queste diciture mi confondono
                   sempre»). Adesso sta nella riga sua, qui sotto, col nome
-                  del posto che misura e spartito per specie — la stessa
-                  forma della barra di lassu'. */}
-              {/* L'unico spazio che vincola davvero non e' piu' una riga di
-                  testo qui dentro: e' la barra qui sotto, che dice anche DI
-                  COSA e' fatto quel gigabyte. Libri e melodie stanno nello
-                  stesso secchio, e un totale non dice quale dei due lo sta
-                  riempiendo — che e' esattamente la domanda («quanto spazio
-                  ho ancora per la musica»). */}
+                  del posto che misura. */}
               {` · v. ${typeof __BC_VERSIONE__ !== "undefined" ? __BC_VERSIONE__ : "?"}`}
               {aggiorna &&
                 (agg ? (

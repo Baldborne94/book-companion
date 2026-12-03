@@ -14,7 +14,7 @@
 // ripiano ci sono DUE storie, tutt'e due numerate da uno. Sul solo numero
 // di lettura si interlacciano, e la trilogia che il numero doveva tenere
 // insieme viene sbriciolata proprio dal numero.
-import { disponi, raccogliCicli, SOLI, CRITERI_VALIDI } from "../src/lib/ripiani.js";
+import { disponi, raccogliCicli, SOLI } from "../src/lib/ripiani.js";
 
 const libro = (title, author, saga = "", sagaOrder = null, series = "") => ({
   id: title,
@@ -42,7 +42,6 @@ const BIBLIOTECA = () => [
 
 export default async function (t) {
   // ---- i tre criteri esistono e quello storto non spegne lo scaffale ----
-  t.c("i criteri sono tre", CRITERI_VALIDI.length === 3, CRITERI_VALIDI.join(","));
   {
     const buono = disponi(BIBLIOTECA(), null, "auto");
     const storto = disponi(BIBLIOTECA(), null, "meringa");
