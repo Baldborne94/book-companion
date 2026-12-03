@@ -1,8 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { C, F, R } from "../data/constants.js";
 import {
-  parseYouTube, embedUrl, isFile, loadTrack, getVolume, saveVolume, restaDa, getFavorites,
-  puntoDi, segnaPunto, dimenticaPunto, daDoveRiprendere, segnaDove, indietroDa, getLists,
+  getVolume, saveVolume, restaDa, puntoDi, segnaPunto, dimenticaPunto, daDoveRiprendere, segnaDove, indietroDa,
 } from "../lib/music.js";
 import { Faccia, Avanzamento, Comandi, sottotitolo } from "./Ascolto.jsx";
 import { getCover } from "../lib/bookStore.js";
@@ -12,8 +11,8 @@ import { ascoltaCopertine } from "../lib/miniature.js";
 import { metadatiScheda, copertinaQuadrata } from "../lib/schedaMusica.js";
 import { collegato, streamDi } from "../lib/navidrome.js";
 
-// il nome della raccolta che suona: la coda ne tiene solo la chiave
-const nomeRaccolta = (queue) => (queue?.raccolta ? getLists().find((r) => r.id === queue.raccolta)?.name || queue.nome || null : null);
+// il nome della raccolta che suona: lo porta la coda (le raccolte sono di BaldMusic)
+const nomeRaccolta = (queue) => (queue?.raccolta ? queue.nome || null : null);
 
 // Gli ultimi trenta secondi prima dello scadere del timer la musica scende
 // fino a spegnersi. L'ora chiesta resta quella: a quel minuto c'e' silenzio,
@@ -21,13 +20,9 @@ const nomeRaccolta = (queue) => (queue?.raccolta ? getLists().find((r) => r.id =
 const DISSOLVENZA = 30000;
 
 const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, notify, libro = null }, ref) {
-  const iframeRef = useRef(null);
   const audioRef = useRef(null);
-  const urlRef = useRef(null);
   const queueRef = useRef({ list: [], i: 0, shuffle: false, raccolta: null });
-  // il punto della melodia che suona (`segnaPunto`): YouTube lo dice nei
-  // suoi messaggi, il file lo dice l'<audio>
-  const ytTempo = useRef(null);
+  // il punto della melodia che suona (`segnaPunto`), dall'<audio>
   const ultimoPunto = useRef(0);
   const advanceRef = useRef(() => {});
   const nextRef = useRef(() => {});
@@ -51,54 +46,23 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
     onInfo({ current, playing, timerEnd, sleepMin, queue, volume, manca });
   }, [current, playing, timerEnd, sleepMin, queue, volume, manca, onInfo]);
 
-  useEffect(
-    () => () => {
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    },
-    []
-  );
-
   // Lo stato vivo per i gestori che vivono fuori da React (visibilita',
   // ronda del timer): leggere le variabili di stato li' dentro darebbe
   // sempre quelle del primo montaggio.
   const vivo = useRef({ playing: false, timerEnd: null, current: null });
   vivo.current = { playing, timerEnd, current };
 
-  // A SCHERMO SPENTO.
-  //
-  // Quel che suona dal nostro <audio> — un file o un flusso diretto —
-  // continua da solo: e' il browser a tenere viva una scheda che sta
-  // riproducendo. Qui non c'e' niente da fare, e infatti non facciamo
-  // niente: il richiamo sotto le passa accanto.
-  //
-  // Quel che suona da YouTube non e' in nostro potere: quel lettore si mette
-  // in pausa da solo in secondo piano. Il tentativo tipico (Wake Lock) tiene
-  // acceso lo SCHERMO, cioe' l'opposto di quel che serve. Per YouTube
-  // possiamo solo non peggiorare le cose e rispettare il timer lo stesso:
-  // - il conto alla rovescia sta sull'orologio da muro, non sul setTimeout
-  //   (che i browser congelano in background: al risveglio la musica
-  //   sarebbe andata avanti oltre il tempo chiesto);
-  // - riaccendendo il tablet, se il tempo non e' scaduto e il lettore non
-  //   aveva messo in pausa a mano, si rida' il comando di riprendere.
+  // A SCHERMO SPENTO quel che suona dal nostro <audio> continua da solo: e'
+  // il browser a tenere viva una scheda che sta riproducendo. Qui si salva
+  // il punto quando l'app va dietro, e il timer scaduto ferma la musica al
+  // ritorno (l'orologio da muro, non il setTimeout che in background si
+  // congela).
   useEffect(() => {
-    const scaduto = () => {
-      const t = vivo.current.timerEnd;
-      return t != null && Date.now() >= t;
-    };
     const controlla = () => {
       if (!vivo.current.current) return;
       if (document.visibilityState === "hidden") salvaRef.current();
-      if (scaduto()) {
-        stopRef.current();
-        return;
-      }
-      // il richiamo serve solo a YouTube, che si mette in pausa da solo
-      // quando la pagina va in secondo piano; l'audio nostro non si e' mai
-      // fermato e svegliarlo qui gli farebbe solo perdere il filo
-      if (vivo.current.current?.src) return;
-      if (document.visibilityState === "visible" && vivo.current.playing) {
-        command("playVideo");
-      }
+      const t = vivo.current.timerEnd;
+      if (t != null && Date.now() >= t) stopRef.current();
     };
     const via = () => salvaRef.current();
     document.addEventListener("visibilitychange", controlla);
@@ -168,54 +132,6 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
     });
   }, [current?.src, playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Handshake con l'iframe di YouTube: senza "listening" non manda eventi
-  useEffect(() => {
-    if (!current || current.src) return;
-    let n = 0;
-    const t = setInterval(() => {
-      try {
-        iframeRef.current?.contentWindow?.postMessage(
-          JSON.stringify({ event: "listening", id: 1, channel: "widget" }),
-          "*"
-        );
-      } catch {
-        /* iframe non ancora pronto */
-      }
-      // il volume va ridetto a ogni lettore nuovo: l'iframe nasce al massimo
-      applicaVolume();
-      if (++n > 10) clearInterval(t);
-    }, 400);
-    return () => clearInterval(t);
-  }, [current?.embed]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const onMsg = (e) => {
-      if (!String(e.origin).includes("youtube")) return;
-      let d = e.data;
-      if (typeof d === "string") {
-        try {
-          d = JSON.parse(d);
-        } catch {
-          return;
-        }
-      }
-      if (d?.event === "infoDelivery" && Number.isFinite(d?.info?.currentTime)) {
-        ytTempo.current = { t: d.info.currentTime, d: d.info.duration ?? ytTempo.current?.d };
-        segnaOgniTanto(d.info.currentTime, ytTempo.current.d);
-      }
-      const ended =
-        (d?.event === "onStateChange" && d.info === 0) ||
-        (d?.event === "infoDelivery" && d?.info?.playerState === 0);
-      if (ended) {
-        const c = vivo.current.current;
-        if (c) dimenticaPunto(c);
-        advanceRef.current();
-      }
-    };
-    window.addEventListener("message", onMsg);
-    return () => window.removeEventListener("message", onMsg);
-  }, []);
-
   // il punto si scrive ogni tanto mentre suona, e sempre quando si
   // smette: un'app chiusa dal sistema in secondo piano non avvisa
   function segnaOgniTanto(t, durata) {
@@ -229,28 +145,15 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
     if (!c) return;
     const a = audioRef.current;
     if (c.src && a) segnaPunto(c, a.currentTime, a.duration);
-    else if (!c.src && ytTempo.current) segnaPunto(c, ytTempo.current.t, ytTempo.current.d);
   }
   const salvaRef = useRef(salva);
   salvaRef.current = salva;
 
-  function command(func, args = []) {
-    try {
-      iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: "command", func, args }),
-        "*"
-      );
-    } catch {
-      /* iframe non ancora pronto: lo stato UI resta la fonte di verità */
-    }
-  }
-
-  // Un solo posto da cui esce il volume vero, per tutt'e due le sorgenti:
-  // il nostro <audio> lo vuole da 0 a 1, YouTube da 0 a 100.
+  // un solo posto da cui esce il volume vero: il volume scelto, la
+  // dissolvenza del timer e la voce che legge, moltiplicati
   function applicaVolume() {
     const v = Math.min(1, Math.max(0, volRef.current * dissRef.current * sottoRef.current));
     if (audioRef.current) audioRef.current.volume = v;
-    command("setVolume", [Math.round(v * 100)]);
   }
 
   function sottovoce(si) {
@@ -266,16 +169,6 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
     applicaVolume();
   }
 
-  // L'indirizzo temporaneo del blob vive quanto la traccia che suona: sono
-  // i BYTE a stare in archivio, mai l'indirizzo (che vale solo per questa
-  // sessione e perde ogni senso al ricaricamento).
-  function liberaUrl() {
-    if (urlRef.current) {
-      URL.revokeObjectURL(urlRef.current);
-      urlRef.current = null;
-    }
-  }
-
   function spegniAudio() {
     const a = audioRef.current;
     if (a) {
@@ -283,86 +176,35 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
       a.removeAttribute("src");
       try { a.load(); } catch { /* niente da scaricare */ }
     }
-    liberaUrl();
   }
 
-  // UN BRANO CHE QUI NON HA I BYTE SI SALTA, in una coda: i nomi dei brani
-  // viaggiano e i file no, e una raccolta portata qui a meta' suona quel che
-  // c'e' invece di fermarsi al primo che manca. Si dice solo se non c'e'
-  // niente da suonare.
-  const saltati = useRef(0);
-  async function suonaFile(voce) {
-    const blob = await loadTrack(voce.trackId).catch(() => null);
-    if (!blob) {
-      const q = queueRef.current;
-      if (q.list.length > 1 && saltati.current < q.list.length - 1) {
-        saltati.current++;
-        advanceRef.current();
-        return false;
-      }
-      saltati.current = 0;
-      // una coda che non suona niente non resta «in pausa» sulla raccolta
-      if (q.list.length > 1) {
-        queueRef.current = { list: [], i: 0, shuffle: false, raccolta: null };
-        setQueue(null);
-      }
-      notify(
-        q.list.length > 1
-          ? "Nessuno di questi brani è su questo dispositivo: porta qui i loro file dalla Musica 🎵"
-          : `«${voce.name}» non è su questo dispositivo: porta qui il suo file dalla Musica 🎵`
-      );
+  // UN BRANO DI BALDMUSIC suona in streaming da Navidrome, col gettone di
+  // questo dispositivo (`lib/navidrome.js`). La musica caricata sul
+  // dispositivo e YouTube sono stati tolti: un legame di prima a un brano
+  // che non e' di BaldMusic lo dice, e non suona.
+  function start(voce) {
+    salva();
+    const q = queueRef.current;
+    if (q.raccolta && voce?.id) segnaDove(q.raccolta, voce.id);
+    if (!voce?.nd) {
+      notify("Questa musica non c'è più: scegline una di BaldMusic dalla Musica 🎵");
       return false;
     }
-    saltati.current = 0;
-    liberaUrl();
-    urlRef.current = URL.createObjectURL(blob);
-    setCurrent({ trackId: voce.trackId, name: voce.name, src: urlRef.current, inizio: puntoDi(voce) });
+    const cred = collegato();
+    if (!cred) {
+      notify("Questo brano sta su BaldMusic: collega Navidrome dalla Musica 🎵");
+      return false;
+    }
+    spegniAudio();
+    setCurrent({ nd: voce.nd, name: voce.name, src: streamDi(cred, voce.nd), inizio: puntoDi(voce) });
     setPlaying(true);
     return true;
   }
 
-  // `voce` e' un preferito intero (file, flusso o YouTube) oppure un
-  // semplice indirizzo incollato al volo
-  function start(voce, name = "") {
-    salva();
-    ytTempo.current = null;
-    const q = queueRef.current;
-    if (q.raccolta && voce?.id) segnaDove(q.raccolta, voce.id);
-    if (isFile(voce)) {
-      spegniAudio();
-      suonaFile(voce);
-      return true;
-    }
-    // UN BRANO DI BALDMUSIC suona in streaming da Navidrome, col gettone di
-    // questo dispositivo (`lib/navidrome.js`)
-    if (voce?.nd) {
-      const cred = collegato();
-      if (!cred) {
-        notify("Questo brano sta su BaldMusic: collega Navidrome dalla Musica 🎵");
-        return false;
-      }
-      spegniAudio();
-      setCurrent({ nd: voce.nd, name: voce.name, src: streamDi(cred, voce.nd), inizio: puntoDi(voce) });
-      setPlaying(true);
-      return true;
-    }
-    const url = typeof voce === "string" ? voce.trim() : voce?.url;
-    const comeSiChiama = (typeof voce === "string" ? name : voce?.name) || name;
-    const src = parseYouTube(url || "");
-    if (src) {
-      spegniAudio();
-      setCurrent({ url, name: comeSiChiama, embed: embedUrl(src, { inizio: puntoDi({ url }) }) });
-      setPlaying(true);
-      return true;
-    }
-    notify("Questo non sembra un link YouTube… incolla un video o una playlist 🎵");
-    return false;
-  }
-
-  function play(voce, name = "") {
+  function play(voce) {
     queueRef.current = { list: [], i: 0, shuffle: false, raccolta: null };
     setQueue(null);
-    return start(voce, name);
+    return start(voce);
   }
 
   const shuffled = (list) => {
@@ -377,7 +219,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
   // `da`: il brano scelto nella raccolta, o quello a cui si era; in
   // ordine casuale si parte da un brano a caso e la raccolta non ricorda
   function playQueue(list, shuffle = false, { da = 0, raccolta = null, nome = null } = {}) {
-    const clean = (list || []).filter((f) => f?.url || f?.trackId || f?.nd);
+    const clean = (list || []).filter((f) => f?.nd);
     if (!clean.length) return false;
     const order = shuffle ? shuffled(clean) : clean;
     const i = shuffle ? 0 : Math.min(Math.max(0, da), order.length - 1);
@@ -389,7 +231,7 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
   }
 
   // la coda come la vede chi guarda: nome e chiave, mai i byte
-  const voceInCoda = (f) => ({ id: f.id, name: f.name, trackId: f.trackId, url: f.url, nd: f.nd });
+  const voceInCoda = (f) => ({ id: f.id, name: f.name, nd: f.nd });
 
   function vaiA(i) {
     const q = queueRef.current;
@@ -403,7 +245,6 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
     const c = vivo.current.current;
     const a = audioRef.current;
     if (c?.src && a) return { t: a.currentTime || 0, d: Number.isFinite(a.duration) ? a.duration : 0 };
-    if (c && ytTempo.current) return { t: ytTempo.current.t || 0, d: ytTempo.current.d || 0 };
     return { t: 0, d: 0 };
   }
 
@@ -413,9 +254,6 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
     const a = audioRef.current;
     if (c.src && a) {
       try { a.currentTime = Math.max(0, t); } catch { /* non ancora caricato */ }
-    } else {
-      command("seekTo", [Math.max(0, t), true]);
-      if (ytTempo.current) ytTempo.current = { ...ytTempo.current, t };
     }
   }
 
@@ -441,27 +279,15 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
   }
   advanceRef.current = advance;
 
-  // «CAMBIA CANZONE» da qualunque parte tu sia, anche a libro aperto.
-  //
-  // Con una raccolta in corso e' la prossima della coda. Con una melodia
-  // sola in ripetizione una coda non c'e', ma un ordine si': quello del tuo
-  // elenco. Si riparte da li' senza aprire una coda vera, cosi' la melodia
-  // che arriva continua a girare da sola come faceva quella prima.
+  // «CAMBIA CANZONE» da qualunque parte tu sia, anche a libro aperto: la
+  // prossima della coda; un brano solo gira da se'
   function next() {
     if (queueRef.current.list.length) {
       advance();
       return true;
     }
-    const elenco = getFavorites();
-    if (elenco.length < 2) {
-      notify("Hai una melodia sola: portane altre nella sala della musica 🎵");
-      return false;
-    }
-    const ora = vivo.current.current;
-    const dove = elenco.findIndex((f) =>
-      ora?.trackId ? f.trackId === ora.trackId : !!ora?.url && f.url === ora.url
-    );
-    return start(elenco[(dove + 1) % elenco.length]);
+    notify("Suona un brano solo: scegli una raccolta di BaldMusic per andare avanti 🎵");
+    return false;
   }
   nextRef.current = next;
 
@@ -471,14 +297,14 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
     salva();
     if (audioRef.current && vivo.current.current?.src) {
       try { audioRef.current.pause(); } catch { /* mai partito */ }
-    } else command("pauseVideo");
+    }
     setPlaying(false);
   }
 
   function resume() {
     if (audioRef.current && vivo.current.current?.src) {
       audioRef.current.play().catch(() => {});
-    } else command("playVideo");
+    }
     setPlaying(true);
   }
 
@@ -565,8 +391,6 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
       ms.setActionHandler("play", () => resume());
       ms.setActionHandler("pause", () => pause());
       ms.setActionHandler("stop", () => stop());
-      // il tasto «avanti» del sistema vale sempre: fuori da una raccolta
-      // l'ordine e' quello del tuo elenco di melodie
       ms.setActionHandler("nexttrack", () => nextRef.current());
       ms.setActionHandler("previoustrack", () => prevRef.current());
       ms.setActionHandler("seekto", (d) => d?.seekTime != null && seekRef.current(d.seekTime));
@@ -615,8 +439,8 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
         }}
         // NON display:none. Un elemento tolto dal disegno e' un elemento che
         // il browser puo' trattare da fantasma, e a schermo spento e'
-        // esattamente quando non vogliamo sorprese: sta a schermo come
-        // l'iframe della musica, due pixel invisibili in un angolo.
+        // esattamente quando non vogliamo sorprese: due pixel invisibili in
+        // un angolo.
         style={{
           position: "fixed",
           bottom: 0,
@@ -628,26 +452,6 @@ const MusicPlayer = forwardRef(function MusicPlayer({ onInfo, hideMini, onOpen, 
           zIndex: 1,
         }}
       />
-      {current?.embed && (
-        <iframe
-          ref={iframeRef}
-          key={current.embed}
-          src={current.embed}
-          title="Musica di sottofondo"
-          allow="autoplay; encrypted-media"
-          style={{
-            position: "fixed",
-            bottom: 0,
-            right: 0,
-            width: 2,
-            height: 2,
-            opacity: 0,
-            pointerEvents: "none",
-            border: 0,
-            zIndex: 1,
-          }}
-        />
-      )}
       {current && !hideMini && (
         <div
           style={{

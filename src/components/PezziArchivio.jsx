@@ -18,7 +18,6 @@ function cosaPorta(p) {
   const parti = [
     conta("libro") ? plurale(conta("libro"), "libro", "libri") : null,
     conta("copertina") ? plurale(conta("copertina"), "copertina", "copertine") : null,
-    conta("melodia") ? plurale(conta("melodia"), "melodia", "melodie") : null,
   ].filter(Boolean);
   // il primo pezzo porta sempre l'indice, anche quando non porta altro
   return parti.length ? `indice, ${parti.join(", ")}` : "l'indice della biblioteca";

@@ -24,8 +24,7 @@ locale**, dentro il browser:
   voto, note tue, stato di lettura, date di inizio e fine;
 - i **segni di lettura**: punto in cui sei arrivato, segnalibri,
   evidenziazioni, citazioni, voci di glossario che hai scritto tu;
-- le **preferenze** del reader e del tema;
-- le **melodie** che carichi come file, e le raccolte musicali.
+- le **preferenze** del reader e del tema.
 
 Questi dati non vengono inviati da nessuna parte, non li legge nessuno, e
 si cancellano cancellando i dati del sito dal browser o disinstallando
@@ -53,17 +52,10 @@ da Row Level Security — questi dati:
   stanno sui tuoi dispositivi e sul tuo disco; nel bucket resta solo quel
   che c'era da prima);
 - i metadati della biblioteca e i segni di lettura elencati al punto 1;
-- le preferenze, le raccolte musicali, i **link YouTube** salvati, i
-  **nomi** delle melodie caricate come file (col loro peso) e il glossario
-  che hai scritto;
+- le preferenze e il glossario che hai scritto;
 - il tuo **indirizzo e-mail** e la password (gestiti da Supabase Auth: la
   password è conservata da loro sotto forma di hash, l'app non la vede mai
   e non la salva).
-
-**I file delle melodie NON salgono**: i byte restano sul dispositivo dove
-li hai caricati. Viaggiano i loro nomi, perché le raccolte siano le stesse
-ovunque; per sentirle su un altro dispositivo ci porti tu i file (col
-cavo, con Quick Share, da una chiavetta), senza passare dal cloud.
 
 Puoi non accenderla mai: l'app funziona identica senza. Se la spegni e
 cancelli l'account, quei dati vanno via con lui.
@@ -141,14 +133,12 @@ Siccome la chiave è tua, Hardcover sa che quelle ricerche vengono dal tuo
 account. L'uso dei dati da parte di Hardcover è regolato dalle sue
 condizioni e dalla sua privacy policy, su hardcover.app.
 
-### 2.4 La musica da YouTube
+### 2.4 La musica di BaldMusic
 
-Se aggiungi un brano tramite un link YouTube, la riproduzione avviene in
-un iframe `youtube-nocookie.com`. È la modalità «privacy avanzata» di
-YouTube: non registra la visualizzazione nella cronologia e non piazza
-cookie di profilazione **prima** che tu prema play. Da quel momento in poi
-vale la [privacy policy di Google](https://policies.google.com/privacy).
-Le melodie caricate come file non contattano nessuno.
+La musica suona in streaming da Navidrome, sul tuo NAS: le richieste vanno
+solo lì, dentro la tua rete Tailscale. La password non si salva: sul
+dispositivo restano un sale e un gettone, che non viaggiano fra i
+dispositivi. YouTube e le melodie caricate come file non ci sono più.
 
 ## 3. Quello che esce quando usi una funzione, senza account
 

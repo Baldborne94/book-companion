@@ -11,8 +11,6 @@ const stato = { status: "reading", progress: 0.5, marks: [], highlights: [] };
 
 const prefs = (o = {}) => ({
   reader: null,
-  music_favs: [],
-  music_lists: [],
   glossari: {},
   last_opened: null,
   updated_at: 0,

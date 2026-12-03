@@ -45,7 +45,7 @@ export default async (t) => {
   t.c("le voci dei dispositivi cominciano tutte per qui|", pc.every((v) => v.id.startsWith(PREFISSO_QUI)));
 
   // ---- in pari non si rimbalzano le preferenze ------------------------------
-  const base = { music_favs: [], music_lists: [], glossari: {}, racconti: [], reader: null, last_opened: null, tempo: {}, obiettivi: {}, quaderno: [], da_prendere: [], updated_at: 5 };
+  const base = { glossari: {}, racconti: [], reader: null, last_opened: null, tempo: {}, obiettivi: {}, quaderno: [], da_prendere: [], updated_at: 5 };
   const fermo = mergePrefs({ ...base, raccolte_fav: viaggio }, { ...base, raccolte_fav: jsonb(viaggio) });
   t.c("dopo il viaggio in jsonb, niente da scrivere da nessuna parte", !fermo.applyLocal && !fermo.pushRemote, JSON.stringify(fermo));
   const nuovo = aggiornaQui(pc, ["d1", "d2"], { dispositivo: "P", nome: "computer", ora: 40 });

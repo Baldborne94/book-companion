@@ -38,7 +38,7 @@ import { cercaNuovaVersione, cercaInSilenzio, siAggiornaNascosta, siAggiornaAllA
 import Guasto from "./components/Guasto.jsx";
 import Home from "./components/Home.jsx";
 import MusicPlayer from "./components/MusicPlayer.jsx";
-import { getBookMusic, setBookMusic, legameMusica, comeRiprendere, stessaMelodia } from "./lib/music.js";
+import { getBookMusic, setBookMusic, legameMusica, comeRiprendere } from "./lib/music.js";
 import { getJump, clearJump, getMarks } from "./lib/annotations.js";
 import { doppioniInBiblioteca } from "./lib/doppioni.js";
 import { aRiposo } from "./lib/riposo.js";
@@ -2191,27 +2191,20 @@ export default function App() {
     }
 
     if (music.playing && music.current) {
-      // il legame porta con se' la sorgente: un file ha il suo trackId,
-      // un video il suo indirizzo
-      setBookMusic(id, legameMusica(music));
+      // il legame porta con se' il brano di BaldMusic e la sua raccolta
+      const legame = legameMusica(music);
+      if (legame) setBookMusic(id, legame);
     } else {
       const come = comeRiprendere(getBookMusic(id));
       if (come) {
         const aCaso = come.casuale ? ", a caso" : "";
         notify(
-          come.raccolta || come.navidrome
-            ? `Questo libro suona con la raccolta «${(come.raccolta || come.navidrome).name}»${aCaso}`
-            : come.tutte
-              ? `Questo libro suona con le tue melodie${aCaso}`
-              : `Questo libro suona con «${come.melodia.name || "la sua melodia"}»`,
+          come.navidrome
+            ? `Questo libro suona con la raccolta «${come.navidrome.name}»${aCaso}`
+            : `Questo libro suona con «${come.melodia.name || "la sua melodia"}»`,
           {
             label: "▶ Riprendi",
-            onClick: () =>
-              come.navidrome
-                ? riprendiDaNavidrome(come)
-                : come.brani
-                ? playerRef.current?.playQueue(come.brani, come.casuale, { da: come.da, raccolta: come.raccolta?.id || null })
-                : playerRef.current?.play(come.melodia),
+            onClick: () => (come.navidrome ? riprendiDaNavidrome(come) : playerRef.current?.play(come.melodia)),
           }
         );
       }
@@ -2226,7 +2219,7 @@ export default function App() {
     if (!cred) return notify("Questa raccolta sta su BaldMusic: collega Navidrome dalla Musica 🎵");
     try {
       const brani = await braniNavidrome(cred, come.navidrome.id);
-      const da = Math.max(0, brani.findIndex((b) => stessaMelodia(come.melodia, b)));
+      const da = Math.max(0, brani.findIndex((b) => b.nd === come.melodia.nd));
       if (!playerRef.current?.playQueue(brani, come.casuale, { da, raccolta: come.navidrome.id, nome: come.navidrome.name })) notify("La raccolta su BaldMusic è vuota 🎵");
     } catch (e) {
       notify(fraseNavidrome(e));
@@ -2556,7 +2549,7 @@ export default function App() {
         )}
         {section === "music" && (
           <Suspense fallback={null}>
-            <MusicRoom music={music} playerRef={playerRef} notify={notify} onCambiata={() => presto.current?.()} aperta={raccoltaMusica} onApri={setRaccoltaMusica} />
+            <MusicRoom music={music} playerRef={playerRef} aperta={raccoltaMusica} onApri={setRaccoltaMusica} />
           </Suspense>
         )}
       </main>

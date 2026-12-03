@@ -76,10 +76,6 @@ export const getCover = (id) => withStore("covers", "readonly", (s) => s.get(id)
 export const removeCover = (id) =>
   withStore("covers", "readwrite", (s) => s.delete(id)).then((r) => (copertinaCambiata(id), r));
 
-export const putTrack = (id, blob) => withStore("tracks", "readwrite", (s) => s.put(blob, id));
-export const getTrack = (id) => withStore("tracks", "readonly", (s) => s.get(id));
-export const removeTrack = (id) => withStore("tracks", "readwrite", (s) => s.delete(id));
-export const listTrackIds = () => withStore("tracks", "readonly", (s) => s.getAllKeys());
 
 export const listFileIds = () => withStore("files", "readonly", (s) => s.getAllKeys());
 // Le copertine che stanno QUI, in un colpo solo: il giro che le va a
@@ -158,18 +154,16 @@ async function misureDi(nome) {
   });
 }
 
-// I tre pesi di casa, nella stessa forma che `contaSpazio` da' per il secchio
+// I pesi di casa, nella stessa forma che `contaSpazio` da' per il secchio
 // (`{quanti, byte}` per specie), cosi' la riga di qui e la barra di lassu'
 // si leggono con lo stesso vocabolario invece di essere due grafici diversi
 // sullo stesso argomento.
 export async function spazioQui() {
-  const [libri, copertine, melodie] = await Promise.all([
-    pesaStore("files"),
-    pesaStore("covers"),
-    pesaStore("tracks"),
-  ]);
-  if (!libri && !copertine && !melodie) return null;
-  return { libri, copertine, melodie };
+  // lo store `tracks` resta nello schema (le melodie del dispositivo sono
+  // state tolte): un database non perde uno store senza alzare la versione
+  const [libri, copertine] = await Promise.all([pesaStore("files"), pesaStore("covers")]);
+  if (!libri && !copertine) return null;
+  return { libri, copertine };
 }
 
 export const putAux = (key, value) => withStore("aux", "readwrite", (s) => s.put(value, key));

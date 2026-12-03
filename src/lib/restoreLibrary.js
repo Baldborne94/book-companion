@@ -1,17 +1,10 @@
-import { putFile, putCover, listFileIds, putTrack } from "./bookStore.js";
+import { putFile, putCover, listFileIds } from "./bookStore.js";
 import { loadBooks, saveBooks, setProgress, setStatus, touchBook, clearTombstones, setDates } from "./library.js";
 import { setCfi, saveMarks, saveHighlights } from "./annotations.js";
-import { setBookMusic, getFavoritesRaw, saveFavorites, getListsRaw, saveLists } from "./music.js";
+import { setBookMusic } from "./music.js";
 import { tuttiIGlossari, fondi, scriviGlossari, quantiTermini } from "./glossarioMio.js";
 import { contaDiario, ripristinaDiario } from "./archivioDiario.js";
 import { sbirciaFile, unisciSbirciate, sorgente, frasePezzi } from "./archivioPezzi.js";
-
-// Come per i libri: quello che c'e' gia' resta, dall'archivio si prende
-// solo cio' che manca. Una melodia si riconosce dal suo id.
-export function planMelodie(archivio = [], locali = []) {
-  const noti = new Set(locali.map((f) => f.id));
-  return archivio.filter((f) => f?.id && !noti.has(f.id));
-}
 
 // Ripristinare non e' sovrascrivere: quello che c'e' gia' sul dispositivo
 // e' presumibilmente piu' fresco dell'archivio e resta com'e'. Dall'archivio
@@ -70,8 +63,6 @@ export async function sbircia(files) {
   return {
     insieme,
     libri: data.books.length,
-    melodie: Array.isArray(data.melodie) ? data.melodie.length : 0,
-    raccolte: Array.isArray(data.raccolte) ? data.raccolte.length : 0,
     termini: quantiTermini(data.glossari),
     // null su un archivio senza diario (fino alla v4) o col diario vuoto
     diario: contaDiario(data.diario),
@@ -96,10 +87,10 @@ async function byteDelLibro(src, book) {
   return trovato ? src.zip(trovato) : null;
 }
 
-// `cosa` dice quali meta' prendere. Le raccolte seguono le melodie: sono
-// nomi ed elenchi di id di brani, e senza i brani non suonerebbero.
+// `cosa` dice quali parti prendere. Le melodie di un archivio vecchio non
+// tornano: la musica del dispositivo e' stata tolta (la musica e' BaldMusic).
 export async function restoreLibrary(archivio, { onProgress, cosa } = {}) {
-  const prendi = { libri: true, melodie: true, diario: true, ...(cosa || {}) };
+  const prendi = { libri: true, diario: true, ...(cosa || {}) };
   const say = (m) => onProgress?.(m);
 
   say("Apro l'archivio…");
@@ -149,36 +140,6 @@ export async function restoreLibrary(archivio, { onProgress, cosa } = {}) {
   // sincronizzazione lo cancellerebbe di nuovo
   if (add.length) clearTombstones(add.map((b) => b.id));
 
-  const localiMel = getFavoritesRaw();
-  const nuoveMel = prendi.melodie
-    ? planMelodie(Array.isArray(data.melodie) ? data.melodie : [], localiMel)
-    : [];
-  let melodieRipristinate = 0;
-  for (const f of nuoveMel) {
-    const { track, trackGrezzo, pezzo, ...voce } = f;
-    const blob = trackGrezzo ? src.grezzo(pezzo) : track && src.nomi.includes(track) ? await src.zip(track) : null;
-    if (blob) {
-      say(`Ripristino «${voce.name || "una melodia"}»…`);
-      await putTrack(voce.trackId, blob);
-      melodieRipristinate++;
-    } else if (voce.trackId && !voce.drive) {
-      // il preferito c'e' ma i byte no: meglio non lasciare in elenco una
-      // melodia che non suonerebbe. Una melodia di Drive i byte li ha
-      // lassu', e scende quando la suoni.
-      continue;
-    }
-    localiMel.push(voce);
-  }
-  if (nuoveMel.length) saveFavorites(localiMel);
-
-  // le raccolte sono solo nomi ed elenchi di id: nessun byte da ripristinare,
-  // e i brani che qui non esistono li salta gia' `braniDi`
-  const localiRac = getListsRaw();
-  const nuoveRac = prendi.melodie
-    ? planMelodie(Array.isArray(data.raccolte) ? data.raccolte : [], localiRac)
-    : [];
-  if (nuoveRac.length) saveLists([...localiRac, ...nuoveRac]);
-
   // I termini scritti a mano seguono i libri: sono voci di glossario di una
   // saga, non musica. Quello che e' gia' qui resta com'e' — puo' essere una
   // correzione fatta ieri — e dall'archivio si prende solo cio' che manca.
@@ -202,8 +163,6 @@ export async function restoreLibrary(archivio, { onProgress, cosa } = {}) {
     kept: kept.length,
     files: restoredFiles,
     senzaFile,
-    melodie: melodieRipristinate,
-    raccolte: nuoveRac.length,
     termini,
     books: loadBooks(),
     partial: !(data.version >= 2),

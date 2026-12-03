@@ -879,20 +879,6 @@ export function fondiAnnotazioni(locali = [], remote = []) {
   };
 }
 
-const favStamp = (f) => f.updatedAt || f.addedAt || 0;
-
-// Unione, non sostituzione: melodie salvate su dispositivi diversi
-// devono sopravvivere entrambe. Vince la versione piu' recente per id.
-export function mergeFavorites(localFavs = [], remoteFavs = []) {
-  const byId = new Map();
-  for (const f of [...(remoteFavs || []), ...(localFavs || [])]) {
-    if (!f?.id) continue;
-    const prev = byId.get(f.id);
-    if (!prev || favStamp(f) >= favStamp(prev)) byId.set(f.id, f);
-  }
-  return [...byId.values()].sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
-}
-
 // I TERMINI DEL GLOSSARIO viaggiano nelle preferenze, non coi libri: la
 // chiave e' la saga, non il singolo volume. La fusione e' quella
 // dell'archivio (`fondi`: quel che c'e' gia' resta, si prende solo cio' che
@@ -904,32 +890,16 @@ function fondiGlossari(local, remote, remoteNewer) {
   return fondi(a || {}, b || {}).glossari;
 }
 
-// I BRANI VIAGGIANO, I BYTE NO (chiesto dal lettore, con le raccolte del
-// tablet vuote sul PC: «c'è modo di allineare i due dispositivi senza però
-// usare il cloud?»). Per un pezzo la voce di un file non viaggiava affatto
-// («ogni dispositivo ha i suoi file»), poi solo col segno `drive`, finche'
-// Drive c'era: ma le raccolte viaggiavano coi loro id, e sull'altro
-// dispositivo restavano vuote, e un file portato la' a mano prendeva un id
-// nuovo — due elenchi mescolati in ogni raccolta, e «non ancora arrivati»
-// per sempre da tutt'e due le parti. Adesso ogni voce viaggia (nome, peso,
-// la chiave dei suoi byte, le lapidi), i byte restano dove sono, e un file
-// portato sull'altro dispositivo si custodisce sotto la chiave della sua voce
-// (`voceDaAdottare` in `music.js`).
+// LE PREFERENZE CHE VIAGGIANO. Le melodie e le raccolte musicali
+// (`music_favs`, `music_lists`) non ci sono piu': la musica e' BaldMusic, sul
+// NAS, e le colonne lassu' restano come sono (nessuno le scrive).
 export function mergePrefs(local, remote) {
-  const music_favs = mergeFavorites(local.music_favs, remote?.music_favs);
-  // quel che si scrive qui e quel che sale sono lo stesso elenco
-  const favsLocali = music_favs;
-  // le raccolte hanno la stessa forma dei preferiti (id, addedAt,
-  // updatedAt, deleted), quindi si fondono con la stessa regola
-  const music_lists = mergeFavorites(local.music_lists, remote?.music_lists);
   const remoteNewer = !!remote && (remote.updated_at || 0) > (local.updated_at || 0);
   const merged = {
     reader: remoteNewer ? (remote.reader ?? local.reader) : (local.reader ?? remote?.reader ?? null),
     last_opened: remoteNewer
       ? remote.last_opened || local.last_opened || null
       : local.last_opened || remote?.last_opened || null,
-    music_favs,
-    music_lists,
     glossari: fondiGlossari(local.glossari, remote?.glossari, remoteNewer),
     // I RACCONTI SPUNTATI SI UNISCONO, e ordinati: l'ordine di un insieme
     // non vuol dire niente, ma `eq` confronta il JSON — senza, due
@@ -955,10 +925,7 @@ export function mergePrefs(local, remote) {
   const eq = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   return {
     merged,
-    favsLocali,
     applyLocal:
-      !eq(favsLocali, local.music_favs) ||
-      !eq(merged.music_lists, local.music_lists) ||
       !eq(merged.reader, local.reader) ||
       !eq(merged.glossari, local.glossari) ||
       !eq(merged.racconti, [...(local.racconti || [])].sort()) ||
@@ -973,8 +940,6 @@ export function mergePrefs(local, remote) {
       merged.last_opened !== (local.last_opened || null),
     pushRemote:
       !remote ||
-      !eq(merged.music_favs, remote.music_favs) ||
-      !eq(merged.music_lists, remote.music_lists) ||
       !eq(merged.reader, remote.reader) ||
       !eq(merged.glossari, remote.glossari) ||
       !eq(merged.racconti, [...(remote.racconti || [])].sort()) ||

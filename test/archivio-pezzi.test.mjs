@@ -1,12 +1,12 @@
 // L'ARCHIVIO A PEZZI. Una biblioteca coi fumetti pesa giga, e l'archivio
 // era UNO zip costruito in memoria: sul tablet la scheda si chiude prima di
-// finire, cioe' l'unica rete che fumetti e melodie hanno si strappa proprio
+// finire, cioe' l'unica rete che i fumetti hanno si strappa proprio
 // quando serve. Qui si prova che:
 // - la spartizione tiene gli zip sotto il tetto e manda fuori grezzi i file
 //   grossi, nell'ordine della biblioteca;
 // - una biblioteca piccola resta UN file col nome di sempre;
 // - i nomi si rileggono anche rinominati da Android;
-// - il giro intero esporta → ripristina riporta byte, copertine e melodie;
+// - il giro intero esporta → ripristina riporta byte e copertine;
 // - un pezzo dimenticato non rompe niente: quei tomi entrano e aspettano il
 //   file, che arriva scegliendo il pezzo dopo;
 // - un grezzo rinominato si riconosce dalla misura, un file estraneo si
@@ -94,11 +94,10 @@ const { default: JSZip } = await import("jszip");
 const { pianoPezzi, nomePezzo, leggiNomePezzo, unisciSbirciate, frasePezzi, TETTO_PEZZO, GREZZO_DA } = await import(
   "../src/lib/archivioPezzi.js"
 );
-const { preparaArchivio, estensioneAudio } = await import("../src/lib/exportLibrary.js");
+const { preparaArchivio } = await import("../src/lib/exportLibrary.js");
 const { sbircia, restoreLibrary } = await import("../src/lib/restoreLibrary.js");
-const { putFile, putCover, putTrack, getFile, getCover, getTrack } = await import("../src/lib/bookStore.js");
+const { putFile, putCover, getFile, getCover } = await import("../src/lib/bookStore.js");
 const { saveBooks, loadBooks } = await import("../src/lib/library.js");
-const { saveFavorites, getFavoritesRaw } = await import("../src/lib/music.js");
 
 const byte = (n, seme) => new Uint8Array(n).map((_, i) => (i * seme) % 251);
 const uguali = async (blob, atteso) => {
@@ -160,16 +159,14 @@ export default async (t) => {
   t.eq("uno zip si rilegge come zip", leggiNomePezzo("book-companion-backup-2026-09-27-2di5.zip")?.grezzo, false);
   t.eq("un file chiamato a mano non e' un pezzo", leggiNomePezzo("Hellboy v03.cbz"), null);
   t.eq("un «grezzo» senza id non e' nostro", leggiNomePezzo("book-companion-backup-2026-09-27.cbz"), null);
-  t.eq("l'estensione di una melodia dal tipo", estensioneAudio("audio/mpeg"), "mp3");
-  t.eq("… e il tipo ignoto non inventa", estensioneAudio("audio/strano"), "bin");
 
   // ---- la frase ---------------------------------------------------------------
   t.eq("un archivio intero e di un pezzo non dice niente", frasePezzi({ di: 1, presenti: [1], mancanti: [] }), null);
   t.eq("tutti presenti", frasePezzi({ di: 3, presenti: [1, 2, 3], mancanti: [] }), "Pezzi 1, 2 e 3 di 3");
   t.eq(
     "manca uno, con cosa porta",
-    frasePezzi({ di: 3, presenti: [1, 3], mancanti: [{ n: 2 }], tomiMancanti: 1, melodieMancanti: 2 }),
-    "Pezzi 1 e 3 di 3 · manca il 2 (1 tomo e 2 melodie)"
+    frasePezzi({ di: 3, presenti: [1, 3], mancanti: [{ n: 2 }], tomiMancanti: 1 }),
+    "Pezzi 1 e 3 di 3 · manca il 2 (1 tomo)"
   );
 
   // ---- il giro intero ---------------------------------------------------------
@@ -177,8 +174,6 @@ export default async (t) => {
   const B = byte(1000, 5);
   const C = byte(6000, 7);
   const copA = byte(100, 11);
-  // una melodia lunga esce grezza anche lei, col nome che il telefono apre
-  const mel = byte(5200, 13);
   saveBooks([
     { id: "aaaaaaaa-1", title: "Alfa", author: "X", fileType: "epub", addedAt: 1 },
     { id: "bbbbbbbb-2", title: "Beta", author: "Y", fileType: "epub", addedAt: 2 },
@@ -188,31 +183,28 @@ export default async (t) => {
   await putCover("aaaaaaaa-1", new Blob([copA]));
   await putFile("bbbbbbbb-2", new Blob([B]));
   await putFile("cccccccc-3", new Blob([C]));
-  await putTrack("tr-1", new Blob([mel], { type: "audio/mpeg" }));
-  saveFavorites([{ id: "eeeeeeee-5", name: "Pioggia", trackId: "tr-1", mime: "audio/mpeg", addedAt: 1, updatedAt: 1 }]);
 
   const prep = await preparaArchivio({ tetto: 1500, grezzoDa: 5000 });
-  t.eq("quattro pezzi: due zip, il fumetto e la melodia grezzi", prep.piano.pezzi.map((p) => p.tipo).join(","), "zip,zip,grezzo,grezzo");
+  t.eq("tre pezzi: due zip e il fumetto grezzo", prep.piano.pezzi.map((p) => p.tipo).join(","), "zip,zip,grezzo");
   for (const p of prep.piano.pezzi) await prep.scarica(p.n);
-  t.eq("quattro scaricamenti", scaricati.length, 4);
-  const [z1, z2, g3, g4] = scaricati;
-  t.c("il grezzo esce col suo nome", /-3di4-Hellboy v03-cccccccc\.cbz$/.test(g3.nome), g3.nome);
-  t.c("… e la melodia con la sua estensione", /-4di4-Pioggia-eeeeeeee\.mp3$/.test(g4.nome), g4.nome);
+  t.eq("tre scaricamenti", scaricati.length, 3);
+  const [z1, z2, g3] = scaricati;
+  t.c("il grezzo esce col suo nome", /-3di3-Hellboy v03-cccccccc\.cbz$/.test(g3.nome), g3.nome);
   t.c("e sono i byte del libro, com'erano", await uguali(g3.blob, C));
   // ogni zip porta l'indice intero, col suo numero
   const indice2 = JSON.parse(await (await JSZip.loadAsync(await z2.blob.arrayBuffer())).file("biblioteca.json").async("string"));
   t.eq("ogni zip porta l'indice intero", indice2.books.length, 3);
-  t.eq("… e sa quale pezzo e'", `${indice2.pezzo.n}/${indice2.pezzo.di}`, "2/4");
-  t.eq("… e cosa c'e' in ogni pezzo", indice2.pezzi.map((p) => `${p.libri.length}${p.melodie.length}`).join(","), "10,10,10,01");
+  t.eq("… e sa quale pezzo e'", `${indice2.pezzo.n}/${indice2.pezzo.di}`, "2/3");
+  t.eq("… e cosa c'e' in ogni pezzo", indice2.pezzi.map((p) => p.libri.length).join(","), "1,1,1");
   const inIndice = indice2.books.find((b) => b.id === "cccccccc-3");
   t.c("il libro grezzo nell'indice dice il nome, non un percorso", inIndice.grezzo === g3.nome && !inIndice.file && inIndice.pezzo === 3);
 
   // ---- ritorno completo, su un dispositivo vuoto --------------------------------
   svuota();
-  const tutti = [comeFile(z1), comeFile(z2), comeFile(g3), comeFile(g4)];
+  const tutti = [comeFile(z1), comeFile(z2), comeFile(g3)];
   const dentro = await sbircia(tutti);
   t.eq("si contano i libri", dentro.libri, 3);
-  t.eq("si dicono i pezzi", dentro.pezzi, "Pezzi 1, 2, 3 e 4 di 4");
+  t.eq("si dicono i pezzi", dentro.pezzi, "Pezzi 1, 2 e 3 di 3");
   const r = await restoreLibrary(dentro);
   // prima di rileggere i byte: il finto IndexedDB non clona, e rileggere il
   // libro ripristinato vorrebbe dire leggere lo stesso File
@@ -224,8 +216,6 @@ export default async (t) => {
   t.c("Beta uguale", await uguali(await getFile("bbbbbbbb-2"), B));
   t.c("Hellboy uguale", await uguali(await getFile("cccccccc-3"), C));
   t.c("la copertina torna", await uguali(await getCover("aaaaaaaa-1"), copA));
-  t.c("la melodia torna", await uguali(await getTrack("tr-1"), mel));
-  t.eq("… e sta in elenco", getFavoritesRaw().length, 1);
   t.c("nessun campo dell'archivio resta sul libro", !("grezzo" in loadBooks().find((b) => b.id === "cccccccc-3")));
   t.eq("il grezzo non si e' mai letto intero", intereGrezzo, 0);
   t.eq("… e nemmeno gli zip", intereZip, 0);
@@ -233,23 +223,20 @@ export default async (t) => {
   // ---- un pezzo dimenticato ---------------------------------------------------
   svuota();
   const meta = await sbircia([comeFile(z1), comeFile(g3)]);
-  t.eq("si dice quale manca e cosa porta", meta.pezzi, "Pezzi 1 e 3 di 4 · mancano i 2 e 4 (1 tomo e 1 melodia)");
+  t.eq("si dice quale manca e cosa porta", meta.pezzi, "Pezzi 1 e 3 di 3 · manca il 2 (1 tomo)");
   const r1 = await restoreLibrary(meta);
   t.eq("entrano tutt'e tre le schede", r1.added, 3);
   t.eq("… uno aspetta il file", r1.senzaFile, 1);
   t.eq("… e Beta e' davvero senza byte", await getFile("bbbbbbbb-2"), undefined);
-  t.eq("la melodia senza byte non entra muta", getFavoritesRaw().length, 0);
   // piu' tardi: il pezzo 2 da solo (uno zip porta l'indice) riempie il buco
-  const r2 = await restoreLibrary(await sbircia([comeFile(z2), comeFile(g4)]));
+  const r2 = await restoreLibrary(await sbircia([comeFile(z2)]));
   t.eq("il secondo giro non aggiunge schede", r2.added, 0);
   t.c("… ma porta il file che mancava", await uguali(await getFile("bbbbbbbb-2"), B));
-  t.eq("… e la melodia, dal suo grezzo", r2.melodie, 1);
-  t.c("… coi suoi byte", await uguali(await getTrack("tr-1"), mel));
 
   // ---- rinominati, estranei, e senza indice ---------------------------------------
   svuota();
   const rinominato = comeFile(g3, "Hellboy v03.cbz");
-  const conRinomina = await sbircia([comeFile(z1), comeFile(z2), rinominato, comeFile(g4), new File(["ciao"], "appunti.txt")]);
+  const conRinomina = await sbircia([comeFile(z1), comeFile(z2), rinominato, new File(["ciao"], "appunti.txt")]);
   t.eq("un grezzo rinominato si ritrova dalla misura", conRinomina.insieme.mancanti.length, 0);
   t.eq("un file estraneo si dice", conRinomina.estranei, 1);
   await restoreLibrary(conRinomina);

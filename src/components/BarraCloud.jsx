@@ -28,18 +28,15 @@ const voce = (colore, testo) => (
 // X» quando il dispositivo si sta riempiendo davvero.
 export function PesoQui({ parti, estimate }) {
   if (!parti) return null;
-  const { libri, melodie } = parti;
+  const { libri } = parti;
   // niente da pesare, niente da dire: una riga «su questo dispositivo» sopra
   // il nulla sarebbe un'intestazione senza contenuto
-  if (libri <= 0 && melodie <= 0) return null;
+  if (libri <= 0) return null;
   return (
     <div style={{ marginTop: 10, display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
       <span style={{ fontSize: F.piccolo, color: C.text }}>💾 Su questo dispositivo</span>
       <span style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: F.minuscolo, color: C.muted }}>
-        {/* gli zeri non si dicono, qui come nella barra: chi non ha melodie
-            non deve leggere «melodie 0 B» a ogni apertura dello scaffale */}
-        {libri > 0 && voce(C.accent, `libri e copertine ${fmtBytes(libri)}`)}
-        {melodie > 0 && voce(C.arcane, `melodie ${fmtBytes(melodie)}`)}
+        {voce(C.accent, `libri e copertine ${fmtBytes(libri)}`)}
         {/* IL TETTO SOLO QUANDO STRINGE, come prima: «di 499,6 GB» era la
             domanda «cosa sarebbero sti 500 GB?», e sotto soglia un numero
             che non chiede niente si impara a ignorare. */}

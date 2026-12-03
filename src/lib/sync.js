@@ -8,7 +8,6 @@ import {
   removeBookData,
   removeFileOnly,
   listFileIds,
-  listTrackIds,
   listCoverIds,
   misureCopertine,
 } from "./bookStore.js";
@@ -21,7 +20,7 @@ import {
   getCfi, setCfi, removeAnnotations, setJump,
   segnalibriInteri, evidenziazioniIntere, posaSegnalibri, posaEvidenziazioni,
 } from "./annotations.js";
-import { getBookMusic, setBookMusic, getFavoritesRaw, writeFavorites, getListsRaw, writeLists, traslocaLapidi } from "./music.js";
+import { getBookMusic, setBookMusic } from "./music.js";
 import { tuttiIGlossari, scriviGlossari } from "./glossarioMio.js";
 import { raccontiLetti, scriviRacconti } from "./racconti.js";
 import { leggiPreferite, scriviPreferite, fondiPreferite } from "./raccoltePreferite.js";
@@ -221,8 +220,6 @@ function localPrefs() {
   }
   return {
     reader,
-    music_favs: getFavoritesRaw(),
-    music_lists: getListsRaw(),
     glossari: tuttiIGlossari(),
     racconti: [...raccontiLetti()],
     tempo: leggiTempo(),
@@ -604,18 +601,10 @@ export async function syncNow({ onProgress, onLibri } = {}) {
   // le immagini delle stanze scelte quando restavano qui prendono la loro voce
   await adottaImmagini().catch(() => {});
   const { data: remotePrefsRows } = await sb.from("prefs").select("*").eq("user_id", uid).limit(1);
-  const { merged, favsLocali, applyLocal, pushRemote } = mergePrefs(localPrefs(), remotePrefsRows?.[0] || null);
+  const { merged, applyLocal, pushRemote } = mergePrefs(localPrefs(), remotePrefsRows?.[0] || null);
   const stamp = pushRemote ? Date.now() : merged.updated_at;
   if (applyLocal) {
     if (merged.reader) localStorage.setItem("bc_reader", JSON.stringify(merged.reader));
-    // tutte le voci, anche quelle dei brani che qui non hanno i byte: si
-    // vedono, e un file portato qui si custodisce sotto la loro chiave
-    writeFavorites(favsLocali);
-    // una melodia cancellata sull'altro dispositivo se ne va anche da qui,
-    // byte compresi: sono la cosa pesante, e nessuna voce li suonera' piu'.
-    // Una unita a un'altra (`braniDoppi`) prima li porta al brano tenuto.
-    await traslocaLapidi(favsLocali, { qui: new Set(await listTrackIds().catch(() => [])) }).catch(() => {});
-    writeLists(merged.music_lists);
     scriviGlossari(merged.glossari || {});
     scriviRacconti(merged.racconti || []);
     // si rifonde con quel che c'e' ADESSO: una voltata arrivata mentre il

@@ -31,6 +31,22 @@ const PORTA_DB = 4599;
 const PORTA_APP = 4190;
 const PORTA_NAS = 4610;
 const PORTA_NAVIDROME = 4620;
+// la raccolta «Notti» di BaldMusic: tre brani lunghi `sec` secondi
+const notti = (sec) => ({
+  playlist: [{ id: "p1", name: "Notti", comment: "Raccolta della cartella «Notti» · BaldMusic", songCount: 3 }],
+  brani: { p1: ["Pioggia", "Camino", "Arpa"].map((title, i) => ({ id: `s${i + 1}`, title, duration: sec })) },
+  audio: wav(sec),
+});
+// BaldMusic collegato dalla sala della musica, come la prima volta
+async function collegaBaldMusic(p) {
+  await p.goto(`${URL_APP}?apri=musica`);
+  await p.getByRole("button", { name: "Collega Navidrome" }).click();
+  await p.getByRole("textbox", { name: "Indirizzo di Navidrome" }).fill(`http://localhost:${PORTA_NAVIDROME}`);
+  await p.getByRole("textbox", { name: "Utente di Navidrome" }).fill("lettore");
+  await p.getByLabel("Password di Navidrome").fill("segreta");
+  await p.getByRole("button", { name: "Collega", exact: true }).click();
+  await p.getByRole("button", { name: "Suona Notti" }).waitFor({ timeout: 8000 });
+}
 const URL_APP = `http://localhost:${PORTA_APP}/`;
 const aspetta = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -2302,159 +2318,6 @@ const SCENE = [
     },
   },
   {
-    nome: "una cartella del tablet diventa le sue raccolte, una per sottocartella, e rifarlo non fa doppioni",
-    async fai({ browser }) {
-      // il selettore delle cartelle non si apre da una prova: lo si finge
-      // con la forma che ha in Chrome, la cartella «Music» del lettore
-      const prima = (b64) => {
-        const byte = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-        const file = (nome) => ({ kind: "file", getFile: async () => new File([byte], nome, { type: nome.endsWith(".jpg") ? "image/jpeg" : "" }) });
-        const cartella = (voci) => ({
-          kind: "directory",
-          async *entries() {
-            for (const [nome, v] of Object.entries(voci)) yield [nome, v === 1 ? file(nome) : v];
-          },
-        });
-        const music = cartella({
-          ".thumbnails": cartella({ "a.jpg": 1 }),
-          "WARHAMMER 40k": cartella({ "10 - Siege of Terra.wav": 1, "2 - Cadia Stands.wav": 1 }),
-          "Horror playlist": cartella({ "Night.wav": 1, "cover.jpg": 1 }),
-        });
-        window.showDirectoryPicker = async () => Object.assign(music, { name: "Music" });
-      };
-      const d = await dispositivo(browser, { misura: TABLET });
-      await d.ctx.addInitScript(prima, wav(2).toString("base64"));
-      await d.p.goto(`${URL_APP}?apri=musica`);
-      await d.p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      await d.p.getByRole("button", { name: "📁 Da una cartella" }).click();
-      const detto = await finche(() => d.p.getByText(/📁 Dalla cartella «Music»/).textContent().catch(() => null), 15000, "la cartella non diventa raccolte");
-      if (!/«Horror playlist» \(1\)/.test(detto) || !/«WARHAMMER 40k» \(2\)/.test(detto)) throw new Error(`raccolte sbagliate: ${detto}`);
-      // fatte le raccolte, la sala mostra le raccolte
-      for (const nome of ["WARHAMMER 40k", "Horror playlist"]) await d.p.getByRole("button", { name: new RegExp(`^${nome}`) }).waitFor({ timeout: 5000 });
-      if (await d.p.getByRole("button", { name: /^\.thumbnails/ }).count()) throw new Error("la cartella nascosta e' diventata una raccolta");
-      // i brani nell'ordine dei nomi: il 2 prima del 10
-      await d.p.getByRole("button", { name: /^WARHAMMER 40k/ }).click();
-      await d.p.getByRole("button", { name: /^1\s*2 - Cadia Stands/ }).waitFor({ timeout: 5000 });
-      await d.p.getByRole("button", { name: /^2\s*10 - Siege of Terra/ }).waitFor({ timeout: 5000 });
-      const largo = await d.p.evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
-      if (largo > 0) throw new Error(`col tasto della cartella la sala sborda di ${largo}px`);
-      // rifarlo non fa doppioni
-      await d.p.getByRole("button", { name: "📁 Da una cartella" }).click();
-      await finche(() => d.p.getByText(/avevano già tutti i loro brani/).count(), 15000, "la seconda volta non dice che c'era gia' tutto");
-      const conti = await d.p.evaluate(() => ({
-        melodie: JSON.parse(localStorage.getItem("bc_music_favs") || "[]").filter((f) => !f.deleted).length,
-        raccolte: JSON.parse(localStorage.getItem("bc_music_lists") || "[]").filter((r) => !r.deleted).length,
-      }));
-      if (conti.melodie !== 3 || conti.raccolte !== 2) throw new Error(`rifatto, doppioni: ${JSON.stringify(conti)}`);
-      return { guasti: d.guasti, nota: `${conti.raccolte} raccolte, ${conti.melodie} melodie, nessun doppione` };
-    },
-  },
-  {
-    // chiesto dal lettore con la foto della sala dopo la cartella «Music»:
-    // «rendermelo come una piccola app musicale affinché sia più ordinato e
-    // non sia una sfilza lunghissima di brani uno sotto l'altro, ma con
-    // ricerca, selezione e tutto ciò che richiede un player musicale»
-    nome: "la sala della musica come un lettore musicale: raccolte in griglia, ricerca, lettere, menu del brano, lettore ripiegato e indietro",
-    async fai({ browser }) {
-      const nomi = ["Acolyte", "Administratum", "Atonement", "Ave Dominus Nox", "Binary Signal", "Black Templars (Warhammer 40,000)", "Burning Skies", "Cadia Stands", "Dark Mechanicus", "Eisenhorn", "Forge World", "Grimdark", "Hive City", "Imperium", "Lord Inquisitor", "Macragge", "Necron Tomb", "Ork Waaagh", "Psykana", "Terra", "Ultramar", "Xenos"];
-      const prima = ([b64, nomi]) => {
-        const byte = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-        const file = (nome) => ({ kind: "file", getFile: async () => new File([byte], nome, { type: "" }) });
-        const cartella = (voci) => ({
-          kind: "directory",
-          async *entries() {
-            for (const [nome, v] of Object.entries(voci)) yield [nome, v === 1 ? file(nome) : v];
-          },
-        });
-        const music = cartella({
-          "WARHAMMER 40k": cartella(Object.fromEntries(nomi.map((n) => [`${n}.wav`, 1]))),
-          "Horror playlist": cartella({ "Night.wav": 1 }),
-        });
-        window.showDirectoryPicker = async () => Object.assign(music, { name: "Music" });
-      };
-      const d = await dispositivo(browser, { misura: TABLET });
-      const { p } = d;
-      await d.ctx.addInitScript(prima, [wav(30).toString("base64"), nomi]);
-      await p.goto(`${URL_APP}?apri=musica`);
-      // scelta la vista dei brani, una cartella fatta raccolte riporta alle raccolte
-      await p.getByRole("tab", { name: /Brani/ }).click();
-      await p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      await p.getByRole("button", { name: "📁 Da una cartella" }).click();
-      await finche(() => p.getByText(/📁 Dalla cartella «Music»/).count(), 20000, "la cartella non diventa raccolte");
-
-      // le raccolte in griglia, ognuna col suo ▶
-      await p.getByRole("button", { name: "Suona WARHAMMER 40k" }).waitFor({ timeout: 5000 });
-      if (!(await p.getByRole("tab", { name: /Raccolte/ }).getAttribute("aria-selected")).includes("true")) throw new Error("fatte le raccolte, la sala non le mostra");
-
-      // la ricerca trova i brani anche dalla vista delle raccolte, a parole sparse
-      await p.getByLabel("Cerca nella musica").fill("templ black");
-      await p.getByRole("button", { name: /^Black Templars/ }).click();
-      await finche(() => p.evaluate(() => (document.querySelector("audio")?.currentTime ?? 0) > 0.3), 10000, "il brano trovato non suona");
-      await p.getByRole("button", { name: "Cancella la ricerca" }).click();
-
-      // sul tablet il lettore sta ripiegato: una riga coi tre tasti, e la barra del punto si apre col tocco
-      if (await p.getByRole("slider", { name: "Punto del brano" }).count()) throw new Error("sul tablet il lettore non sta ripiegato");
-      await p.getByRole("button", { name: /^Apri il lettore: Black Templars/ }).click();
-      await p.getByRole("slider", { name: "Punto del brano" }).waitFor({ timeout: 3000 });
-      await p.getByRole("button", { name: "Riduci il lettore" }).click();
-      await finche(async () => !(await p.getByRole("slider", { name: "Punto del brano" }).count()), 3000, "il lettore non si riduce");
-
-      // i brani: le lettere per saltare, matita e cestino solo nel menu «⋯»
-      await p.getByRole("tab", { name: /Brani/ }).click();
-      await p.getByRole("button", { name: "X", exact: true }).waitFor({ timeout: 3000 });
-      if (await p.getByRole("button", { name: /^Rinomina|^Dimentica/ }).count()) throw new Error("matita e cestino stanno in vista su ogni riga");
-      await p.getByRole("button", { name: "Altro per Night", exact: true }).click();
-      await p.getByRole("button", { name: "✧ Nelle raccolte" }).click();
-      await p.getByRole("button", { name: "＋ WARHAMMER 40k" }).click();
-      const dentro = await p.evaluate(() => {
-        const favs = JSON.parse(localStorage.getItem("bc_music_favs") || "[]");
-        const night = favs.find((f) => f.name === "Night");
-        return JSON.parse(localStorage.getItem("bc_music_lists") || "[]").find((r) => r.name === "WARHAMMER 40k").brani.includes(night.id);
-      });
-      if (!dentro) throw new Error("dal menu del brano «Night» non entra nella raccolta");
-
-      // la pagina della raccolta, e l'indietro torna alle raccolte senza lasciare la sala
-      await p.getByRole("tab", { name: /Raccolte/ }).click();
-      await p.getByRole("button", { name: /^WARHAMMER 40k/ }).click();
-      await p.getByRole("button", { name: /^23\s*Night/ }).waitFor({ timeout: 3000 });
-      const largo = await p.evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
-      if (largo > 0) throw new Error(`la sala sborda di ${largo}px`);
-      // la raccolta che suona: il tasto grande e' pausa, non un nuovo inizio
-      await p.getByRole("button", { name: "▶ In ordine" }).click();
-      await p.getByRole("button", { name: "❚❚ Pausa" }).click();
-      await finche(() => p.evaluate(() => document.querySelector("audio")?.paused), 3000, "«❚❚ Pausa» non ferma la raccolta");
-      await p.getByRole("button", { name: "▶ Riprendi" }).waitFor({ timeout: 3000 });
-      await p.goBack();
-      await p.getByRole("button", { name: "Suona Horror playlist" }).waitFor({ timeout: 3000 });
-      if (!(await p.getByRole("tab", { name: /Raccolte/ }).count())) throw new Error("l'indietro dalla raccolta ha lasciato la sala");
-
-      // ELIMINARE UNA RACCOLTA SI TROVA: «⋯» sulla casella, poi la conferma
-      // (segnalato dal lettore: «al momento non posso farlo»)
-      const stato = () =>
-        p.evaluate(() => ({
-          rac: JSON.parse(localStorage.getItem("bc_music_lists") || "[]").filter((r) => !r.deleted).map((r) => r.name),
-          brani: JSON.parse(localStorage.getItem("bc_music_favs") || "[]").filter((f) => !f.deleted).length,
-        }));
-      await p.getByRole("button", { name: "Altro per Horror playlist" }).click();
-      await p.getByRole("button", { name: "🗑 Elimina raccolta" }).click();
-      await p.getByRole("button", { name: "🗑 Elimina", exact: true }).click();
-      await finche(async () => !(await p.getByRole("button", { name: "Suona Horror playlist" }).count()), 3000, "eliminata, la raccolta resta nella griglia");
-      // e dalla sua pagina, col menu «⋯»
-      await p.getByRole("button", { name: /^WARHAMMER 40k/ }).click();
-      await p.getByRole("button", { name: "Altro per WARHAMMER 40k" }).click();
-      await p.getByRole("button", { name: "🗑 Elimina raccolta" }).click();
-      await p.getByRole("button", { name: "🗑 Elimina", exact: true }).click();
-      await p.getByRole("button", { name: "＋ Nuova raccolta" }).waitFor({ timeout: 3000 });
-      const dopo = await stato();
-      if (dopo.rac.length || dopo.brani !== 23) throw new Error(`eliminate le raccolte: ${JSON.stringify(dopo)}`);
-      // e non tornano riaprendo l'app
-      await p.goto(`${URL_APP}?apri=musica`);
-      await p.getByRole("tab", { name: /Brani/ }).waitFor({ timeout: 5000 });
-      if (await p.getByRole("button", { name: /^Suona / }).count()) throw new Error("riaperta l'app, una raccolta eliminata e' tornata");
-      return { guasti: d.guasti, nota: "23 brani, ricerca a parole sparse, lettore ripiegato, lettere, menu del brano, indietro, raccolte eliminate (i brani restano)" };
-    },
-  },
-  {
     // chiesto dal lettore: «agganciare la mia applicazione baldmusic già
     // presente sul nas al mio music player», «raccolte e playlist», «una volta
     // date le credenziali non me le chieda ogni volta sullo stesso dispositivo»
@@ -2511,138 +2374,120 @@ const SCENE = [
   {
     // chiesto dal lettore: «selezionare cosa riprodurre nelle raccolte e
     // quando si ferma la melodia ripartire dal punto in cui si è interrotta»
-    nome: "in una raccolta si sceglie il brano, e la musica riprende da dove si era fermata anche ad app chiusa",
+    nome: "in una raccolta di BaldMusic si sceglie il brano, e la musica riprende da dove si era fermata anche ad app chiusa",
     async fai({ browser }) {
-      const d = await dispositivo(browser);
-      const audio = (p) => p.evaluate(() => ({ t: document.querySelector("audio")?.currentTime ?? -1, d: document.querySelector("audio")?.duration ?? 0 }));
-      await d.p.goto(`${URL_APP}?apri=musica`);
-      await d.p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      for (const nome of ["Pioggia", "Camino", "Arpa"]) await d.p.setInputFiles('input[accept="audio/*"]', { name: `${nome}.wav`, mimeType: "audio/wav", buffer: wav() });
-      await finche(() => d.p.getByText("Arpa", { exact: true }).count(), 10000, "le melodie non entrano");
-      await d.p.getByRole("tab", { name: /Raccolte/ }).click();
-      await d.p.getByRole("button", { name: "＋ Nuova raccolta" }).click();
-      await d.p.getByPlaceholder(/Come la chiami/).fill("Notti");
-      await d.p.getByRole("button", { name: "✧ Crea" }).click();
-      for (const nome of ["Pioggia", "Camino", "Arpa"]) await d.p.getByRole("button", { name: nome }).first().click();
-      await d.p.getByRole("button", { name: "Fatto" }).first().click();
-
-      // il brano scelto dalla raccolta suona, e la raccolta lo ricorda
-      // la raccolta e' una pagina: i brani in vista, il resto sta in «⋯»
-      if (await d.p.getByRole("button", { name: "Scegli i brani" }).count()) throw new Error("«Scegli i brani» sta in vista, non nel menu «⋯»");
-      await d.p.getByRole("button", { name: "Altro per Notti" }).click();
-      if (!(await d.p.getByRole("button", { name: "Scegli i brani" }).isVisible())) throw new Error("nel menu «⋯» manca «Scegli i brani»");
-      await d.p.getByRole("button", { name: /^2\s*Camino/ }).click();
-      await finche(async () => (await audio(d.p)).t > 0.5, 10000, "il brano scelto non suona");
-      await d.p.evaluate(() => (document.querySelector("audio").currentTime = 40));
-      // il punto si scrive mentre suona: l'app chiusa dal sistema non avvisa
-      await finche(async () => JSON.parse((await d.p.evaluate(() => localStorage.getItem("bc_melodia_punti"))) || "{}"), 10000, "il punto non si scrive");
-      await aspetta(6000);
-      // l'app uccisa di colpo, come la chiude il sistema in secondo piano:
-      // nessun «Spegni», nessun evento d'uscita
-      // si aspetta che il processo sia morto davvero, poi si chiude la pagina:
-      // una pagina nuova dello stesso sito aperta prima poteva finire nel
-      // processo moribondo e restare appesa (visto in CI: `page.goto` scaduto)
-      const morta = new Promise((ok) => d.p.once("crash", ok));
-      const cdp = await d.ctx.newCDPSession(d.p);
-      cdp.send("Page.crash").catch(() => {});
-      await Promise.race([morta, aspetta(10000)]);
-      await d.p.close().catch(() => {});
-      const p2 = await d.ctx.newPage();
-      p2.on("pageerror", (e) => d.guasti.push(e.message));
-      await p2.goto(`${URL_APP}?apri=musica`);
-      await p2.getByRole("button", { name: /^Notti/ }).click();
-      const detto = await finche(() => testoAvviso(p2, /eri a «Camino», 0:4\d/), 10000, "la raccolta non dice dove si era");
-      await p2.getByRole("button", { name: "▶ Riprendi" }).click();
-      const t = await finche(async () => {
-        const a = await audio(p2);
-        return a.t > 0 ? a.t : 0;
-      }, 10000, "riprendendo non suona niente");
-      if (t < 40) throw new Error(`«▶ Riprendi» e' ripartito da ${t.toFixed(1)} s, non da 40`);
-      return { guasti: d.guasti, nota: `${detto.trim()} → ripreso a ${t.toFixed(1)} s` };
+      const nav = await avviaNavidrome(PORTA_NAVIDROME, notti(60));
+      try {
+        const d = await dispositivo(browser);
+        const audio = (p) => p.evaluate(() => ({ t: document.querySelector("audio")?.currentTime ?? -1, d: document.querySelector("audio")?.duration ?? 0 }));
+        await collegaBaldMusic(d.p);
+        await d.p.getByRole("button", { name: "Apri Notti" }).click();
+        await d.p.getByRole("button", { name: /^2\s*Camino/ }).click();
+        await finche(async () => (await audio(d.p)).t > 0.5, 10000, "il brano scelto non suona");
+        await d.p.evaluate(() => (document.querySelector("audio").currentTime = 40));
+        // il punto si scrive mentre suona: l'app chiusa dal sistema non avvisa
+        await finche(async () => JSON.parse((await d.p.evaluate(() => localStorage.getItem("bc_melodia_punti"))) || "{}")["n:s2"]?.t >= 40, 10000, "il punto non si scrive");
+        // l'app uccisa di colpo, come la chiude il sistema in secondo piano:
+        // nessun «Spegni», nessun evento d'uscita. Si aspetta che il processo
+        // sia morto davvero, poi si chiude la pagina: una pagina nuova dello
+        // stesso sito aperta prima poteva finire nel processo moribondo
+        const morta = new Promise((ok) => d.p.once("crash", ok));
+        const cdp = await d.ctx.newCDPSession(d.p);
+        cdp.send("Page.crash").catch(() => {});
+        await Promise.race([morta, aspetta(10000)]);
+        await d.p.close().catch(() => {});
+        const p2 = await d.ctx.newPage();
+        p2.on("pageerror", (e) => d.guasti.push(e.message));
+        await p2.goto(`${URL_APP}?apri=musica`);
+        await p2.getByRole("button", { name: "Apri Notti" }).click();
+        const detto = await finche(() => testoAvviso(p2, /eri a «Camino», 0:4\d/), 10000, "la raccolta non dice dove si era");
+        await p2.getByRole("button", { name: "▶ Riprendi" }).click();
+        const t = await finche(async () => {
+          const a = await audio(p2);
+          return a.t > 0 ? a.t : 0;
+        }, 10000, "riprendendo non suona niente");
+        if (t < 40) throw new Error(`«▶ Riprendi» e' ripartito da ${t.toFixed(1)} s, non da 40`);
+        return { guasti: d.guasti, nota: `${detto.trim()} → ripreso a ${t.toFixed(1)} s` };
+      } finally {
+        await nav.chiudi();
+      }
     },
   },
   {
     // segnalato dal lettore: «il player riproduce sempre la stessa canzone…
     // sto ascoltando la raccolta di Warhammer». Il libro ricordava il brano
     // e non la raccolta: «▶ Riprendi» lo suonava da solo, in ripetizione
-    nome: "la musica di un libro riprende la sua raccolta, e la raccolta va al brano dopo",
+    nome: "la musica di un libro riprende la sua raccolta di BaldMusic, e la raccolta va al brano dopo",
     async fai({ browser }) {
-      const d = await dispositivo(browser, { misura: TABLET });
-      const dove = () => d.p.evaluate(() => (document.body.innerText.match(/Notti · (\d) di 3/) || [])[1] || null);
-      // il libro prima: entrare in biblioteca ricarica la pagina
-      await importa(d.p, "La nebbia.epub", await epub(), "application/epub+zip");
-      await d.p.goto(`${URL_APP}?apri=musica`);
-      await d.p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      for (const nome of ["Pioggia", "Camino", "Arpa"]) await d.p.setInputFiles('input[accept="audio/*"]', { name: `${nome}.wav`, mimeType: "audio/wav", buffer: wav(3) });
-      await finche(() => d.p.getByText("Arpa", { exact: true }).count(), 10000, "le melodie non entrano");
-      await d.p.getByRole("tab", { name: /Raccolte/ }).click();
-      await d.p.getByRole("button", { name: "＋ Nuova raccolta" }).click();
-      await d.p.getByPlaceholder(/Come la chiami/).fill("Notti");
-      await d.p.getByRole("button", { name: "✧ Crea" }).click();
-      for (const nome of ["Pioggia", "Camino", "Arpa"]) await d.p.getByRole("button", { name: nome }).first().click();
-      await d.p.getByRole("button", { name: "Fatto" }).first().click();
-      await d.p.getByRole("button", { name: /In ordine/ }).first().click();
-      await finche(async () => (await dove()) === "1", 8000, "la raccolta non parte");
-      await finche(async () => (await dove()) === "2", 10000, "nella sala, finito il brano, la raccolta non va avanti");
-      // aperto un libro con la raccolta che suona, il libro la ricorda
-      await d.p.getByRole("button", { name: "Libreria" }).first().click();
-      await d.p.getByText("La nebbia").first().click();
-      await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().click();
-      await finche(() => d.p.evaluate(() => Object.keys(localStorage).some((k) => /^bc_music_(?!favs|lists)/.test(k) && JSON.parse(localStorage.getItem(k))?.raccolta)), 10000, "il libro non ricorda la raccolta");
-      // l'app riaperta, musica spenta: il libro propone la sua raccolta
-      await d.p.goto(`${URL_APP}?apri=libreria`);
-      await d.p.getByText("La nebbia").first().click();
-      await d.p.getByRole("button", { name: /Apri il libro|Continua|Comincia/ }).first().click();
-      await finche(() => d.p.getByText(/Questo libro suona con la raccolta «Notti»/).count(), 10000, "il libro non propone la sua raccolta");
-      await d.p.getByRole("button", { name: "▶ Riprendi" }).click();
-      const src = () => d.p.evaluate(() => document.querySelector("audio")?.src || "");
-      const primo = await finche(() => src(), 8000, "«▶ Riprendi» non suona niente");
-      if (await d.p.evaluate(() => document.querySelector("audio")?.loop)) throw new Error("il brano ripreso gira in ripetizione, da solo");
-      // finito il brano (tre secondi), suona quello dopo della raccolta
-      await finche(async () => (await src()) && (await src()) !== primo, 10000, "finito il brano, non arriva quello dopo");
-      return { guasti: d.guasti, nota: "ripresa la raccolta dal suo brano, e finito il brano e' arrivato il prossimo" };
+      const nav = await avviaNavidrome(PORTA_NAVIDROME, notti(3));
+      try {
+        const d = await dispositivo(browser, { misura: TABLET });
+        const dove = () => d.p.evaluate(() => (document.body.innerText.match(/Notti · (\d) di 3/) || [])[1] || null);
+        // il libro prima: entrare in biblioteca ricarica la pagina
+        await importa(d.p, "La nebbia.epub", await epub(), "application/epub+zip");
+        await collegaBaldMusic(d.p);
+        await d.p.getByRole("button", { name: "Suona Notti" }).click();
+        await finche(async () => (await dove()) === "1", 8000, "la raccolta non parte");
+        await finche(async () => (await dove()) === "2", 10000, "nella sala, finito il brano, la raccolta non va avanti");
+        // aperto un libro con la raccolta che suona, il libro la ricorda
+        await d.p.getByRole("button", { name: "Libreria" }).first().click();
+        await d.p.getByText("La nebbia").first().click();
+        await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().click();
+        await finche(() => d.p.evaluate(() => Object.keys(localStorage).some((k) => /^bc_music_/.test(k) && JSON.parse(localStorage.getItem(k))?.raccolta === "nd:p1")), 10000, "il libro non ricorda la raccolta");
+        // l'app riaperta, musica spenta: il libro propone la sua raccolta
+        await d.p.goto(`${URL_APP}?apri=libreria`);
+        await d.p.getByText("La nebbia").first().click();
+        await d.p.getByRole("button", { name: /Apri il libro|Continua|Comincia/ }).first().click();
+        await finche(() => d.p.getByText(/Questo libro suona con la raccolta «Notti»/).count(), 10000, "il libro non propone la sua raccolta");
+        await d.p.getByRole("button", { name: "▶ Riprendi" }).click();
+        const src = () => d.p.evaluate(() => document.querySelector("audio")?.src || "");
+        const primo = await finche(() => src(), 8000, "«▶ Riprendi» non suona niente");
+        if (!/id=s2/.test(primo)) throw new Error(`«▶ Riprendi» non riparte dal brano a cui era il libro: ${primo}`);
+        if (await d.p.evaluate(() => document.querySelector("audio")?.loop)) throw new Error("il brano ripreso gira in ripetizione, da solo");
+        // finito il brano (tre secondi), suona quello dopo della raccolta
+        await finche(async () => /id=s3/.test(await src()), 10000, "finito il brano, non arriva quello dopo");
+        return { guasti: d.guasti, nota: "ripresa la raccolta dal NAS dal suo brano, e finito il brano e' arrivato il prossimo" };
+      } finally {
+        await nav.chiudi();
+      }
     },
   },
   {
     // segnalato dal lettore con la foto del libro aperto: «perche' sta
     // girando in un loop infinito lo stesso brano mentre leggo?». La
-    // raccolta fatta partire a caso (o dalla lista «Brani») non ha la sua
-    // raccolta nella coda, e il libro ricordava «nessuna raccolta»:
-    // «▶ Riprendi» la prendeva per una melodia scelta da sola
-    nome: "la musica di un libro partita a caso riprende la raccolta a caso, non un brano in ripetizione",
+    // raccolta fatta partire a caso non ha la sua raccolta nella coda, e il
+    // libro ricordava «nessuna raccolta»
+    nome: "la musica di un libro partita a caso riprende la raccolta di BaldMusic a caso, non un brano in ripetizione",
     async fai({ browser }) {
-      const d = await dispositivo(browser, { misura: TABLET });
-      await importa(d.p, "La nebbia.epub", await epub(), "application/epub+zip");
-      await d.p.goto(`${URL_APP}?apri=musica`);
-      await d.p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      for (const nome of ["Pioggia", "Camino", "Arpa"]) await d.p.setInputFiles('input[accept="audio/*"]', { name: `${nome}.wav`, mimeType: "audio/wav", buffer: wav(3) });
-      await finche(() => d.p.getByText("Arpa", { exact: true }).count(), 10000, "le melodie non entrano");
-      await d.p.getByRole("tab", { name: /Raccolte/ }).click();
-      await d.p.getByRole("button", { name: "＋ Nuova raccolta" }).click();
-      await d.p.getByPlaceholder(/Come la chiami/).fill("Notti");
-      await d.p.getByRole("button", { name: "✧ Crea" }).click();
-      for (const nome of ["Pioggia", "Camino", "Arpa"]) await d.p.getByRole("button", { name: nome }).first().click();
-      await d.p.getByRole("button", { name: "Fatto" }).first().click();
-      await d.p.getByRole("button", { name: "Notti a caso" }).first().click();
-      const src = () => d.p.evaluate(() => document.querySelector("audio")?.src || "");
-      await finche(() => src(), 8000, "la raccolta a caso non parte");
-      await d.p.getByRole("button", { name: "Libreria" }).first().click();
-      await d.p.getByText("La nebbia").first().click();
-      await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().click();
-      const legame = () => d.p.evaluate(() => { const k = Object.keys(localStorage).find((k) => /^bc_music_(?!favs|lists)/.test(k)); return k ? JSON.parse(localStorage.getItem(k)) : null; });
-      await finche(legame, 10000, "il libro non ricorda la sua musica");
-      // l'app riaperta, musica spenta: il libro propone la raccolta, e la riprende in coda
-      await d.p.goto(`${URL_APP}?apri=libreria`);
-      await d.p.getByText("La nebbia").first().click();
-      await d.p.getByRole("button", { name: /Apri il libro|Continua|Comincia/ }).first().click();
-      await finche(() => d.p.getByText(/Questo libro suona con/).count(), 10000, "il libro non propone la sua musica");
-      const detto = await d.p.getByText(/Questo libro suona con/).first().innerText();
-      if (!/raccolta «Notti»/.test(detto)) throw new Error(`il libro dice «${detto}»: ha dimenticato la raccolta (legame ${JSON.stringify(await legame())})`);
-      await d.p.getByRole("button", { name: "▶ Riprendi" }).click();
-      const primo = await finche(() => src(), 8000, "«▶ Riprendi» non suona niente");
-      if (await d.p.evaluate(() => document.querySelector("audio")?.loop)) throw new Error("il brano ripreso gira in ripetizione, da solo");
-      await finche(async () => (await src()) && (await src()) !== primo, 10000, "finito il brano, non arriva un altro brano della raccolta");
-      return { guasti: d.guasti, nota: `legame ${JSON.stringify(await legame())}: ripresa la raccolta, e finito il brano ne e' arrivato un altro` };
+      const nav = await avviaNavidrome(PORTA_NAVIDROME, notti(3));
+      try {
+        const d = await dispositivo(browser, { misura: TABLET });
+        await importa(d.p, "La nebbia.epub", await epub(), "application/epub+zip");
+        await collegaBaldMusic(d.p);
+        await d.p.getByRole("button", { name: "Apri Notti" }).click();
+        await d.p.getByRole("button", { name: "🔀 Casuale" }).click();
+        const src = () => d.p.evaluate(() => document.querySelector("audio")?.src || "");
+        await finche(() => src(), 8000, "la raccolta a caso non parte");
+        await d.p.getByRole("button", { name: "Libreria" }).first().click();
+        await d.p.getByText("La nebbia").first().click();
+        await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().click();
+        const legame = () => d.p.evaluate(() => { const k = Object.keys(localStorage).find((k) => /^bc_music_/.test(k)); return k ? JSON.parse(localStorage.getItem(k)) : null; });
+        await finche(legame, 10000, "il libro non ricorda la sua musica");
+        // l'app riaperta, musica spenta: il libro propone la raccolta, e la riprende in coda
+        await d.p.goto(`${URL_APP}?apri=libreria`);
+        await d.p.getByText("La nebbia").first().click();
+        await d.p.getByRole("button", { name: /Apri il libro|Continua|Comincia/ }).first().click();
+        await finche(() => d.p.getByText(/Questo libro suona con/).count(), 10000, "il libro non propone la sua musica");
+        const detto = await d.p.getByText(/Questo libro suona con/).first().innerText();
+        if (!/raccolta «Notti»/.test(detto)) throw new Error(`il libro dice «${detto}»: ha dimenticato la raccolta (legame ${JSON.stringify(await legame())})`);
+        await d.p.getByRole("button", { name: "▶ Riprendi" }).click();
+        const primo = await finche(() => src(), 8000, "«▶ Riprendi» non suona niente");
+        if (await d.p.evaluate(() => document.querySelector("audio")?.loop)) throw new Error("il brano ripreso gira in ripetizione, da solo");
+        await finche(async () => (await src()) && (await src()) !== primo, 10000, "finito il brano, non arriva un altro brano della raccolta");
+        return { guasti: d.guasti, nota: `legame ${JSON.stringify(await legame())}: ripresa la raccolta, e finito il brano ne e' arrivato un altro` };
+      } finally {
+        await nav.chiudi();
+      }
     },
   },
   {
@@ -3324,212 +3169,17 @@ const SCENE = [
     },
   },
   {
-    // chiesto dal lettore: «deve sincronizzarsi anche la sezione musica, se
-    // metto nuove raccolte o altro queste devo vederle anche sugli altri
-    // dispositivi»
-    nome: "una raccolta musicale fatta sul PC arriva da sola sul tablet, anche a sala della musica aperta",
-    async fai({ browser, db }) {
-      const pc = await dispositivo(browser, { sessione: true });
-      const tab = await dispositivo(browser, { sessione: true });
-      const nomiRaccolte = () => (db.prefs()?.music_lists || []).filter((r) => !r.deleted).map((r) => r.name);
-      await pc.p.goto(`${URL_APP}?apri=musica`);
-      await tab.p.goto(`${URL_APP}?apri=musica`);
-      // il primo giro di tutt'e due e' passato: da qui in poi conta solo la mano
-      await aspetta(4000);
-      await pc.p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      await pc.p.getByRole("button", { name: "＋ Da YouTube" }).click();
-      await pc.p.getByPlaceholder("Incolla un link YouTube (video o playlist)…").fill("https://www.youtube.com/watch?v=abcdefghijk");
-      await pc.p.getByPlaceholder(/Nome/).fill("Pioggia e camino");
-      await pc.p.getByRole("button", { name: "☆ Custodisci" }).click();
-      await pc.p.getByRole("tab", { name: /Raccolte/ }).click();
-      await pc.p.getByRole("button", { name: "＋ Nuova raccolta" }).click();
-      await pc.p.getByPlaceholder(/Come la chiami/).fill("Notti d'inverno");
-      await pc.p.getByRole("button", { name: "✧ Crea" }).click();
-      await pc.p.getByRole("button", { name: "Pioggia e camino" }).first().click();
-      await pc.p.getByRole("button", { name: "Fatto" }).first().click();
-      // il PC resta li', a finestra aperta: nessun avvio, nessun ritorno
-      await finche(() => nomiRaccolte().includes("Notti d'inverno"), 15000, `la raccolta non sale nel cloud (lassu': ${JSON.stringify(nomiRaccolte())})`);
-      // e il tablet, con la sala gia' aperta, la vede al suo prossimo giro
-      // (il ritorno nell'app), senza uscire e rientrare dalla sala
-      await tab.p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-      await finche(() => testoAvviso(tab.p, /^Notti d'inverno$/), 15000, "la raccolta non compare sul tablet");
-      await finche(() => testoAvviso(tab.p, /^1 brano$/), 5000, "la raccolta arriva vuota sul tablet");
-      return { guasti: [...pc.guasti, ...tab.guasti], nota: `lassu': ${nomiRaccolte().join(", ")}; sul tablet a sala aperta` };
-    },
-  },
-  {
-    // chiesto dal lettore, con le raccolte del tablet vuote sul PC: «c'è
-    // modo di allineare i due dispositivi senza però usare il cloud?». I nomi
-    // dei brani viaggiano, i byte no; i file portati a mano si riconoscono e
-    // suonano nelle stesse raccolte, senza doppioni
-    nome: "i brani del tablet arrivano sul PC coi nomi, e portati i file suonano nelle stesse raccolte",
-    async fai({ browser, db }) {
-      const prima = ([b64, brani]) => {
-        const byte = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-        const file = (nome) => ({ kind: "file", getFile: async () => new File([byte], nome, { type: "" }) });
-        const cartella = (voci) => ({
-          kind: "directory",
-          async *entries() {
-            for (const [nome, v] of Object.entries(voci)) yield [nome, v === 1 ? file(nome) : v];
-          },
-        });
-        const music = cartella({ "Horror playlist": cartella(Object.fromEntries(brani.map((b) => [b, 1]))) });
-        window.showDirectoryPicker = async () => Object.assign(music, { name: "Music" });
-      };
-      const tab = await dispositivo(browser, { sessione: true, misura: TABLET });
-      await tab.ctx.addInitScript(prima, [wav(2).toString("base64"), ["Night.wav", "Fog.wav"]]);
-      // sul PC la cartella copiata dal tablet ha solo «Fog»: «Night» arriva a parte
-      const pc = await dispositivo(browser, { sessione: true });
-      await pc.ctx.addInitScript(prima, [wav(2).toString("base64"), ["Fog.wav"]]);
-      await tab.p.goto(`${URL_APP}?apri=musica`);
-      await tab.p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      await tab.p.getByRole("button", { name: "📁 Da una cartella" }).click();
-      await finche(() => tab.p.getByText(/📁 Dalla cartella «Music»/).count(), 15000, "la cartella non diventa una raccolta sul tablet");
-      const lassu = () => (db.prefs()?.music_favs || []).filter((f) => f.trackId && !f.deleted);
-      await finche(() => lassu().length === 2, 15000, `i brani da file non salgono (lassu': ${lassu().length})`);
-      if (lassu().some((f) => f.track || f.blob)) throw new Error("con i nomi sono saliti anche i byte");
-
-      await pc.p.goto(`${URL_APP}?apri=musica`);
-      await finche(() => pc.p.getByText(/2 brani stanno su un altro dispositivo/).count(), 15000, "sul PC l'avviso dei brani del tablet non compare");
-      await finche(() => testoAvviso(pc.p, /^2 brani · non qui$/), 5000, "la raccolta sul PC non dice che i brani non sono qui");
-      // niente da suonare qui, e lo dice invece di tacere
-      await pc.p.getByRole("button", { name: "Suona Horror playlist" }).click();
-      await finche(() => pc.p.getByText(/Nessuno di questi brani è su questo dispositivo/).count(), 8000, "la raccolta senza byte non dice perché non suona");
-
-      // portati i file (col cavo, con Quick Share): li si sceglie dall'avviso.
-      // Prima uno solo: la raccolta salta quello che manca e suona l'altro
-      const porta = async (nomi) => {
-        const [scelta] = await Promise.all([pc.p.waitForEvent("filechooser"), pc.p.getByRole("button", { name: "♫ Scegli i file" }).click()]);
-        await scelta.setFiles(nomi.map((name) => ({ name, mimeType: "audio/wav", buffer: wav(2) })));
-      };
-      await porta(["Night.wav"]);
-      await finche(() => pc.p.getByText(/«Night» ora suona anche qui/).count(), 15000, "il file portato non si riconosce");
-      await finche(() => testoAvviso(pc.p, /^2 brani · 1 non qui$/), 5000, "la raccolta non dice che ne manca uno solo");
-      await pc.p.getByRole("button", { name: "Suona Horror playlist" }).click();
-      await finche(() => testoAvviso(pc.p, /^2 brani · 1 non qui · ♫ in ascolto$/), 8000, "la raccolta si ferma sul brano che manca invece di suonare quello che c'e'");
-      // poi la cartella copiata dal tablet: le sue raccolte restano quelle
-      await pc.p.getByRole("button", { name: "📁 Scegli la cartella" }).click();
-      await finche(() => pc.p.getByText(/1 brano dell'altro dispositivo ora suona anche qui/).count(), 15000, "il brano della cartella portata non si riconosce");
-      await finche(async () => !(await pc.p.getByText(/su un altro dispositivo/).count()), 5000, "portati i file, l'avviso resta");
-      await finche(() => testoAvviso(pc.p, /^2 brani · ♫ in ascolto$/), 5000, "la raccolta dice ancora che dei brani non sono qui");
-      const qui = await pc.p.evaluate(() => ({
-        melodie: JSON.parse(localStorage.getItem("bc_music_favs") || "[]").filter((f) => !f.deleted).map((f) => f.id).sort(),
-        brani: JSON.parse(localStorage.getItem("bc_music_lists") || "[]").filter((r) => !r.deleted).map((r) => [...r.brani].sort()),
-      }));
-      const delTablet = lassu().map((f) => f.id).sort();
-      if (JSON.stringify(qui.melodie) !== JSON.stringify(delTablet)) throw new Error(`doppioni sul PC: ${JSON.stringify(qui.melodie)} contro ${JSON.stringify(delTablet)}`);
-      if (JSON.stringify(qui.brani) !== JSON.stringify([delTablet])) throw new Error(`la raccolta sul PC non e' quella del tablet: ${JSON.stringify(qui.brani)}`);
-      return { guasti: [...tab.guasti, ...pc.guasti], nota: `${delTablet.length} brani: nomi lassu', byte sul PC sotto la loro chiave` };
-    },
-  },
-  {
-    // segnalato dal lettore con la sala del tablet: «65 brani · 32 non qui»,
-    // e la raccolta aperta in due giri alfabetici, il secondo tutto «non è su
-    // questo dispositivo». La stessa cartella importata su tutt'e due i
-    // dispositivi quando i brani non viaggiavano ancora: ogni canzone due
-    // volte. Quella storia l'app di oggi non la rifà (adotta i brani
-    // dell'altro), quindi lo stato si posa com'era: le voci di tutt'e due,
-    // la raccolta con tutt'e quattro, i byte di ognuno sul suo dispositivo
-    nome: "i brani doppi (la stessa cartella importata su tablet e PC) si uniscono, e sul PC i file passano alla copia tenuta",
-    async fai({ browser, db }) {
-      const peso = wav(2).length;
-      const voce = (id, name, trackId, addedAt) => ({ id, name, file: `${name}.wav`, trackId, mime: "audio/wav", size: peso, addedAt, updatedAt: addedAt });
-      const favs = [voce("t1", "Honour", "kt1", 1000), voce("t2", "Horizon", "kt2", 1001), voce("p1", "Honour", "kp1", 2000), voce("p2", "Horizon", "kp2", 2001)];
-      // e una raccolta fatta sul PC con la sola copia del PC
-      const liste = [
-        { id: "r1", name: "Horror playlist", brani: ["t1", "t2", "p1", "p2"], addedAt: 1000, updatedAt: 2001 },
-        { id: "r2", name: "Battaglie", brani: ["p1"], addedAt: 2000, updatedAt: 2002 },
-      ];
-      const posa = ([f, l]) => {
-        if (localStorage.getItem("bc_music_favs")) return;
-        localStorage.setItem("bc_music_favs", JSON.stringify(f));
-        localStorage.setItem("bc_music_lists", JSON.stringify(l));
-      };
-      const byte = (p, chiavi) =>
-        p.evaluate(
-          ([b64, chiavi]) =>
-            new Promise((ok, ko) => {
-              const req = indexedDB.open("bc_library", 3);
-              req.onupgradeneeded = () => {
-                for (const n of ["files", "covers", "aux", "tracks"]) if (!req.result.objectStoreNames.contains(n)) req.result.createObjectStore(n);
-              };
-              req.onerror = () => ko(req.error);
-              req.onsuccess = () => {
-                const tx = req.result.transaction("tracks", "readwrite");
-                const dati = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-                for (const k of chiavi) tx.objectStore("tracks").put(new Blob([dati], { type: "audio/wav" }), k);
-                tx.oncomplete = () => (req.result.close(), ok());
-                tx.onerror = () => ko(tx.error);
-              };
-            }),
-          [wav(2).toString("base64"), chiavi]
-        );
-      const chiaviQui = (p) =>
-        p.evaluate(
-          () =>
-            new Promise((ok) => {
-              const req = indexedDB.open("bc_library", 3);
-              req.onsuccess = () => {
-                const r = req.result.transaction("tracks").objectStore("tracks").getAllKeys();
-                r.onsuccess = () => (req.result.close(), ok(r.result.map(String).sort().join()));
-              };
-            })
-        );
-
-      const tab = await dispositivo(browser, { sessione: true, misura: TABLET });
-      await tab.ctx.addInitScript(posa, [favs, liste]);
-      await tab.p.goto(`${URL_APP}?apri=ingresso`);
-      await byte(tab.p, ["kt1", "kt2"]);
-      await tab.p.goto(`${URL_APP}?apri=musica`);
-      await finche(() => testoAvviso(tab.p, /^4 brani · 2 non qui$/), 10000, "la raccolta del tablet non dice i suoi doppioni come «non qui»");
-      await finche(() => tab.p.getByText(/2 brani ci sono due volte/).count(), 5000, "l'avviso dei doppioni non compare");
-      await tab.p.getByRole("button", { name: "Guarda i doppioni" }).click();
-      await finche(async () => (await tab.p.getByText(/2 copie, 1 qui/).count()) === 2, 5000, "l'elenco dei doppioni non dice le copie");
-      await tab.p.getByRole("button", { name: "Unisci i 2 doppioni" }).click();
-      await finche(() => testoAvviso(tab.p, /^2 brani$/), 8000, "unita, la raccolta dice ancora dei brani non qui");
-      if (await tab.p.getByText(/ci sono due volte/).count()) throw new Error("unita, l'avviso dei doppioni resta");
-      await finche(() => testoAvviso(tab.p, /^1 brano$/), 5000, "la raccolta che aveva solo la copia tolta perde la canzone");
-      if ((await chiaviQui(tab.p)) !== "kt1,kt2") throw new Error(`sul tablet i file della SD non sono quelli: ${await chiaviQui(tab.p)}`);
-      const lapidi = () => (db.prefs()?.music_favs || []).filter((f) => f.deleted && f.unito).map((f) => `${f.id}>${f.unito}`).sort().join();
-      await finche(() => lapidi() === "p1>t1,p2>t2", 15000, `l'unione non sale (lassu': ${lapidi()})`);
-
-      // il PC: le sue copie hanno i byte qui, e l'unione arriva col giro
-      const pc = await dispositivo(browser, { sessione: true });
-      await pc.ctx.addInitScript(posa, [favs, liste]);
-      await pc.p.goto(`${URL_APP}?apri=ingresso`);
-      await byte(pc.p, ["kp1", "kp2"]);
-      await pc.p.goto(`${URL_APP}?apri=musica`);
-      await finche(async () => (await chiaviQui(pc.p)) === "kt1,kt2", 15000, `sul PC i file non passano alla copia tenuta (chiavi: ${await chiaviQui(pc.p)})`);
-      await finche(() => testoAvviso(pc.p, /^2 brani$/), 8000, "sul PC la raccolta non è quella unita");
-      await pc.p.getByRole("button", { name: "Suona Horror playlist" }).click();
-      await finche(() => testoAvviso(pc.p, /^2 brani · ♫ in ascolto$/), 8000, "sul PC la raccolta unita non suona");
-      // un PC che ha ricevuto l'unione ma si e' fermato prima di spostare i
-      // byte (l'app chiusa a meta'): la sala lo riprende, senza account
-      const unite = await tab.p.evaluate(() => [JSON.parse(localStorage.getItem("bc_music_favs")), JSON.parse(localStorage.getItem("bc_music_lists"))]);
-      const fermo = await dispositivo(browser);
-      await fermo.ctx.addInitScript(posa, unite);
-      await fermo.p.goto(`${URL_APP}?apri=ingresso`);
-      await byte(fermo.p, ["kp1", "kp2"]);
-      await fermo.p.goto(`${URL_APP}?apri=musica`);
-      await finche(async () => (await chiaviQui(fermo.p)) === "kt1,kt2", 10000, `il trasloco interrotto non riprende nella sala (chiavi: ${await chiaviQui(fermo.p)})`);
-      await finche(() => testoAvviso(fermo.p, /^2 brani$/), 8000, "ripreso il trasloco, la raccolta dice ancora dei brani non qui");
-      return { guasti: [...tab.guasti, ...pc.guasti, ...fermo.guasti], nota: "4 voci e 2 canzoni: unite sul tablet, sul PC i byte sotto le chiavi tenute, e un trasloco interrotto riprende" };
-    },
-  },
-  {
     // chiesto dal lettore: «un mini player fatto come si deve, come se
     // avessi YouTube o Spotify»
     nome: "il lettore della musica va avanti, torna indietro, salta nel brano e suona il prossimo scelto",
     async fai({ browser }) {
+      const nav = await avviaNavidrome(PORTA_NAVIDROME, notti(200));
+      try {
       const d = await dispositivo(browser);
       const t = () => d.p.evaluate(() => document.querySelector("audio")?.currentTime ?? -1);
-      const dove = (n) => finche(() => testoAvviso(d.p, new RegExp(`Le tue melodie · ${n} di 3`)), 8000, `non si arriva al brano ${n} di 3`);
-      await d.p.goto(`${URL_APP}?apri=musica`);
-      await d.p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      // «▶ Tutti» suona nell'ordine dei nomi
-      for (const nome of ["Arpa", "Camino", "Pioggia"]) await d.p.setInputFiles('input[accept="audio/*"]', { name: `${nome}.wav`, mimeType: "audio/wav", buffer: wav(200) });
-      await finche(() => d.p.getByText("Pioggia", { exact: true }).count(), 10000, "le melodie non entrano");
-      await d.p.getByRole("button", { name: "▶ Tutti", exact: true }).click();
+      const dove = (n) => finche(() => testoAvviso(d.p, new RegExp(`Notti · ${n} di 3`)), 8000, `non si arriva al brano ${n} di 3`);
+      await collegaBaldMusic(d.p);
+      await d.p.getByRole("button", { name: "Suona Notti" }).click();
       await finche(async () => (await t()) > 0.3, 10000, "non suona");
 
       // la barretta fuori dalla sala: ⏭, poi ⏮ subito (brano prima)
@@ -3555,7 +3205,7 @@ const SCENE = [
       await aspetta(400);
       const meta = await t();
       if (Math.abs(meta - 100) > 12) throw new Error(`toccata a meta' la barra, il brano e' a ${meta.toFixed(1)} s invece di ~100`);
-      await d.p.getByRole("button", { name: "Pioggia" }).first().click();
+      await d.p.getByRole("button", { name: "Arpa" }).first().click();
       await dove(3);
       // il timer e' un tasto solo: le durate si aprono da lui, e scelta una
       // il tasto dice quanto manca. La durata si cerca col nome ESATTO: il
@@ -3568,11 +3218,10 @@ const SCENE = [
       await durata().click();
       await finche(async () => !(await durata().count()), 3000, "scelta la durata, le durate restano aperte");
       const orologio = await finche(() => d.p.getByRole("button", { name: /^🌙 \d/ }).textContent().catch(() => null), 3000, "il tasto del timer non dice quanto manca");
-      // e un link YouTube si suona dal riquadro di «＋ Da YouTube», dentro «＋ Aggiungi»
-      await d.p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      await d.p.getByRole("button", { name: "＋ Da YouTube" }).click();
-      if (!(await d.p.getByRole("button", { name: "▶ Suona ora" }).isVisible())) throw new Error("nel riquadro di YouTube manca «▶ Suona ora»");
-      return { guasti: d.guasti, nota: `⏭ ⏮ e il riavvolgimento (${riavvolto.toFixed(1)} s), barra a ${meta.toFixed(0)} s, «Pioggia» dai prossimi, timer «${orologio.trim()}»` };
+      return { guasti: d.guasti, nota: `⏭ ⏮ e il riavvolgimento (${riavvolto.toFixed(1)} s), barra a ${meta.toFixed(0)} s, «Arpa» dai prossimi, timer «${orologio.trim()}»` };
+      } finally {
+        await nav.chiudi();
+      }
     },
   },
   {
@@ -3685,11 +3334,11 @@ const SCENE = [
       await importa(p, "Il segreto di Arcadia.cbz", await fumettoLungo(6), "application/zip");
       await importa(p, "La nebbia.epub", await epub(), "application/epub+zip");
       await importa(p, "Carte.pdf", pdf(3), "application/pdf");
-      await p.goto(`${URL_APP}?apri=musica`);
-      await p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      for (const nome of ["D&D Dark Ambient Campaign Music", "Camino"]) await p.setInputFiles('input[accept="audio/*"]', { name: `${nome}.wav`, mimeType: "audio/wav", buffer: wav(200) });
-      await finche(() => p.getByText("Camino", { exact: true }).count(), 10000, "le melodie non entrano");
-      await p.getByRole("button", { name: "▶ Tutti", exact: true }).click();
+      // un brano dal nome lungo: e' la musica che allargava la barra
+      const nav = await avviaNavidrome(PORTA_NAVIDROME, { ...notti(200), brani: { p1: [{ id: "s1", title: "D&D Dark Ambient Campaign Music", duration: 200 }, { id: "s2", title: "Camino", duration: 200 }] } });
+      try {
+      await collegaBaldMusic(p);
+      await p.getByRole("button", { name: "Suona Notti" }).click();
       await finche(() => p.evaluate(() => (document.querySelector("audio")?.currentTime || 0) > 0.2), 10000, "non suona");
       // le righe della barra: i tasti si raggruppano per altezza del centro
       const misura = () =>
@@ -3746,6 +3395,9 @@ const SCENE = [
       }
       await ctx.close();
       return { guasti, nota: `due righe: ${note.join(", ")}` };
+      } finally {
+        await nav.chiudi();
+      }
     },
   },
   {
@@ -3895,11 +3547,10 @@ const SCENE = [
           return m ? { title: m.title, artist: m.artist, src: m.artwork?.[0]?.src || "" } : null;
         });
       if ((await scheda())?.src) throw new Error("a musica spenta la scheda ha già un'immagine");
-      await d.p.goto(`${URL_APP}?apri=musica`);
-      await d.p.getByRole("button", { name: "＋ Aggiungi" }).click();
-      await d.p.setInputFiles('input[accept="audio/*"]', { name: "Pioggia.wav", mimeType: "audio/wav", buffer: wav(20) });
-      await finche(() => d.p.getByText("Pioggia", { exact: true }).count(), 10000, "la melodia non entra");
-      await d.p.getByRole("button", { name: "▶ Tutti", exact: true }).click();
+      const nav = await avviaNavidrome(PORTA_NAVIDROME, notti(20));
+      try {
+      await collegaBaldMusic(d.p);
+      await d.p.getByRole("button", { name: "Suona Notti" }).click();
       const s = await finche(async () => ((await scheda())?.src.startsWith("data:image/jpeg") ? scheda() : null), 10000, "la scheda della musica non ha la copertina");
       if (s.title !== "Pioggia") throw new Error(`il titolo della scheda è «${s.title}», non il brano`);
       if (s.artist !== "Il libro in mano — Un'autrice") throw new Error(`sotto il brano c'è «${s.artist}»`);
@@ -3916,6 +3567,9 @@ const SCENE = [
       if (!(pixel.mezzo[0] > 200 && pixel.mezzo[1] < 60)) throw new Error(`in mezzo non c'è la copertina: ${pixel.mezzo}`);
       if (pixel.lato_sx[0] > 60) throw new Error(`ai lati la copertina è stata allargata: ${pixel.lato_sx}`);
       return { guasti: d.guasti, nota: `${s.title} · ${s.artist} · copertina ${pixel.lato.join("×")} intera` };
+      } finally {
+        await nav.chiudi();
+      }
     },
   },
   {

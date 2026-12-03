@@ -35,7 +35,7 @@ export default async (t) => {
   // viaggia con le altre voci e in pari non rimbalza
   const viaggio = inViaggio([], [], conDisco);
   t.eq("torna dal viaggio fra i dispositivi", JSON.stringify(dalViaggio(viaggio).dispositivi), JSON.stringify(conDisco));
-  const base = { music_favs: [], music_lists: [], glossari: {}, racconti: [], reader: null, last_opened: null, tempo: {}, obiettivi: {}, quaderno: [], da_prendere: [], updated_at: 5 };
+  const base = { glossari: {}, racconti: [], reader: null, last_opened: null, tempo: {}, obiettivi: {}, quaderno: [], da_prendere: [], updated_at: 5 };
   const fermo = mergePrefs({ ...base, raccolte_fav: viaggio }, { ...base, raccolte_fav: jsonb(viaggio) });
   t.c("dopo jsonb, niente da scrivere", !fermo.applyLocal && !fermo.pushRemote, JSON.stringify(fermo));
   const sale = mergePrefs({ ...base, raccolte_fav: viaggio }, { ...base, raccolte_fav: jsonb(inViaggio([], [], pc)) });

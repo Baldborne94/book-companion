@@ -191,17 +191,15 @@ export default async function (t) {
   // da curare, non un di più. Per questo `spartisciQui` prende solo le
   // misure e non l'`estimate`.
   {
-    const qui = (libri, cop, mel) => ({
+    const qui = (libri, cop) => ({
       libri: { quanti: 3, byte: libri },
       copertine: { quanti: 3, byte: cop },
-      melodie: { quanti: 2, byte: mel },
     });
-    const p = spartisciQui(qui(900 * M, 2 * M, 38 * M));
+    const p = spartisciQui(qui(900 * M, 2 * M));
     // LE COPERTINE VANNO COI LIBRI, come lassù: sono il libro, non una terza
     // specie — e contarle a parte vorrebbe dire una voce che nessuno ha
     // chiesto e due righe che non si assomigliano più
     t.eq("le copertine pesano coi libri", p.libri, 902 * M);
-    t.eq("le melodie stanno per conto loro", p.melodie, 38 * M);
     // e la stima del browser non entra: la riga non ha un totale, perché
     // l'unico totale che potremmo dire sarebbe quello che ha confuso
     t.c("non c'è nessun totale da mostrare", p.totale === undefined && p.altro === undefined);
@@ -211,9 +209,8 @@ export default async function (t) {
     t.eq("senza misure non c'è riga", spartisciQui(null), null);
     // e uno store che non abbiamo potuto pesare vale zero e non NaN: un NaN
     // dentro `fmtBytes` scriverebbe una misura che non vuol dire niente
-    const zoppo = spartisciQui({ libri: null, melodie: { byte: 4 * M } });
-    t.c("uno store non pesato vale zero", zoppo.libri === 0);
-    t.eq("e gli altri si contano lo stesso", zoppo.melodie, 4 * M);
+    const zoppo = spartisciQui({ libri: null, copertine: { byte: 4 * M } });
+    t.eq("uno store non pesato vale zero, e gli altri si contano lo stesso", zoppo.libri, 4 * M);
   }
   // ---- SUL NAS IL PIANO NON C'E' ---------------------------------------
   // «341 MB lassù di 1.0 GB del piano gratuito» sul Supabase del NAS

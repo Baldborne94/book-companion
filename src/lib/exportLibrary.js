@@ -1,16 +1,16 @@
 import { getFile, getCover } from "./bookStore.js";
 import { loadBooks, getProgress, getStatus, getStarted, getFinished } from "./library.js";
 import { getCfi, getMarks, getHighlights } from "./annotations.js";
-import { getBookMusic, getFavoritesRaw, getListsRaw, isFile, loadTrack } from "./music.js";
+import { getBookMusic } from "./music.js";
 import { tuttiIGlossari } from "./glossarioMio.js";
 import { diarioPerArchivio } from "./archivioDiario.js";
 import { pianoPezzi, nomePezzo, mappaPezzi, costruisciPezzo } from "./archivioPezzi.js";
 
 // v1 conteneva solo metadati e file: un ripristino avrebbe perso segnalibri,
 // evidenziazioni e punto di lettura. Da v2 l'archivio si basta da solo.
-// Da v3 porta anche le melodie: da quando la musica di sottofondo puo'
-// essere un file tuo, quei byte esistono solo qui dentro e in IndexedDB —
-// un archivio che li lasciasse fuori non sarebbe piu' un archivio completo.
+// Da v3 portava anche le melodie caricate dal lettore; tolte con la musica
+// del dispositivo (la musica e' BaldMusic, sul NAS), un archivio non le porta
+// piu', e uno vecchio che le ha si legge lo stesso.
 // Da v4 porta anche i termini che il lettore ha scritto nel suo glossario:
 // se li scrivi a mano e il backup non li porta con se', te ne accorgi il
 // giorno che ripristini — cioe' il giorno peggiore.
@@ -61,11 +61,6 @@ export function promemoriaArchivio({ ultimo = 0, ora = Date.now(), roba = 0, per
 const safeName = (s) =>
   (s || "senza-titolo").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 60) || "senza-titolo";
 
-// l'estensione di una melodia dal suo tipo: un grezzo esce col nome che il
-// telefono sa aprire, non con un «.bin» che nessuno riconosce
-const EXT_AUDIO = { mpeg: "mp3", mp3: "mp3", mp4: "m4a", "x-m4a": "m4a", aac: "aac", ogg: "ogg", opus: "opus", wav: "wav", "x-wav": "wav", flac: "flac", webm: "webm" };
-export const estensioneAudio = (mime) => EXT_AUDIO[String(mime || "").split("/")[1]?.toLowerCase()] || "bin";
-
 export function segnaArchivio(ora = Date.now()) {
   // La data si segna quando l'ultimo pezzo e' partito, che e' il piu' in
   // la' dove arriviamo: dove il file sia andato a finire dopo il click il
@@ -99,7 +94,7 @@ const voceDelLibro = (b) => ({
 });
 
 // LA COPIA SENZA BYTE (vedi `lib/copiaDisco.js`): lo stesso indice
-// dell'archivio — schede, lettura, segni, melodie, raccolte, glossari,
+// dell'archivio — schede, lettura, segni, glossari,
 // diario — senza i file. Sul disco del computer i libri ci sono gia', e
 // quel che rischia di perdersi e' tutto il resto. «Ripristina» la legge
 // come un archivio i cui libri non portano il file.
@@ -111,8 +106,6 @@ export function indiceSoloSchede(ora = new Date()) {
     // «Ripristina» lo dice prima: i file dei libri qui non ci sono
     soloSchede: true,
     books: loadBooks().map(voceDelLibro),
-    melodie: getFavoritesRaw().map((f) => ({ ...f })),
-    raccolte: getListsRaw(),
     glossari: tuttiIGlossari(),
     diario: diarioPerArchivio(),
   };
@@ -147,22 +140,6 @@ export async function preparaArchivio(misure) {
     manifest.push(entry);
   }
 
-  const melodie = [];
-  let melodieConByte = 0;
-  for (const f of getFavoritesRaw()) {
-    const voce = { ...f };
-    if (isFile(f) && !f.deleted) {
-      const blob = await loadTrack(f.trackId).catch(() => null);
-      if (blob) {
-        voce.track = `melodie/${f.trackId}.bin`;
-        byte.set(voce.track, blob);
-        voci.push({ specie: "melodia", id: f.id, byte: blob.size, nome: f.name, ext: estensioneAudio(f.mime || blob.type), percorso: voce.track, voce });
-        melodieConByte++;
-      }
-    }
-    melodie.push(voce);
-  }
-
   const ora = new Date();
   const data = ora.toISOString().slice(0, 10);
   const piano = pianoPezzi(voci, misure);
@@ -171,9 +148,8 @@ export async function preparaArchivio(misure) {
     if (p.tipo !== "grezzo") continue;
     const v = p.voci[0];
     const nome = nomePezzo({ data, n: p.n, di: p.di, tipo: "grezzo", voce: v });
-    const campo = v.specie === "melodia" ? "track" : "file";
-    delete v.voce[campo];
-    v.voce[v.specie === "melodia" ? "trackGrezzo" : "grezzo"] = nome;
+    delete v.voce.file;
+    v.voce.grezzo = nome;
     v.voce.pezzo = p.n;
   }
 
@@ -182,8 +158,6 @@ export async function preparaArchivio(misure) {
     version: ARCHIVE_VERSION,
     exportedAt: ora.toISOString(),
     books: manifest,
-    melodie,
-    raccolte: getListsRaw(),
     glossari: tuttiIGlossari(),
     diario: diarioPerArchivio(),
     ...(piano.di > 1 ? { pezzi: mappaPezzi(piano, data) } : {}),
@@ -192,7 +166,6 @@ export async function preparaArchivio(misure) {
   return {
     piano,
     libri: books.length,
-    melodie: melodieConByte,
     nome: (n) => nomePezzo({ data, ...piano.pezzi[n - 1], voce: piano.pezzi[n - 1].voci[0] }),
     async scarica(n) {
       const pezzo = piano.pezzi[n - 1];
