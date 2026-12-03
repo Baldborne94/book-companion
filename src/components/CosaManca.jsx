@@ -11,13 +11,15 @@ const quandoFu = (t) => new Date(t).toLocaleDateString("it-IT", { day: "numeric"
 // COSA MANCA ALLE TUE SAGHE (`lib/cosaManca.js`): si ricalcola sulla
 // biblioteca di adesso, e Hardcover si chiede solo per le saghe senza guida,
 // una alla volta, quando non lo si e' fatto da un mese.
-export default function CosaManca({ books, lista, onTieni }) {
+export default function CosaManca({ books, lista, onTieni, onCeLho, onRimetti }) {
   const [memoria, setMemoria] = useState(leggiMemoria);
   const [giro, setGiro] = useState(null);
   const [aperta, setAperta] = useState(null);
   const vivo = useRef(true);
   const guide = useMemo(() => dalleGuide(books), [books]);
-  const righe = useMemo(() => cosaManca(books, memoria, { guide }), [books, memoria, guide]);
+  // i volumi segnati «✓ Ce l'ho»: gli scarti della lista, che viaggiano
+  const giaTuoi = useMemo(() => new Set((lista || []).filter((v) => v && v.scartata && !v.deleted).map((v) => v.id)), [lista]);
+  const righe = useMemo(() => cosaManca(books, memoria, { guide, giaTuoi }), [books, memoria, guide, giaTuoi]);
   const chiave = chiaveHardcover();
   const inLista = useMemo(() => new Set((lista || []).filter((v) => v && !v.deleted && !v.scartata).map((v) => v.id)), [lista]);
 
@@ -52,7 +54,8 @@ export default function CosaManca({ books, lista, onTieni }) {
 
   const usciti = righe.reduce((t, r) => t + r.manca.length + r.buchi.length, 0);
   const daPrendere = righe.filter((r) => r.manca.length || r.buchi.length);
-  const soloInArrivo = righe.filter((r) => !r.manca.length && !r.buchi.length);
+  const soloInArrivo = righe.filter((r) => !r.manca.length && !r.buchi.length && r.inArrivo.length);
+  const segnati = righe.flatMap((r) => r.segnati || []);
   const ultima = Math.max(0, ...Object.values(memoria).map((m) => m?.quando || 0));
 
   return (
@@ -122,6 +125,14 @@ export default function CosaManca({ books, lista, onTieni }) {
                       >
                         {gia ? "✓ in lista" : "＋ Tieni"}
                       </button>
+                      {/* lo hai in un altro volume (la trilogia in uno solo): non manca */}
+                      <button
+                        onClick={() => onCeLho(voce.id)}
+                        aria-label={`Ce l'ho già: ${v.titolo}`}
+                        style={{ minHeight: 44, padding: "6px 10px", borderRadius: R.tondo, border: `1px solid ${C.green}55`, color: C.green, fontSize: F.minuscolo, whiteSpace: "nowrap" }}
+                      >
+                        ✓ Ce l'ho
+                      </button>
                     </div>
                   );
                 })}
@@ -153,6 +164,14 @@ export default function CosaManca({ books, lista, onTieni }) {
           </div>
         );
       })}
+      {segnati.length > 0 && (
+        <p style={{ fontSize: F.minuscolo, color: C.muted, marginTop: 8, lineHeight: 1.5 }}>
+          {segnati.length === 1 ? "Un volume segnato «ce l'ho» non è nella lista. " : `${segnati.length} volumi segnati «ce l'ho» non sono nella lista. `}
+          <button onClick={() => onRimetti(segnati)} style={{ minHeight: 44, padding: "6px 12px", borderRadius: R.tondo, border: `1px solid ${C.border}`, color: C.muted, fontSize: F.minuscolo }}>
+            ↺ Rimettili
+          </button>
+        </p>
+      )}
       {soloInArrivo.length > 0 && (
         <p style={{ fontSize: F.minuscolo, color: C.muted, marginTop: 8, lineHeight: 1.5 }}>
           {"In pari, aspettano solo un annunciato: "}

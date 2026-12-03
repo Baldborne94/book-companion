@@ -513,7 +513,13 @@ export default function DaPrendere({ books, onClose, onGuida, rileggi = 0 }) {
           </div>
         )}
 
-        <CosaManca books={books} lista={lista} onTieni={(v) => salva(tieni(leggiDaPrendere(), v))} />
+        <CosaManca
+          books={books}
+          lista={lista}
+          onTieni={(v) => salva(tieni(leggiDaPrendere(), v))}
+          onCeLho={(id) => salva(scarta(leggiDaPrendere(), id))}
+          onRimetti={(ids) => salva(ids.reduce((l, id) => togli(l, id), leggiDaPrendere()))}
+        />
 
         {guide.length > 0 && (
           <div style={{ marginBottom: 26 }}>
