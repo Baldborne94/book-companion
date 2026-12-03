@@ -85,10 +85,6 @@ function corpoDi(xml) {
   const chiude = /<\/body\s*>/i.exec(s.slice(da));
   return s.slice(da, chiude ? da + chiude.index : s.length);
 }
-export function testoDelCorpo(xml) {
-  const corpo = corpoDi(xml);
-  return corpo == null ? "" : testoDi(corpo);
-}
 
 // E DI UN CAPITOLO SERVONO SOLO I DUE CAPI. `tagliaAMetaFrase` guarda come
 // finisce un documento e come comincia il successivo, piu' una misura

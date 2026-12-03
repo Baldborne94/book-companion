@@ -135,11 +135,6 @@ export function trovaNota(doc, frammento) {
   return puoEssereNota(el) ? el : null;
 }
 
-export function estraiNota(doc, frammento) {
-  const el = trovaNota(doc, frammento);
-  return el ? pulisciNota(el.textContent) : "";
-}
-
 // LE NOTE DENTRO LE NOTE. È una firma di Pratchett: una nota a piè di
 // pagina che ne porta un'altra. La scheda mostrava il testo come STRINGA,
 // quindi quell'asterisco lì dentro era un carattere morto — si vedeva e

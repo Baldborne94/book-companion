@@ -13,7 +13,7 @@
 // senza motivo) o sano uno spezzato (e restano le pagine tagliate a meta'
 // frase). Per questo si provano sulle stesse risposte che dava il DOM.
 import { createRequire } from "module";
-import { testoDelCorpo, capiDelCorpo, CAPO } from "../src/lib/unisciEpub.js";
+import { capiDelCorpo, CAPO } from "../src/lib/unisciEpub.js";
 import { apriZipInMemoria, voceInMemoria, voci } from "../src/lib/zipAFette.js";
 import { tagliaAMetaFrase } from "../src/lib/visita.js";
 import { importFiles } from "../src/lib/importBook.js";
@@ -21,6 +21,8 @@ import { zip64 } from "./zip-a-fette.test.mjs";
 
 const require = createRequire(import.meta.url);
 const JSZip = require("jszip");
+// il testo intero del corpo: i capi senza tetto
+const testoDelCorpo = (xml) => capiDelCorpo(xml, Infinity);
 const X = '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>T &amp; x</title></head>';
 
 export default async function (t) {

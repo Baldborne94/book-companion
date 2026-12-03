@@ -5,9 +5,16 @@
 // vuol dire o un indice che non naviga più, o una nota che ti strappa
 // dalla pagina. Più il bersaglio allargato, che è geometria pura.
 import {
-  eNotaRef, risolviHref, estraiNota, pulisciNota, piuVicina, primoBloccoDopo,
+  eNotaRef, risolviHref, trovaNota, pulisciNota, piuVicina, primoBloccoDopo,
   pezziNota, NOTA_MAX, TAGLIO,
 } from "../src/lib/nota.js";
+
+// la nota com'e' a schermo: quella che il lettore trova (`trovaNota`), col
+// testo ripulito come nella scheda
+const estraiNota = (doc, frammento) => {
+  const el = trovaNota(doc, frammento);
+  return el ? pulisciNota(el.textContent) : "";
+};
 
 // un documento finto quanto basta: getElementById, closest e i FRATELLI
 // (senza i fratelli non si può provare la nota che sta dopo l'ancora)

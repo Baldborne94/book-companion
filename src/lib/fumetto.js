@@ -75,8 +75,6 @@ export async function primaPaginaRar(blob) {
   return { nome: v.nome, compressa: false, bytes: new Uint8Array(await blob.slice(v.da, v.da + v.byte).arrayBuffer()) };
 }
 
-export const FORMATI = ["cbz", "cbr"];
-export const ESTENSIONI = [".cbz", ".cbr"];
 export const eFumetto = (b) => b?.fileType === "cbz" || b?.fileType === "cbr";
 
 // «Rar!\x1a\x07» apre ogni RAR (4 e 5); «PK\x03\x04» ogni zip

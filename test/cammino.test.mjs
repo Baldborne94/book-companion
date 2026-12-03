@@ -10,9 +10,12 @@
 // non è tua ti fa saltare un libro, una tua data per mancante te lo fa
 // ricomprare.
 import { banco } from "./aiuto.mjs";
-import { camminoDi, camminiDi, camminoDellaGuida, guideAccanto, guideIntere, perParte, accantoInVista } from "../src/lib/cammino.js";
+import { camminiDi, camminoDellaGuida, guideAccanto, guideIntere, perParte, accantoInVista } from "../src/lib/cammino.js";
 import { TAVOLE } from "../src/lib/sagaBooks.js";
 import HORUS, { SAGA as SAGA_HH } from "../src/data/horusHeresy.js";
+
+// il primo dei cammini del ripiano, quello che comanda
+const camminoDi = (libri, opzioni) => camminiDi(libri, opzioni)[0] || null;
 
 // una guida finta con dentro tutte le forme che contano: una voce senza
 // numero in TESTA (il prologo), una in MEZZO fra due numerate (un'antologia)

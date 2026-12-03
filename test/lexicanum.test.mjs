@@ -22,7 +22,6 @@ import {
   giroLexicanum,
   rimuoviLexicanum,
   voceLore,
-  cercaLore,
   candidati,
   giudiceFonti,
   velaVoce,
@@ -415,9 +414,9 @@ Dopo.
     d.m.set("lex:b", { t: "B", r: "A" });
     t.eq("il rinvio porta alla voce e dice da dove", JSON.stringify(await voceLore("Loken", d).then((x) => [x.t, x.via])), '["Garviel Loken","Loken"]');
     t.eq("un giro di rinvii non e' infinito", await voceLore("A", d), null);
-    t.eq("dalla selezione col resto della frase", (await cercaLore("Garviel Loken said", d))?.t, "Garviel Loken");
-    t.eq("col genitivo", (await cercaLore("Horus's", d))?.t, "Horus Lupercal");
-    t.eq("col plurale", (await cercaLore("Primarchs", d))?.t, "Primarch");
+    t.eq("dalla selezione col resto della frase", (await voceNelContesto("Garviel Loken said", "", d))?.voce.t, "Garviel Loken");
+    t.eq("col genitivo", (await voceNelContesto("Horus's", "", d))?.voce.t, "Horus Lupercal");
+    t.eq("col plurale", (await voceNelContesto("Primarchs", "", d))?.voce.t, "Primarch");
     t.eq("una frase lunga non e' un nome", candidati("one two three four five six seven").length, 0);
     t.c("una parola di due lettere non si cerca", !candidati("He").length);
   }

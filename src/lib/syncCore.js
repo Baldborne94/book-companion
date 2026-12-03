@@ -327,21 +327,19 @@ export async function upsertBooks(manda, rows) {
 
 // LA PARTE CHE SA CONTARE, separata da quella che sa chiedere: cosi' si puo'
 // provare senza un secchio vero sotto.
-export function contaSpazio(radiceGrezza, braniGrezzi) {
+export function contaSpazio(radiceGrezza) {
   // Le cartelle compaiono nell'elenco senza metadati. Lo scarto si fa QUI e
   // non solo in chi chiede: una cartella contata come libro non si vede —
   // pesa zero — ma fa dire «4 libri» dove ce ne sono tre.
   const file = (lista) => (lista || []).filter((o) => o?.metadata);
   const radice = file(radiceGrezza);
-  const brani = file(braniGrezzi);
   const peso = (lista) => lista.reduce((s, o) => s + (o.metadata?.size || 0), 0);
   const copertine = radice.filter((o) => o.name.endsWith(".cover"));
   const libri = radice.filter((o) => !o.name.endsWith(".cover"));
   return {
     libri: { quanti: libri.length, byte: peso(libri) },
     copertine: { quanti: copertine.length, byte: peso(copertine) },
-    melodie: { quanti: brani.length, byte: peso(brani) },
-    totale: peso(radice) + peso(brani),
+    totale: peso(radice),
     // CHI C'E' DAVVERO LASSU', per nome e non per conteggio. Lo stesso
     // elenco che si stava gia' pesando risponde anche alla domanda che
     // conta — «questo libro ha una copia?» — e sapere che i file sono 108
@@ -803,16 +801,6 @@ export function planSync({ localRows, tombstones, remoteRows }) {
   return { pull, push, removeLocal };
 }
 
-// Uno schema migrato DOPO un salvataggio degradato lascia nel cloud righe
-// con lo stesso updated_at ma prive dei campi nuovi: non ripartirebbero
-// mai da sole. Si rimanda tutto cio' di cui il locale resta padrone,
-// lasciando stare le righe che il cloud sta per insegnarci.
-export function withRepush({ push, pull, removeLocal, localRows }) {
-  const already = new Set(push.map((r) => r.id));
-  const held = new Set([...pull.map((r) => r.id), ...removeLocal]);
-  return [...push, ...localRows.filter((r) => !already.has(r.id) && !held.has(r.id))];
-}
-
 // LE EVIDENZIAZIONI NON SONO UN CAMPO DELLA RIGA: SONO UN INSIEME.
 //
 // Il resto di un libro — lo stato, la pagina, il voto — si fonde a riga
@@ -824,12 +812,10 @@ export function withRepush({ push, pull, removeLocal, localRows }) {
 // l'orologio piu' vecchio perdeva tutte le sue — in silenzio, e te ne
 // accorgevi settimane dopo cercando una citazione che non c'era piu'.
 //
-// L'app sapeva gia' come si fa: le melodie si fondono per id qui sotto,
-// col commento «unione, non sostituzione». Questa e' la stessa regola
-// portata dove serve di piu'. Vince la versione col timbro piu' recente,
-// e una LAPIDE e' una versione come le altre — cosi' una cancellazione
-// batte la copia viva rimasta sull'altro dispositivo, invece di farsela
-// rimandare indietro.
+// La regola e' «unione, non sostituzione»: vince la versione col timbro
+// piu' recente, e una LAPIDE e' una versione come le altre — cosi' una
+// cancellazione batte la copia viva rimasta sull'altro dispositivo, invece
+// di farsela rimandare indietro.
 const chiaveNota = (x) => x?.id || x?.cfi || "";
 // la lapide porta l'ora della cancellazione, l'annotazione modificata
 // quella della modifica, e tutto il resto la sua nascita

@@ -46,7 +46,7 @@ export default async function (t) {
   t.eq("il secondo giro e' fermo", giro(), 0);
 
   // ---- l'elenco del secchio sa le misure -------------------------------------
-  const s = contaSpazio([{ name: "A.cover", metadata: { size: 73000 } }, { name: "A.epub", metadata: { size: 9 } }], []);
+  const s = contaSpazio([{ name: "A.cover", metadata: { size: 73000 } }, { name: "A.epub", metadata: { size: 9 } }]);
   t.eq("la misura di ogni copertina lassu'", s.misureCopertine.get("A"), 73000);
   t.c("…solo delle copertine", !s.misureCopertine.has("A.epub") && s.misureCopertine.size === 1);
 

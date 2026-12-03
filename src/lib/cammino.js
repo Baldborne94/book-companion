@@ -297,11 +297,6 @@ export function camminiDi(libri = [], { tavole = TAVOLE, riconosce, scaffale } =
     .map((x) => costruisci(x.tav, visti, contati));
 }
 
-// il cammino che comanda: il primo dei cammini
-export function camminoDi(libri = [], opzioni = {}) {
-  return camminiDi(libri, opzioni)[0] || null;
-}
-
 // LA GUIDA INTERA ANCHE SENZA VOLUMI. Il cammino si apre dal ripiano, e un
 // ripiano c'e' solo se un volume ce l'hai: la guida di una saga che non
 // hai ancora cominciato — Gaunt's Ghosts sul tablet del lettore, che ne ha

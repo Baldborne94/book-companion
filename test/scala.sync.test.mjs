@@ -313,41 +313,37 @@ export default async function (t) {
   // riconoscono, ed è l'unico modo
   const cartella = (name) => ({ name });
   {
-    const c = contaSpazio(
-      [F("a.epub", 100), F("a.cover", 10), cartella("melodie"), F("b.pdf", 50)],
-      [F("m1.mp3", 300)]
-    );
+    const c = contaSpazio([F("a.epub", 100), F("a.cover", 10), cartella("stanze"), F("b.pdf", 50)]);
     t.eq("due libri, non tre", c.libri.quanti, 2);
     t.eq("col loro peso", c.libri.byte, 150);
     t.eq("una copertina, contata a parte", c.copertine.quanti, 1);
-    t.eq("e una melodia", c.melodie.quanti, 1);
-    t.eq("il totale tiene tutto, copertine comprese", c.totale, 460);
+    t.eq("il totale tiene tutto, copertine comprese", c.totale, 160);
   }
   {
     // LA CARTELLA PESA ZERO, ed è per questo che il difetto sarebbe muto:
     // il totale tornerebbe giusto, e solo il CONTEGGIO direbbe una bugia
-    const conCartella = contaSpazio([F("a.epub", 100), cartella("melodie")], []);
-    const senza = contaSpazio([F("a.epub", 100)], []);
+    const conCartella = contaSpazio([F("a.epub", 100), cartella("stanze")]);
+    const senza = contaSpazio([F("a.epub", 100)]);
     t.eq("il peso è lo stesso", conCartella.totale, senza.totale);
     t.eq("ma il conto dei libri no, se la cartella entrasse", conCartella.libri.quanti, senza.libri.quanti);
   }
   {
     // le copertine non sono libri: contate insieme, lo scaffale direbbe il
     // doppio dei tomi che hai
-    const c = contaSpazio([F("a.epub", 100), F("a.cover", 10), F("b.epub", 20), F("b.cover", 5)], []);
+    const c = contaSpazio([F("a.epub", 100), F("a.cover", 10), F("b.epub", 20), F("b.cover", 5)]);
     t.eq("due libri", c.libri.quanti, 2);
     t.eq("due copertine", c.copertine.quanti, 2);
     t.eq("e i pesi stanno separati", `${c.libri.byte}/${c.copertine.byte}`, "120/15");
   }
   {
     // un secchio vuoto, o che non risponde, non deve esplodere
-    const vuoto = contaSpazio(null, null);
+    const vuoto = contaSpazio(null);
     t.eq("niente libri", vuoto.libri.quanti, 0);
-    t.eq("niente melodie", vuoto.melodie.quanti, 0);
+    t.eq("niente copertine", vuoto.copertine.quanti, 0);
     t.eq("e totale zero", vuoto.totale, 0);
     // un file senza dimensione dichiarata vale zero e non NaN: un totale
     // diventato NaN non torna più indietro
-    const monco = contaSpazio([{ name: "a.epub", metadata: {} }], []);
+    const monco = contaSpazio([{ name: "a.epub", metadata: {} }]);
     t.c("una dimensione mancante vale zero", Number.isFinite(monco.totale) && monco.totale === 0);
     t.eq("ma il libro si conta lo stesso", monco.libri.quanti, 1);
   }
@@ -359,20 +355,17 @@ export default async function (t) {
   // quali tomi non sono da nessuna parte.
   // -----------------------------------------------------------------------
   {
-    const c = contaSpazio(
-      [F("a.epub", 100), F("a.cover", 10), cartella("melodie"), F("b.pdf", 50)],
-      [F("m1.mp3", 300)]
-    );
+    const c = contaSpazio([F("a.epub", 100), F("a.cover", 10), cartella("stanze"), F("b.pdf", 50)]);
     t.eq("gli id sono quelli dei libri", [...c.idLibri].sort().join(","), "a,b");
     // LA COPERTINA PORTA LO STESSO ID DEL LIBRO: contata fra i file, un
     // tomo con la sola copertina lassù sembrerebbe al sicuro — e i suoi
     // byte non risalirebbero mai
-    t.c("e una copertina non fa esistere il libro", !contaSpazio([F("z.cover", 10)], []).idLibri.has("z"));
-    t.c("la cartella non è un id", !c.idLibri.has("melodie"));
+    t.c("e una copertina non fa esistere il libro", !contaSpazio([F("z.cover", 10)]).idLibri.has("z"));
+    t.c("la cartella non è un id", !c.idLibri.has("stanze"));
     // l'estensione se ne va, qualunque sia: i due formati stanno nello
     // stesso secchio
     t.c("l'epub si riconosce", c.idLibri.has("a"));
     t.c("e il pdf pure", c.idLibri.has("b"));
-    t.eq("un secchio vuoto non conosce nessuno", contaSpazio(null, null).idLibri.size, 0);
+    t.eq("un secchio vuoto non conosce nessuno", contaSpazio(null).idLibri.size, 0);
   }
 }

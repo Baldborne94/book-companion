@@ -22,8 +22,6 @@ import {
   scriviAdatta,
   apriArchivio,
   eFumetto,
-  ESTENSIONI,
-  FORMATI,
   bordiDaMisure,
   disegnaPagina,
   leggiBordi,
@@ -118,8 +116,6 @@ export default async (t) => {
   t.eq("altro non e' un fumetto", formatoDaByte(new Uint8Array([0x25, 0x50, 0x44, 0x46])), null);
   t.eq("troppo corto: niente", formatoDaByte(new Uint8Array([0x50, 0x4b])), null);
   t.eq("vuoto: niente", formatoDaByte(null), null);
-  t.eq("i formati sono due", FORMATI.join(","), "cbz,cbr");
-  t.eq("… con le loro estensioni", ESTENSIONI.join(","), ".cbz,.cbr");
   t.c("eFumetto guarda il fileType", eFumetto({ fileType: "cbr" }) && eFumetto({ fileType: "cbz" }) && !eFumetto({ fileType: "epub" }) && !eFumetto(null));
 
   // ---- le pagine: quali e in che ordine ------------------------------------

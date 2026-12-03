@@ -547,7 +547,6 @@ export function tipiPresenti(books, mappa = tipiDi(books)) {
   if (ci.size < 2) return [];
   return TIPI.filter((t) => t.id === "tutti" || ci.has(t.id));
 }
-export const serveFiltroTipo = (books) => tipiPresenti(books).length > 0;
 
 // UNA LETTURA PER CHIAVE, PER QUANTO DURA CHI LA CHIEDE: la risposta si
 // ricorda per la vita della funzione che torna. Serve a una schermata che

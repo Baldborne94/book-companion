@@ -86,8 +86,8 @@ export const listCoverIds = () => withStore("covers", "readonly", (s) => s.getAl
 //
 // La riga in fondo alla Libreria diceva un numero solo — quello del browser
 // — e lo diceva subito dopo «286 libri custoditi», cioe' come se fossero i
-// libri a pesarlo: dentro pero' ci stanno anche le copertine, le melodie, il
-// dizionario offline e la cache dell'app. Segnalato: «queste diciture mi
+// libri a pesarlo: dentro pero' ci stanno anche le copertine, il dizionario
+// offline e la cache dell'app. Segnalato: «queste diciture mi
 // confondono sempre», con la fotografia dove «978 MB» sta accanto a «286
 // libri» e due righe sotto si legge «274 libri · 940 MB» — quattro numeri
 // che sembrano parlare della stessa cosa e non lo fanno.

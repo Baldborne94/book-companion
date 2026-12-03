@@ -13,10 +13,6 @@ import {
   cambiaPassword,
 } from "../lib/sync.js";
 import { spiegaAccesso, daConfermare, passwordCorta, MIN_PASSWORD, GIA_REGISTRATA, controllaNuova } from "../lib/accesso.js";
-// il riferimento del piano sta in UN posto solo: prima era un numero qui e
-// la stringa «1 GB» due righe sotto, due cose da cambiare insieme e da
-// dimenticare separatamente
-import { PIENO, parteDelPiano } from "../lib/spazio.js";
 import { BarraCloud } from "./BarraCloud.jsx";
 import { ultimoGiro } from "../lib/resoconto.js";
 
@@ -24,22 +20,7 @@ import { ultimoGiro } from "../lib/resoconto.js";
 function Spazio({ dati }) {
   if (dati === undefined) return <p style={{ color: C.muted, fontSize: F.piccolo }}>Conto lo spazio…</p>;
   if (!dati) return null;
-  const pieno = parteDelPiano(dati.totale) ?? 0;
-  return (
-    <div>
-      {/* la barra è la stessa che sta in Libreria, e sta in un file solo
-          perché i colori devono restare gli stessi: due grafici che
-          raccontano il medesimo secchio con due palette sarebbero peggio di
-          nessun grafico */}
-      <BarraCloud dati={dati} />
-      {pieno > PIENO && (
-        <p style={{ margin: "8px 0 0", fontSize: F.minuscolo, color: C.accent, lineHeight: 1.45 }}>
-          Lo spazio sta finendo. Un libro che non rileggerai può uscire dalla biblioteca, e i file
-          audio non salgono più: se lassù ne restano, la prossima sincronizzazione li toglie.
-        </p>
-      )}
-    </div>
-  );
+  return <BarraCloud dati={dati} />;
 }
 
 const fmtWhen = (ts) => {
