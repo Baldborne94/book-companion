@@ -3064,8 +3064,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   }
 
   // I SUONI DELLA STANZA (`lib/suoniSala.js`): la voce vicina (il camino dei
-  // Libri, il furin alla finestra dei Manga), piu' forte da vicino, e il
-  // fondo della stanza. L'audio del browser parte solo dopo un tocco:
+  // Libri, il furin alla finestra dei Manga), piu' forte da vicino, e la
+  // musica della stanza (`lib/musicaSala.js`). L'audio del browser parte solo dopo un tocco:
   // «Entra» lo e', e se non basta il primo tocco sulla tela lo sveglia
   const sorgente = sorgenteDelSuono(p);
   let ctxAudio = null;
