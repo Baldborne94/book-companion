@@ -132,7 +132,13 @@ export function allineaDalNas({ libri = [], esito, file = [], casa = [], memoria
   const ritrovati = new Set();
   for (const [byte, id] of pesiPersi) {
     const f = byte > 0 && id ? perPeso.get(byte) : null;
-    if (f) {
+    // allo stesso posto, con la scheda che non e' cambiata, e' un file che il
+    // giro di prima le aveva dato per sbaglio (qui sotto): non e' suo. Il
+    // file rinominato sta altrove, e una scheda rinominata nell'app lo dice
+    // il titolo ricordato
+    const fermo = f && chiave(percorso(casa, f)) === chiave(prima[id].pezzi);
+    const cambiata = prima[id].titolo != null && prima[id].titolo !== testo(perId.get(id)?.title);
+    if (f && (!fermo || cambiata)) {
       coppie.set(id, f);
       ritrovati.add(f);
     }
@@ -187,15 +193,23 @@ export function allineaDalNas({ libri = [], esito, file = [], casa = [], memoria
     }
   }
 
-  // I NUOVI: file che l'ultima volta non c'erano, e che nessuna scheda tiene
-  const nuovi = vistiPrima ? senza.filter((f) => !ritrovati.has(f) && !vistiPrima.has(chiave(percorso(casa, f)))) : [];
+  // I NUOVI: file che l'ultima volta non c'erano, e che nessuna scheda tiene.
+  // E QUELLI DATI A UNA SCHEDA SBAGLIATA (il «Legacies of Betrayal» di
+  // Erikson preso dall'antologia dell'Eresia, che ha lo stesso titolo): il
+  // file sta dove stava, la scheda che lo teneva c'e' ancora e non lo
+  // riconosce piu'. Non e' sparito niente: il file entra come nuovo, e la
+  // scheda resta com'era
+  const persiPer = new Map(persi.map((id) => [chiave(prima[id].pezzi || []), id]));
+  const presoPerSbaglio = (f) => persiPer.has(chiave(percorso(casa, f)));
+  const nuovi = vistiPrima ? senza.filter((f) => !ritrovati.has(f) && (!vistiPrima.has(chiave(percorso(casa, f))) || presoPerSbaglio(f))) : [];
+  const sbagliati = new Set(nuovi.filter(presoPerSbaglio).map((f) => persiPer.get(chiave(percorso(casa, f)))));
 
   // GLI SPARITI: c'erano l'ultima volta, adesso no. La scheda resta (scelto
   // dal lettore), e si ricorda dove stava finche' il file non torna
   const spariti = { ...(memoria?.spariti || {}) };
   for (const id of Object.keys(spariti)) if (coppie.has(id) || !perId.has(id)) delete spariti[id];
   // (una scheda gia' sparita non sta piu' fra i libri della memoria: si dice una volta)
-  const appenaSpariti = persi.filter((id) => !coppie.has(id));
+  const appenaSpariti = persi.filter((id) => !coppie.has(id) && !sbagliati.has(id));
   for (const id of appenaSpariti) spariti[id] = prima[id].pezzi;
 
   // I VOLUMI ENTRATI NELL'APP dopo l'ultimo sguardo, coi byte qui e che il
