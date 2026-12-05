@@ -115,6 +115,20 @@ export default async (t) => {
     t.eq("la prima volta niente è nuovo", primaVolta.nuovi.length, 0);
   }
 
+  // ---- il file dato per sbaglio a un'altra scheda ---------------------------
+  // (il «Legacies of Betrayal» di Erikson preso dall'antologia dell'Eresia:
+  // il giro di prima l'aveva dato a lei, ora non lo riconosce piu')
+  {
+    const eresia = { id: "lob", title: "Legacies of Betrayal", author: "Various", saga: "Warhammer 40K", fileType: "epub" };
+    const gardens = { id: "gm", title: "Gardens of the Moon", author: "Steven Erikson", saga: "Malazan universe", fileType: "epub" };
+    const witness = f("Libri/Malazan universe/Witness/Legacies of Betrayal (Steven Erikson).epub", 3197);
+    const memoria = { quando: 1000, libri: { lob: { pezzi: pezzi("Libri/Malazan universe/Witness/Legacies of Betrayal (Steven Erikson).epub"), byte: 3197 } }, file: [pezzi("Libri/Malazan universe/Witness/Legacies of Betrayal (Steven Erikson).epub").join("/")] };
+    const r = giro([eresia, gardens], [witness], memoria);
+    t.eq("entra come nuovo, anche se l'ultima volta c'era", r.nuovi.map((x) => x.nome).join(), "Legacies of Betrayal (Steven Erikson).epub");
+    t.eq("…e la scheda che lo teneva non è sparita", r.spariti.length, 0);
+    t.c("…ne' lo riprende per il peso", !r.memoria.libri.lob, JSON.stringify(r.memoria.libri));
+  }
+
   // ---- gli spariti ---------------------------------------------------------
   {
     const r = giro(libri, [fermo[0], fermo[2]], prima);

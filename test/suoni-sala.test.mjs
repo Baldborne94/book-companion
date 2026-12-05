@@ -1,12 +1,40 @@
 // I SUONI DELLA STANZA: bassi, piu' forti vicino al fuoco, giu' sotto la
-// musica, zitti a sala ferma o dietro, e spegnibili
+// musica (e la musica della stanza zitta), zitti a sala ferma o dietro,
+// spegnibili, e mai un rumore in loop («una doccia lasciata aperta»)
 import { pianta, STANZA, CAMINO } from "../src/lib/sala.js";
-import { sorgenteDelSuono, distanzaDalSuono, guadagni, volumeDelFuoco, VOLUME, SOTTO_LA_MUSICA, FONDO, RAGGIO_FUOCO, suoniAccesi, segnaSuoni } from "../src/lib/suoniSala.js";
+import { sorgenteDelSuono, distanzaDalSuono, guadagni, volumeDelFuoco, VOLUME, SOTTO_LA_MUSICA, MUSICA, RAGGIO_FUOCO, suoniAccesi, segnaSuoni, creaSuoni } from "../src/lib/suoniSala.js";
 
 const memoria = () => {
   const m = new Map();
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)) };
 };
+
+// un audio del browser finto: ogni nodo accetta tutto, e le sorgenti si annotano
+function audioFinto() {
+  const sorgenti = [];
+  const parametro = () => new Proxy({ value: 0 }, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, v) => ((o[k] = v), true) });
+  const nodo = (extra = {}) => {
+    const n = { ...extra, connect: (d) => d, disconnect() {}, start() {}, stop() {} };
+    return new Proxy(n, { get: (o, k) => (k in o ? o[k] : (o[k] = parametro())), set: (o, k, v) => ((o[k] = v), true) });
+  };
+  const ctx = {
+    currentTime: 0,
+    sampleRate: 8000,
+    destination: nodo(),
+    createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n), numberOfChannels: c, length: n }),
+    createBufferSource: () => {
+      const s = nodo({ loop: false });
+      sorgenti.push(s);
+      return s;
+    },
+    createOscillator: () => {
+      const s = nodo({ oscillatore: true });
+      sorgenti.push(s);
+      return s;
+    },
+  };
+  return { ctx: new Proxy(ctx, { get: (o, k) => (k in o ? o[k] : () => nodo()) }), sorgenti };
+}
 
 export default async (t) => {
   t.eq("al fuoco tutto, alla sua distanza la metà", `${volumeDelFuoco(0)}|${volumeDelFuoco(RAGGIO_FUOCO)}`, "1|0.5");
@@ -14,10 +42,23 @@ export default async (t) => {
   t.c("mai invadente: anche accanto al fuoco resta sotto un quinto", guadagni({ distanza: 0 }).vicino <= 0.2 && VOLUME <= 0.2, "");
   const vicino = guadagni({ distanza: 1 });
   const conMusica = guadagni({ distanza: 1, musica: true });
-  t.eq("sotto la musica tutto giù di un quarto", `${(conMusica.vicino / vicino.vicino).toFixed(2)}|${(conMusica.fondo / vicino.fondo).toFixed(2)}`, `${SOTTO_LA_MUSICA.toFixed(2)}|${SOTTO_LA_MUSICA.toFixed(2)}`);
-  t.eq("il fondo della stanza non dipende dal fuoco", guadagni({ distanza: 30 }).fondo, VOLUME * FONDO);
-  t.eq("senza camino niente fuoco, il fondo sì", JSON.stringify(guadagni({})), JSON.stringify({ vicino: 0, fondo: VOLUME * FONDO }));
-  for (const [chi, opz] of [["spenti", { acceso: false }], ["a sala ferma", { ferma: true }], ["con l'app dietro", { nascosta: true }]]) t.eq(`zitti ${chi}`, JSON.stringify(guadagni({ distanza: 0, ...opz })), JSON.stringify({ vicino: 0, fondo: 0 }));
+  t.eq("sotto la musica del lettore la voce vicina giù di un quarto", (conMusica.vicino / vicino.vicino).toFixed(2), SOTTO_LA_MUSICA.toFixed(2));
+  t.eq("…e la musica della stanza tace: due musiche insieme sono rumore", conMusica.musica, 0);
+  t.eq("la musica della stanza non dipende dal fuoco", guadagni({ distanza: 30 }).musica, VOLUME * MUSICA);
+  t.c("…e resta sotto un quinto", VOLUME * MUSICA <= 0.2, "");
+  t.eq("senza camino niente fuoco, la musica sì", JSON.stringify(guadagni({})), JSON.stringify({ vicino: 0, musica: VOLUME * MUSICA }));
+  for (const [chi, opz] of [["spenti", { acceso: false }], ["a sala ferma", { ferma: true }], ["con l'app dietro", { nascosta: true }]]) t.eq(`zitti ${chi}`, JSON.stringify(guadagni({ distanza: 0, ...opz })), JSON.stringify({ vicino: 0, musica: 0 }));
+
+  // MAI UN RUMORE IN LOOP: in ogni stanza i suoni veri (un audio finto che
+  // annota cosa si crea) non hanno una sorgente che gira senza fine
+  for (const voce of ["camino", "pioggia", "neon", "dadi", "pagine"]) {
+    const { ctx, sorgenti } = audioFinto();
+    const s = creaSuoni(ctx, voce);
+    s.regola(guadagni({ distanza: 1 }));
+    s.ferma();
+    t.eq(`${voce}: nessuna sorgente in loop`, sorgenti.filter((x) => x.loop === true).length, 0);
+    t.c(`${voce}: e la musica suona`, sorgenti.filter((x) => x.oscillatore === true).length > 0, "");
+  }
   const st = memoria();
   t.c("accesi finché non li spegni", suoniAccesi(st), "");
   segnaSuoni(false, st);

@@ -270,6 +270,26 @@ function abbinaDisco(libri, file, casaDi = () => null) {
   const insiemi = new Map(liberi.map((f) => [f, new Set(parole(f.nome))]));
   const cartelle = new Map(liberi.map((f) => [f, cartellaDi(f)]));
   const tutteLeCartelle = new Map(liberi.map((f) => [f, new Set(parole(f.cartelle.join(" ")))]));
+  // L'AUTORE DI UN ALTRO LIBRO NEL NOME DEL FILE (segnalato dal lettore il 4
+  // dicembre: «Malazan 28 - The Tales of Witness 03 - Legacies of Betrayal
+  // (Steven Erikson)» preso dalla scheda dell'antologia dell'Eresia, di
+  // «Various», con lo stesso titolo: il file non entrava mai, e «Riordina»
+  // l'avrebbe portato fra i libri del 40K). Un nome intero di un autore della
+  // biblioteca nel nome del file, che con l'autore della scheda non ha una
+  // parola in comune, dice che e' il libro di un altro. Senza autore sulla
+  // scheda, o senza un autore nel file, decide il titolo come prima.
+  const nomiDegliAutori = new Map();
+  for (const b of libri)
+    for (const a of String(b.author || "").split(/\s*(?:;|&|\band\b)\s*/i)) {
+      const ws = parole(a).filter(piena);
+      if (ws.length >= 2) nomiDegliAutori.set([...ws].sort().join(" "), ws);
+    }
+  const autoriNelFile = new Map(liberi.map((f) => [f, [...nomiDegliAutori.values()].filter((ws) => ws.every((w) => insiemi.get(f).has(w)))]));
+  const diUnAltroAutore = (b, f) => {
+    const nelFile = autoriNelFile.get(f);
+    const suoi = new Set(parole(b.author).filter(piena));
+    return nelFile.length > 0 && suoi.size > 0 && !nelFile.some((ws) => ws.some((w) => suoi.has(w)));
+  };
   // le coppie di tutte le schede: quelle gia' abbinate per nome servono a
   // riconoscere le loro altre edizioni
   const coppie = [];
@@ -296,6 +316,7 @@ function abbinaDisco(libri, file, casaDi = () => null) {
       const wc = cartelle.get(f);
       const sagaNelFile = sagaPiene.length > 0 && sagaPiene.every((w) => ws.has(w) || tutteLeCartelle.get(f).has(w));
       if (!pezzi.some((p) => copre(p, ws, wc, sagaNelFile))) continue;
+      if (diUnAltroAutore(b, f)) continue;
       if (altroNumero(intero, ws) && !veri.some((p) => copre(p, ws, wc))) continue;
       const contano = [...ws].filter((w) => !RUMORE.has(w) && !/^#(19|20)\d\d$/.test(w));
       const comuni = contano.filter((w) => suo.has(w)).length;

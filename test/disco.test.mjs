@@ -755,5 +755,22 @@ export default async (t) => {
   t.c("…ma «[Discworld 34] - Thud!» resta un'altra edizione di Thud!", r16.altreEdizioni.some((x) => x.libro.id === "thud" && x.file.nome.includes("[Discworld 34]")));
   t.eq("i BLAME! «Vol.n» trovano «0 (n)»", [1, 2, 3, 10].map((n) => fileDi(`b${n}`)).join(" "), "0 (1).cbz 0 (2).cbz 0 (3).cbz 0 (10).cbz");
   t.c("…e stanno gia' a casa loro", [1, 2, 3, 10].every((n) => r15r.aPosto.some((v) => v.libro.id === `b${n}`)));
+
+  // L'AUTORE DI UN ALTRO LIBRO NEL NOME DEL FILE (dal lettore, 4 dicembre):
+  // il «Legacies of Betrayal» di Erikson non e' l'antologia dell'Eresia
+  {
+    const eresia = { id: "lob", title: "Legacies of Betrayal", author: "Various", saga: "Warhammer 40K", series: "The Horus Heresy", sagaOrder: 31, fileType: "epub" };
+    const gardens = { id: "gm", title: "Gardens of the Moon", author: "Erikson, Steven", saga: "Malazan universe", fileType: "epub" };
+    const witness = fv("Libri/Malazan universe/Witness/Malazan 28 - The Tales of Witness 03 - Legacies of Betrayal (UK) (Steven Erikson) (z-library.sk, 1lib.sk, z-lib.sk).epub", 3197);
+    const suo = fv("Libri/Warhammer 40K/The Horus Heresy/Legacies of Betrayal.epub", 5000);
+    const solo = controllaDisco([eresia, gardens], [witness]);
+    t.c("un file che nomina un altro autore della biblioteca non e' il file della scheda omonima", solo.senzaScheda.includes(witness) && !solo.daSpostare.length, rapportoDisco(solo));
+    const conSuo = controllaDisco([eresia, gardens], [suo, witness]);
+    t.c("…ne' un'altra edizione di lei", conSuo.senzaScheda.includes(witness) && !conSuo.altreEdizioni.length, rapportoDisco(conSuo));
+    const stesso = controllaDisco([{ ...eresia, author: "Steven Erikson" }, gardens], [witness]);
+    t.c("con lo stesso autore (scritto in un altro ordine) e' suo", stesso.daSpostare.some((v) => v.libro.id === "lob" && v.file === witness), rapportoDisco(stesso));
+    const senzaAutore = controllaDisco([{ ...eresia, author: "" }, gardens], [witness]);
+    t.c("senza autore sulla scheda decide il titolo, come prima", senzaAutore.daSpostare.some((v) => v.file === witness), rapportoDisco(senzaAutore));
+  }
 };
 const e10ok = [];
