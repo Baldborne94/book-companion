@@ -127,6 +127,22 @@ export default async (t) => {
     t.eq("entra come nuovo, anche se l'ultima volta c'era", r.nuovi.map((x) => x.nome).join(), "Legacies of Betrayal (Steven Erikson).epub");
     t.eq("…e la scheda che lo teneva non è sparita", r.spariti.length, 0);
     t.c("…ne' lo riprende per il peso", !r.memoria.libri.lob, JSON.stringify(r.memoria.libri));
+
+    // e il caso del lettore: l'antologia ha gia' il suo file nell'Eresia, e
+    // quello di Erikson il giro di prima lo diceva «un'altra edizione»
+    const sua = f("Libri/Warhammer 40K/The Horus Heresy/Legacies of Betrayal.epub", 2000);
+    const daIeri = { quando: 1000, libri: { lob: { pezzi: pezzi("Libri/Warhammer 40K/The Horus Heresy/Legacies of Betrayal.epub"), byte: 2000 } }, file: [sua, witness].map((x) => pezzi([...x.cartelle, x.nome].join("/")).join("/")) };
+    const ricordo = { ...daIeri, edizioni: { [pezzi("Libri/Malazan universe/Witness/Legacies of Betrayal (Steven Erikson).epub").join("/")]: "lob" } };
+    const e = giro([eresia, gardens], [sua, witness], ricordo);
+    t.eq("l'altra edizione di ieri, oggi di nessuno, entra come nuova", e.nuovi.map((x) => x.nome).join(), "Legacies of Betrayal (Steven Erikson).epub");
+    t.eq("…e l'antologia tiene il suo file", JSON.stringify(e.memoria.libri.lob?.pezzi), JSON.stringify(pezzi("Libri/Warhammer 40K/The Horus Heresy/Legacies of Betrayal.epub")));
+    t.eq("ma un file senza scheda gia' visto resta fuori", giro([eresia, gardens], [sua, witness], daIeri).nuovi.length, 0);
+    t.eq("…e l'altra edizione di una scheda eliminata non torna", giro([gardens], [witness], ricordo).nuovi.length, 0);
+    t.eq("…ne' il file di una scheda eliminata", giro([gardens], [witness], memoria).nuovi.length, 0);
+    // il giro ricorda le altre edizioni, per il giro dopo
+    const gemella = { ...eresia, author: "" };
+    const conEdizione = giro([gemella, gardens], [sua, witness], daIeri);
+    t.eq("il giro ricorda di chi era l'altra edizione", JSON.stringify(conEdizione.memoria.edizioni), JSON.stringify({ [pezzi("Libri/Malazan universe/Witness/Legacies of Betrayal (Steven Erikson).epub").join("/")]: "lob" }));
   }
 
   // ---- gli spariti ---------------------------------------------------------
