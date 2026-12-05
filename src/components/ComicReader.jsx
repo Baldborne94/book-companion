@@ -5,6 +5,7 @@ import { IconaVerso, IconaScorri, IconaDoppia, IconaSegnalibri, IconaOracolo, Ic
 import { convertiLibroInCbz } from "../lib/sync.js";
 import { getFile } from "../lib/bookStore.js";
 import { getCfi, setCfi, getMarks, cambiaSegnalibri, aggiungi, togli } from "../lib/annotations.js";
+import { segnaPerKoreader } from "../lib/kosync.js";
 import { setProgress, setStatus } from "../lib/library.js";
 import { vocePerVoltata, segnaVoltata } from "../lib/voltate.js";
 import { loadReaderSettings, saveReaderSettings } from "../lib/readerSettings.js";
@@ -319,6 +320,8 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
       setCfi(book.id, String(s.page));
       // in doppia pagina hai davanti anche la seconda: il progresso e' fin li'
       setProgress(book.id, (s.ultima || s.page) / s.pages);
+      // per il Kindle la pagina e' la stessa (`kosync.js`)
+      segnaPerKoreader(book.id, { progresso: s.page, percentuale: (s.ultima || s.page) / s.pages });
     }
   }, [book.id]);
 

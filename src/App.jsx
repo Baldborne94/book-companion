@@ -54,7 +54,7 @@ import { leggiDispositivi, altroveDa, percheNonSiApre } from "./lib/dispositivi.
 import { scegliDalDisco } from "./lib/sceltaFile.js";
 import { erroreDelLink } from "./lib/accesso.js";
 import { tipiDaScegliere } from "./lib/importBook.js";
-import { getSession, syncNow, localFileIds, onAuthChange, togliFileDalCloud, convertiLibroInCbz, caricaCopertina } from "./lib/sync.js";
+import { getSession, syncNow, localFileIds, onAuthChange, togliFileDalCloud, convertiLibroInCbz, caricaCopertina, impronteDelNas } from "./lib/sync.js";
 import { schedaSenzaFile, giaSulloScaffale, copertinaDalCatalogo, fraseAggiunte } from "./lib/senzaFile.js";
 import { preparaCopertina } from "./lib/copertina.js";
 import { rifaiCammino } from "./lib/cammino.js";
@@ -62,13 +62,14 @@ import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, vociDalDisco,
 import { conICambi, senzaINuovi, fraseAllineamento, nelCestino } from "./lib/allineaNas.js";
 import { importaDaFuori, resoconto, importFiles } from "./lib/importBook.js";
 import SezioneNas from "./components/SezioneNas.jsx";
+import SezioneKindle from "./components/SezioneKindle.jsx";
 // quanto aspetta un libro preso dal NAS di essere entrato, prima di non aprirsi piu' da solo
 const APRI_DAL_NAS_ENTRO = 120_000;
 // la versione nuova: i tentativi di questa apertura (per non ricaricare in
 // tondo), e per quanto valgono
 const SW_PROVATO = "bc_sw_provato";
 const PROVATO_DA = 60_000;
-import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, elencoNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas, daRiordinareSulNas, riordinaSulNas, memoriaDopoIlRiordino, fraseRiordinoNas } from "./lib/nas.js";
+import { urlNas, daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, elencoNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas, daRiordinareSulNas, riordinaSulNas, memoriaDopoIlRiordino, fraseRiordinoNas } from "./lib/nas.js";
 import SezioneHardcover from "./components/SezioneHardcover.jsx";
 import { EVENTO as EVENTO_CHIAVI } from "./lib/chiaviInViaggio.js";
 import { CAMBIATE as IMMAGINI_STANZA_CAMBIATE } from "./lib/immaginiStanza.js";
@@ -756,6 +757,21 @@ function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata,
             Il NAS
           </h3>
           <SezioneNas libri={libri} onGuarda={onGuardaNas} onRiordina={onRiordinaNas} />
+        </div>
+
+        <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
+          <h3
+            style={{
+              fontFamily: FONT_TITLE,
+              fontSize: F.titoletto,
+              fontWeight: 600,
+              color: C.text,
+              marginBottom: 8,
+            }}
+          >
+            Il Kindle
+          </h3>
+          <SezioneKindle />
         </div>
 
         <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
@@ -1940,6 +1956,13 @@ export default function App() {
       salvaFatte(esito.fatte);
     } catch {
       /* il Kindle trova il catalogo di prima */
+    }
+    // e le impronte con cui KOReader riconosce i libri, per il punto di
+    // lettura condiviso (`kosync.js`)
+    try {
+      await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi));
+    } catch {
+      /* il giro dopo riprova */
     }
   }
   // RIORDINARE IL NAS DAL TABLET (`riordinaSulNas`): le voci spuntate nelle

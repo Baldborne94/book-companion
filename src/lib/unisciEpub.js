@@ -423,3 +423,37 @@ export function relativo(daDir, aPath) {
   while (i < a.length && i < b.length - 1 && a[i] === b[i]) i += 1;
   return "../".repeat(a.length - i) + b.slice(i).join("/");
 }
+
+// LA RICUCITURA ALL'INDIETRO, per il punto di lettura del Kindle
+// (`kosync.js`): KOReader legge il file del NAS, che non e' ricucito, e
+// i suoi capitoli sono quelli di prima. Qui si rileggono le suture dal
+// libro di qui: la spina di prima e' quella di adesso con, dopo ogni
+// capitolo, i pezzi che ha dentro, nell'ordine delle loro ancore (una
+// ricucitura rifatta mette una sutura dentro l'altra, e l'ordine del
+// documento resta quello della spina di prima). Una voce per capitolo di
+// prima: `{ sezione, ancora }`, il capitolo di adesso (da 0) e l'id della
+// sutura (nulla per il capo). Null per un libro mai ricucito
+export async function cucitureDi(blob) {
+  const archivio = await apriZipInMemoria(blob).catch(() => null);
+  if (!archivio) return null;
+  const presenti = new Set(archivio.nomi);
+  const testo = async (n) => (presenti.has(n) ? utf8.decode(await archivio.leggi(n)) : null);
+  const opfPath = leggi(await testo("META-INF/container.xml") || "", "application/xml")?.querySelector("rootfile")?.getAttribute("full-path");
+  const opf = opfPath && leggi(await testo(opfPath) || "", "application/xml");
+  if (!opf) return null;
+  const perId = new Map([...opf.querySelectorAll("manifest > item")].map((it) => [it.getAttribute("id"), risolvi(dir(opfPath), it.getAttribute("href"))]));
+  const spina = [...opf.querySelectorAll("spine > itemref")].map((r) => perId.get(r.getAttribute("idref")));
+  const inSpina = new Set(spina);
+  // le ancore possibili: i documenti fuori dalla spina, col loro nome cucito
+  const fuori = new Set([...perId.values()].filter((p) => p && !inSpina.has(p)).map(ancoraDi));
+  const mappa = [];
+  for (const [k, path] of spina.entries()) {
+    mappa.push({ sezione: k, ancora: null });
+    const t = path && (await testo(path));
+    for (const m of (t || "").matchAll(/<div\b[^>]*?\bid="(bc-[^"]+)"/g)) {
+      if (!fuori.delete(m[1])) continue;
+      mappa.push({ sezione: k, ancora: m[1] });
+    }
+  }
+  return mappa.length > spina.length ? mappa : null;
+}

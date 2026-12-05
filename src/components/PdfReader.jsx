@@ -4,6 +4,7 @@ import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, Musica
 import { IconaCerca, IconaIndice, IconaSegnalibri, IconaEvidenzia, IconaBussola, IconaAscolta, IconaSchermo, IconaPagina } from "./IconeBarra.jsx";
 import { getFile } from "../lib/bookStore.js";
 import { getCfi, setCfi, getMarks, getHighlights, cambiaSegnalibri, cambiaEvidenziazioni, aggiungi, togli, aggiorna } from "../lib/annotations.js";
+import { segnaPerKoreader } from "../lib/kosync.js";
 import { setProgress, setStatus, getStatus, loadBooks } from "../lib/library.js";
 // il tetto alle schede tenute da parte sta col resto della cache, o le
 // due copie prenderebbero strade diverse
@@ -161,6 +162,8 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
     if (s.pages > 0) {
       setCfi(book.id, String(s.page));
       setProgress(book.id, s.page / s.pages);
+      // per il Kindle la pagina e' la stessa (`kosync.js`)
+      segnaPerKoreader(book.id, { progresso: s.page, percentuale: s.page / s.pages });
     }
   }, [book.id]);
 
