@@ -4,7 +4,7 @@
 // vogliono un DOM: stanno in `kosync-xpointer.test.mjs`.
 import { createHash } from "node:crypto";
 import {
-  md5, campioniDi, improntaDai, improntaDelFile, suturePer, improntaSulNas, partiDelMultipart, impronteDaFare, fattaDi, IMPRONTE_PER_GIRO,
+  md5, campioniDi, improntaDai, improntaDelFile, suturePer, improntaSulNas, partiDelMultipart, impronteDaFare, fattaDi, IMPRONTE_PER_GIRO, unaPerDocumento,
   aCrengine, daCrengine, frammentoDi, paginaDa, controllaUtenteKindle, chiaveKindle,
   segnaPerKoreader, daMandare, mandati, righeDaMandare, puntiDaPrendere, giroKoreader,
   posaPuntoKoreader, puntoKoreader, fattiKoreader, ATTESA_MAX, PREFISSO_APP, DISPOSITIVO,
@@ -92,6 +92,9 @@ export default async (t0) => {
   t.c("il tetto c'e'", IMPRONTE_PER_GIRO > 0);
   const letti = { d: 300, c: 100 };
   t.eq("prima i letti da poco: il loro punto aspetta l'impronta", impronteDaFare(sulNas, new Set(), 2, (id) => letti[id]).map((f) => f.id), ["d", "c"]);
+  const stesse = [{ documento: "x", libro: "a" }, { documento: "y", libro: "b" }, { documento: "x", libro: "c" }, { documento: "z", libro: "d" }];
+  t.eq("due schede con lo stesso file: una riga per documento", unaPerDocumento(stesse).map((r) => r.libro), ["a", "b", "d"]);
+  t.eq("un documento gia' scritto resta del suo libro", unaPerDocumento(stesse, new Set(["y"])).map((r) => r.libro), ["a", "d"]);
   t.eq("la fila non porta l'ora della lettura", Object.keys(impronteDaFare(sulNas, new Set(), 1, (id) => letti[id])[0]).sort(), ["id", "peso", "pezzi"]);
 
   // --- il carattere di crengine ---

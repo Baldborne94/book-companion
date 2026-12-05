@@ -143,6 +143,16 @@ export function impronteDaFare(sulNas = {}, fatte = new Set(), quanti = IMPRONTE
   return fuori.sort((a, b) => b.letto - a.letto).slice(0, quanti).map(({ letto: _, ...f }) => f);
 }
 
+// le impronte da scrivere: una riga per documento. Due schede possono avere
+// lo stesso file (stesso titolo e saga prendono lo stesso file, e le copie
+// identiche), e un documento gia' scritto per un altro libro resta suo: due
+// righe con lo stesso documento in un upsert lo rifiutano intero, e quel
+// lotto tornava a fallire a ogni giro
+export function unaPerDocumento(righe, gia = new Set()) {
+  const visti = new Set(gia);
+  return righe.filter((r) => !visti.has(r.documento) && visti.add(r.documento));
+}
+
 // --- l'xpointer di crengine ---
 
 const BLOCCHI = new Set(

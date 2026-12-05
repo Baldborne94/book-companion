@@ -35,7 +35,7 @@ import { leggiDaPrendere, scriviDaPrendere, fondiDaPrendere } from "./daPrendere
 import { aGruppi } from "./aGruppi.js";
 import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
-import { giroKoreader, posaPuntoKoreader, paginaDa, frammentoDi, impronteDaFare, IMPRONTE_PER_GIRO, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
+import { giroKoreader, posaPuntoKoreader, paginaDa, frammentoDi, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
 // `contaSpazio` viveva qui ed e' passata in `syncCore` con le altre
@@ -303,16 +303,21 @@ export async function impronteDelNas(sulNas, urlDi) {
   const lette = await aPagine((da, a) => sb.from("kosync_documenti").select("libro,peso,documento").eq("user_id", uid).order("documento").range(da, a));
   if (lette.error) return 0;
   const fatte = new Set(lette.data.map((d) => fattaDi(d.libro, d.peso)));
-  const nuove = [];
+  const calcolate = [];
   for (const f of impronteDaFare(sulNas, fatte, IMPRONTE_PER_GIRO, getLetturaAt)) {
     try {
-      nuove.push({ user_id: uid, documento: await improntaSulNas(urlDi(f.pezzi), f.peso), libro: f.id, peso: f.peso });
+      calcolate.push({ user_id: uid, documento: await improntaSulNas(urlDi(f.pezzi), f.peso), libro: f.id, peso: f.peso });
     } catch {
       /* il giro dopo riprova */
     }
   }
-  for (let i = 0; i < nuove.length; i += LOTTO_KOSYNC) await sb.from("kosync_documenti").upsert(nuove.slice(i, i + LOTTO_KOSYNC), { onConflict: "user_id,documento" });
-  return nuove.length;
+  const nuove = unaPerDocumento(calcolate, new Set(lette.data.map((d) => d.documento)));
+  let scritte = 0;
+  for (let i = 0; i < nuove.length; i += LOTTO_KOSYNC) {
+    const lotto = nuove.slice(i, i + LOTTO_KOSYNC);
+    if (!(await sb.from("kosync_documenti").upsert(lotto, { onConflict: "user_id,documento" })).error) scritte += lotto.length;
+  }
+  return scritte;
 }
 
 // il punto del Kindle sul libro di qui: la pagina nei PDF e nei fumetti, e
