@@ -783,6 +783,47 @@ export default async (t) => {
     t.c("…e quello di Erikson resta senza scheda", ra.senzaScheda.includes(witness) && !ra.altreEdizioni.length, rapportoDisco(ra));
   }
 
+  // IL VOLUME DELLA GUIDA E IL NUMERO DELLA SCHEDA (dal rapporto del 5
+  // dicembre: «The Blade Itself» e «Malazan Empire Book 03 - Memories of
+  // Ice» senza scheda, e le schede c'erano)
+  {
+    const prima = { id: "fl", title: "Abercrombie, Joe - The First Law 01", author: "Abercrombie, Joe", saga: "Circle of the World", series: "The First Law Trilogy", sagaOrder: 1, fileType: "epub" };
+    const blade = fv(`Libri/The Age of Madness/The First Law Trilogy/The Blade Itself (Joe Abercrombie)${zl}.epub`, 1855069);
+    const suo = fv("Libri/Circle of the World/The First Law Trilogy/Abercrombie, Joe - The First Law 01.epub", 900000);
+    const di = (r, id) => [...r.aPosto, ...r.daSpostare].filter((x) => x.libro.id === id).map((x) => x.file.nome).join();
+    t.eq("la scheda col titolo storto prende il file del suo volume della guida", di(controllaDisco([prima], [blade]), "fl"), blade.nome);
+    const due = controllaDisco([prima], [suo, blade]);
+    t.c("…e col suo file e' un'altra edizione", due.altreEdizioni.some((x) => x.libro.id === "fl" && x.file === blade) && !due.senzaScheda.length, rapportoDisco(due));
+    const senzaAutore = fv("Libri/The First Law Trilogy/The Blade Itself.epub", 5);
+    t.c("senza una parola dell'autore nel nome no", controllaDisco([prima], [senzaAutore]).senzaScheda.includes(senzaAutore));
+    t.c("un altro numero no", controllaDisco([{ ...prima, sagaOrder: 2 }], [blade]).senzaScheda.includes(blade));
+    t.c("un'altra serie no", controllaDisco([{ ...prima, series: "The Age of Madness" }], [blade]).senzaScheda.includes(blade));
+    const gemelle = controllaDisco([prima, { ...prima, id: "fl2" }], [blade]);
+    t.c("due gemelle prendono lo stesso file", di(gemelle, "fl") === blade.nome && !Object.values(gemelle.mancano).flat().length, rapportoDisco(gemelle));
+    const altraCopia = fv(`Libri/The First Law Trilogy/The Blade Itself (Joe Abercrombie).epub`, 1700000);
+    const dueFile = controllaDisco([prima], [blade, altraCopia]);
+    t.c("due file per la scheda senza il suo: nel dubbio niente", !di(dueFile, "fl") && dueFile.senzaScheda.length === 2, rapportoDisco(dueFile));
+    const giusta = { id: "bi", title: "The Blade Itself", saga: "Circle of the World", fileType: "epub" };
+    const preso = controllaDisco([giusta, prima], [blade]);
+    t.c("un file gia' preso dal titolo non va anche alla scheda storta", di(preso, "bi") === blade.nome && !di(preso, "fl"), rapportoDisco(preso));
+    t.c("una scheda in dubbio fra due no", controllaDisco([prima, { ...prima, id: "fl2", title: "First Law, Book One" }], [blade]).senzaScheda.includes(blade));
+
+    const ghiaccio = { id: "mi", title: "Memories Of Ice", author: "Steven Erikson", saga: "Malazan Universe", series: "Malazan Book of the Fallen", sagaOrder: 3, fileType: "epub" };
+    const suoGhiaccio = fv("Libri/Malazan Universe/Malazan Book of the Fallen/Malazan 03 - Memories of Ice (Steven Erikson).epub", 1);
+    const empire = fv("Libri/Malazan Book of the Fallen/Malazan Empire Book 03 - Memories of Ice (Erikson, Steven).epub", 1846488);
+    const rg = controllaDisco([ghiaccio], [suoGhiaccio, empire]);
+    t.c("«Book 03» accanto a un file senza numero, scheda numero 3: altra edizione", rg.altreEdizioni.some((x) => x.file === empire), rapportoDisco(rg));
+    const quarto = fv("Libri/Malazan Book of the Fallen/Malazan Empire Book 04 - Memories of Ice (Erikson, Steven).epub", 7);
+    t.c("…«Book 04» resta un altro volume", controllaDisco([ghiaccio], [suoGhiaccio, quarto]).senzaScheda.includes(quarto));
+    const inferno = { id: "hh", title: "Hellboy in Hell", saga: "Hellboy", sagaOrder: 28, fileType: "cbz" };
+    const v01 = fv("Fumetti/Hellboy/Hellboy in Hell v01 (2014) (digital).cbz", 4);
+    t.c("le forme di Hellboy dicono l'ordine di lettura, non il volume", controllaDisco([inferno], [fv("Fumetti/Hellboy/Hellboy in Hell.cbz", 3), v01]).altreEdizioni.some((x) => x.file === v01));
+    const muta = { id: "th", title: "Toll The Hounds", author: "Steven Erikson", saga: "Malazan Universe", series: "Malazan Book of the Fallen", sagaOrder: 10, fileType: "epub" };
+    const otto = fv("Libri/Malazan Book of the Fallen/Malazan Empire Book 08 - Toll the Hounds (Erikson, Steven).epub", 9);
+    const rt = controllaDisco([muta], [fv("Libri/Malazan Universe/Malazan Book of the Fallen/Toll the Hounds.epub", 8), otto]);
+    t.c("col posto nel mondo sulla scheda conta il numero della guida", rt.altreEdizioni.some((x) => x.file === otto), rapportoDisco(rt));
+  }
+
   // LA SERIE DENTRO UN GRUPPO (il lettore, 5 dicembre: «a me sembra giusto
   // che i libri vadano sotto Inquisition»): «Warhammer 40K / The Inquisition
   // / Bequin» non e' fuori posto per una scheda della serie «Bequin»
