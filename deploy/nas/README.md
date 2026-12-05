@@ -80,6 +80,15 @@ D'ora in poi ogni comando `docker compose` si dà **da dentro `book-companion-da
 cd /volume1/Docker/book-companion-dati && echo DISABLE_SIGNUP=true | sudo tee -a .env && sudo docker compose up -d
 ```
 
+## Il Kindle
+
+Sul Kindle sbloccato, **KOReader** sfoglia la biblioteca e scarica i libri dal NAS, dalla rete di casa.
+
+- Il catalogo lo scrive l'app nella cartella `book-companion/_Kindle/`: raccolte, serie e parti come sullo scaffale, «Stai leggendo», «Ultimi arrivati», le copertine. Lo aggiorna a ogni giro col NAS, quando l'app è aperta, e manda al più 200 copertine per giro.
+- Il NAS lo serve sulla porta **8099** (il servizio `kindle` del compose): solo il catalogo e i libri, solo in lettura. Il resto, cioè l'app, Supabase e le copie, resta su Tailscale. Per usare un'altra porta, aggiungi `KINDLE_PORTA=…` nel `.env`.
+- Su KOReader: menu in alto → 🔍 → **Catalogo OPDS** → **＋**, e come indirizzo `http://<indirizzo del NAS in casa>:8099/`. Tocca un libro e scegli dove salvarlo.
+- KOReader apre ePub, PDF e CBZ. I CBR non entrano nel catalogo: vanno prima convertiti in CBZ, dalla scheda o dalla Manutenzione.
+
 ## Password dimenticata
 
 «Password dimenticata?» manda un'email, e sul NAS la posta non c'è. Si cambia da qui, mettendo la tua email e la nuova password:

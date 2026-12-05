@@ -5,6 +5,10 @@ services:
     build:
       context: ../..
       dockerfile: deploy/nas/Dockerfile
+  kindle:
+    build:
+      context: ../..
+      dockerfile: deploy/nas/Dockerfile
   db:
     build:
       context: ../..

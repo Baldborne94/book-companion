@@ -31,9 +31,9 @@ import { segnaposto } from "./lib/segnaposto.js";
 import { libroDellaScheda } from "./lib/schedaMusica.js";
 import { leggiSalvaschermo, fase, prossimoCambio } from "./lib/salvaschermo.js";
 import Salvaschermo, { SezioneSalvaschermo } from "./components/Salvaschermo.jsx";
-import { ascoltaCopertine } from "./lib/miniature.js";
+import { ascoltaCopertine, chiaveMin, minBuona, LATO_MIN } from "./lib/miniature.js";
 import { dimenticaGrande } from "./lib/copertinaGrande.js";
-import { removeBookData, removeFileOnly, requestPersistence, listCoverIds, putCover, getFile } from "./lib/bookStore.js";
+import { removeBookData, removeFileOnly, requestPersistence, listCoverIds, putCover, getFile, getCover, getAux, misureCopertine } from "./lib/bookStore.js";
 import { cercaNuovaVersione, cercaInSilenzio, siAggiornaNascosta, siAggiornaAllAvvio, attesaPrimaDiRicaricare } from "./lib/aggiornamenti.js";
 import Guasto from "./components/Guasto.jsx";
 import Home from "./components/Home.jsx";
@@ -68,7 +68,7 @@ const APRI_DAL_NAS_ENTRO = 120_000;
 // tondo), e per quanto valgono
 const SW_PROVATO = "bc_sw_provato";
 const PROVATO_DA = 60_000;
-import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas, daRiordinareSulNas, riordinaSulNas, memoriaDopoIlRiordino, fraseRiordinoNas } from "./lib/nas.js";
+import { daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, elencoNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas, daRiordinareSulNas, riordinaSulNas, memoriaDopoIlRiordino, fraseRiordinoNas } from "./lib/nas.js";
 import SezioneHardcover from "./components/SezioneHardcover.jsx";
 import { EVENTO as EVENTO_CHIAVI } from "./lib/chiaviInViaggio.js";
 import { CAMBIATE as IMMAGINI_STANZA_CAMBIATE } from "./lib/immaginiStanza.js";
@@ -1905,10 +1905,41 @@ export default function App() {
       }
       ricordaIlNas(memoria);
       if (allinea.cambi.length) runSync.current(true);
+      if (!chiuso) await aggiornaIlKindle(base, casa, memoria.libri);
       const frase = fraseAllineamento({ cambi: allinea.cambi, entrati, spariti: allinea.spariti, mossi, saliti, chiuso });
       return { esito, frase, daRiordinare: daRiordinareSulNas(esito, casa, { giaMossi }) };
     } finally {
       nasInGiro.current = false;
+    }
+  }
+  // IL CATALOGO DEL KINDLE (`catalogoKindle.js`): a ogni giro del NAS le
+  // pagine che KOReader sfoglia si rifanno sulla biblioteca di adesso, e si
+  // scrivono lassu' solo quelle cambiate, con le copertine che mancano. Un
+  // intoppo tace: il Kindle trova il catalogo di prima, e il giro dopo riprova.
+  async function aggiornaIlKindle(base, casa, sulNas) {
+    try {
+      const { scriviIlCatalogo, leggiFatte, salvaFatte } = await import("./lib/catalogoKindle.js");
+      const libri = loadBooks();
+      const perId = new Map(libri.map((b) => [b.id, b]));
+      const miniatura = async (id) => {
+        const intera = await getCover(id);
+        if (!intera) return null;
+        const min = await getAux(chiaveMin(id)).catch(() => null);
+        if (minBuona(min, intera)) return min.blob;
+        return preparaCopertina(intera, LATO_MIN, { verso: versoDelLibro(perId.get(id), libri) });
+      };
+      const esito = await scriviIlCatalogo(base, casa, libri, sulNas, {
+        elenca: (pezzi) => elencoNas(base, pezzi),
+        carica: (pezzi, blob) => caricaSulNas(base, pezzi, blob),
+        pesi: await misureCopertine(),
+        miniatura,
+        fatte: leggiFatte(),
+        stato: getStatus,
+        progresso: getProgress,
+      });
+      salvaFatte(esito.fatte);
+    } catch {
+      /* il Kindle trova il catalogo di prima */
     }
   }
   // RIORDINARE IL NAS DAL TABLET (`riordinaSulNas`): le voci spuntate nelle
