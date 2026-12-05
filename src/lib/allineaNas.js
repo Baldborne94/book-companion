@@ -196,13 +196,17 @@ export function allineaDalNas({ libri = [], esito, file = [], casa = [], memoria
   // I NUOVI: file che l'ultima volta non c'erano, e che nessuna scheda tiene.
   // E QUELLI DATI A UNA SCHEDA SBAGLIATA (il «Legacies of Betrayal» di
   // Erikson preso dall'antologia dell'Eresia, che ha lo stesso titolo): il
-  // file sta dove stava, la scheda che lo teneva c'e' ancora e non lo
+  // giro di prima lo diceva di una scheda, come suo file o come sua altra
+  // edizione (`edizioni`: l'antologia aveva gia' il suo file, e quello di
+  // Erikson era «un'altra edizione»), la scheda c'e' ancora e non lo
   // riconosce piu'. Non e' sparito niente: il file entra come nuovo, e la
-  // scheda resta com'era
-  const persiPer = new Map(persi.map((id) => [chiave(prima[id].pezzi || []), id]));
-  const presoPerSbaglio = (f) => persiPer.has(chiave(percorso(casa, f)));
+  // scheda resta com'era. Di una scheda eliminata no: non torna
+  const diChiPrima = new Map();
+  for (const [id, v] of Object.entries(prima)) if (perId.has(id)) diChiPrima.set(chiave(v.pezzi || []), id);
+  for (const [p, id] of Object.entries(memoria?.edizioni || {})) if (perId.has(id)) diChiPrima.set(p, id);
+  const presoPerSbaglio = (f) => diChiPrima.has(chiave(percorso(casa, f)));
   const nuovi = vistiPrima ? senza.filter((f) => !ritrovati.has(f) && (!vistiPrima.has(chiave(percorso(casa, f))) || presoPerSbaglio(f))) : [];
-  const sbagliati = new Set(nuovi.filter(presoPerSbaglio).map((f) => persiPer.get(chiave(percorso(casa, f)))));
+  const sbagliati = new Set(nuovi.filter(presoPerSbaglio).map((f) => diChiPrima.get(chiave(percorso(casa, f)))));
 
   // GLI SPARITI: c'erano l'ultima volta, adesso no. La scheda resta (scelto
   // dal lettore), e si ricorda dove stava finche' il file non torna
@@ -237,7 +241,7 @@ export function allineaDalNas({ libri = [], esito, file = [], casa = [], memoria
     spariti: appenaSpariti.map((id) => ({ id, titolo: perId.get(id)?.title || "", pezzi: spariti[id] })),
     daMuovere,
     daCaricare: daCaricare.map((c) => ({ ...c, ricordo: ricordi[c.id] })),
-    memoria: { casa, libri: libriSulNas, spariti, daCaricare: [], file: [...presi].filter((p) => !daCaricare.some((c) => chiave(c.a) === p)) },
+    memoria: { casa, libri: libriSulNas, spariti, edizioni: Object.fromEntries((esito?.altreEdizioni || []).filter((x) => x?.libro?.id && x.file).map((x) => [chiave(percorso(casa, x.file)), x.libro.id])), daCaricare: [], file: [...presi].filter((p) => !daCaricare.some((c) => chiave(c.a) === p)) },
   };
 }
 
