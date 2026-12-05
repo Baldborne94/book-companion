@@ -13,6 +13,7 @@ import { nomeNudo, casaDelVolume, sagaDallaCartella, numeroDalNome } from "./cas
 import { nomeSicuro, cartellaDentro } from "./hdd.js";
 import { senzaEtichette } from "./titoli.js";
 import { sagaDalTitolo } from "./sagaDalTitolo.js";
+import { riconosci } from "./sagaBooks.js";
 
 const EST_DISCO = /\.(epub|pdf|cbz|cbr)$/i;
 const chiave = (s) => String(s || "").trim().toLowerCase();
@@ -404,6 +405,38 @@ function abbinaDisco(libri, file, casaDi = () => null) {
     }
   }
   for (const c of perSaga) if (perSaga.filter((d) => d.b === c.b || d.f === c.f).length === 1) di.set(c.b, [c.f]);
+  // IL VOLUME DI UNA GUIDA, CHE LA SCHEDA SCRIVE COL TITOLO STORTO (dal
+  // rapporto del 5 dicembre: «The Blade Itself (Joe Abercrombie)» senza
+  // scheda, e la scheda era «Abercrombie, Joe - The First Law 01», serie
+  // «The First Law Trilogy», numero 1). Il file che una guida riconosce come
+  // un suo volume e' della scheda che e' quel volume: la guida la riconosce
+  // anche lei o, quando il titolo non lo dice, la scheda ha la serie col nome
+  // della guida e lo stesso numero. Sempre con una parola dell'autore nel nome
+  // del file, una scheda sola e un file solo per lei; se il suo file ce l'ha
+  // gia', e' un'altra edizione (sotto).
+  const posto = (r) => (r && !r.forma && Number(r.sagaOrder) > 0 ? `${chiave(r.saga)}|${Number(r.sagaOrder)}` : null);
+  const postoDi = new Map();
+  for (const b of libri) {
+    if (gemellaDi.has(b)) continue;
+    const r = riconosci({ title: b.title, author: b.author, saga: b.saga });
+    if (r) postoDi.set(b, { k: posto(r), n: posto(r) ? Number(r.sagaOrder) : null });
+    else if (Number(b.sagaOrder) > 0) postoDi.set(b, { k: `${chiave(b.series)}|${Number(b.sagaOrder)}` });
+  }
+  const perGuida = [];
+  for (const f of liberi) {
+    if (usato(f)) continue;
+    const k = posto(riconosci({ fileName: f.nome }));
+    if (!k) continue;
+    const ws = insiemi.get(f);
+    for (const [b, p] of postoDi)
+      if (p.k === k && parole(b.author).some((w) => piena(w) && ws.has(w))) perGuida.push({ b, f });
+  }
+  const daGuida = new Map();
+  for (const c of perGuida) {
+    if (perGuida.some((d) => d.f === c.f && d.b !== c.b)) continue;
+    if (!di.has(c.b) && perGuida.filter((d) => d.b === c.b).length === 1) di.set(c.b, [c.f]);
+    else daGuida.set(c.f, c.b);
+  }
   // la gemella, la stessa lista: chi conta i volumi la riconosce per identita'
   for (const [b, g] of gemellaDi) if (!di.has(b) && di.has(g)) di.set(b, di.get(g));
   // LE ALTRE EDIZIONI: un file rimasto che copre una scheda che il suo file ce
@@ -413,6 +446,7 @@ function abbinaDisco(libri, file, casaDi = () => null) {
   for (const f of liberi) {
     if (usato(f)) continue;
     const suoi = coppie.filter((c) => c.f === f && di.has(c.b));
+    if (!suoi.length && daGuida.has(f) && di.has(daGuida.get(f))) suoi.push({ b: daGuida.get(f), f, punti: 1 });
     if (!suoi.length) continue;
     const primo = suoi[0];
     if (suoi.some((c) => c.b !== primo.b && pari(c, primo))) continue;
@@ -424,7 +458,12 @@ function abbinaDisco(libri, file, casaDi = () => null) {
     // e' Thud!, e «Manacled 1» e' Manacled. Diverso da quello del file della
     // scheda, o dal 2 in su dove scheda e file non ne hanno: resta senza scheda
     const nF = volumeDelFile(f.nome);
-    const nS = volumeDelFile(di.get(primo.b)[0].nome);
+    // (quando il file della scheda non lo scrive, il numero della guida:
+    // «Malazan Empire Book 03 - Memories of Ice» accanto a «Malazan 03 -
+    // Memories of Ice» era detto un altro volume. Mai il numero scritto sulla
+    // scheda: in un mondo numerato col mondo e' il posto nel mondo, in Hellboy
+    // l'ordine di lettura, e le forme di Hellboy dicono l'ordine anche loro)
+    const nS = volumeDelFile(di.get(primo.b)[0].nome) ?? postoDi.get(primo.b)?.n;
     if (nF != null && (nS != null ? nS !== nF : nF >= 2 && !numeri(new Set(parole(primo.b.title))).length)) continue;
     altre.set(f, primo.b);
   }
