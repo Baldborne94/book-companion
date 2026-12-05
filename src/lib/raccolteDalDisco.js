@@ -10,6 +10,9 @@ export function raccogliDallaCartella(libri, voci) {
   return (libri || []).map((b) => {
     const v = per.get(b?.id);
     if (!v) return b;
+    // la serie dentro un gruppo (`nelSuoGruppo`): il gruppo e' la serie, e la
+    // serie di prima la parte
+    if (v.gruppo) return { ...b, series: v.ciclo, parte: String(b.series || "").trim() };
     // la scheda che la raccolta ce l'ha gia' prende solo la parte della
     // terza cartella, e solo se non ne ha una
     if (String(b.saga || "").trim() || b.sagaTolta)

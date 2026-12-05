@@ -2,6 +2,7 @@
 // E:\book-companion abbiamo tutti i volumi? mi hai sistemato anche dentro le
 // cartelle i file nel modo giusto per saga?»).
 import { casaDi, elencaDisco, controllaDisco, riordinaDisco, fraseRiordino, rapportoDisco, vociDalDisco, schedeDalDisco, lavoriDalDisco, convertiSulDisco, fraseConvertitiDisco, CBR_CONVERTITI, cbrNeiConvertiti, svuotaConvertiti, DA_PARTE, daMettereDaParte, fraseDaParte, daRimettereAPosto, fraseRimessi } from "../src/lib/disco.js";
+import { raccogliDallaCartella } from "../src/lib/raccolteDalDisco.js";
 import { importaDaFuori } from "../src/lib/importBook.js";
 
 // un disco finto: cartelle, file col loro peso, `move` facoltativo
@@ -771,6 +772,38 @@ export default async (t) => {
     t.c("con lo stesso autore (scritto in un altro ordine) e' suo", stesso.daSpostare.some((v) => v.libro.id === "lob" && v.file === witness), rapportoDisco(stesso));
     const senzaAutore = controllaDisco([{ ...eresia, author: "" }, gardens], [witness]);
     t.c("senza autore sulla scheda decide il titolo, come prima", senzaAutore.daSpostare.some((v) => v.file === witness), rapportoDisco(senzaAutore));
+    // ma l'antologia nomina piu' autori, e resta dell'antologia (il rapporto
+    // del 5 dicembre: «Legacies of Betrayal» e «War Without End» dell'Eresia
+    // senza file, e i loro file senza scheda)
+    const autori = ["Chris Wraight", "John French", "Guy Haley", "Nick Kyme", "David Annandale"].map((a, i) => ({ id: `a${i}`, title: `Romanzo ${i}`, author: a, fileType: "epub" }));
+    const wwe = { ...eresia, id: "wwe", title: "War Without End", sagaOrder: 37 };
+    const antologie = [fv("Libri/Warhammer 40K/The Horus Heresy/Legacies of Betrayal (SSC) (Chris Wraight, John French, Guy Haley etc.).epub", 4483281), fv("Libri/Warhammer 40K/The Horus Heresy/War Without End (Haley Guy Annandale David Kyme Nick).epub", 5671219)];
+    const ra = controllaDisco([eresia, wwe, gardens, ...autori], [...antologie, witness]);
+    t.eq("un file che nomina piu' autori della biblioteca e' l'antologia", ra.aPosto.filter((v) => ["lob", "wwe"].includes(v.libro.id)).map((v) => `${v.libro.id}:${v.file.byte}`).sort().join(), "lob:4483281,wwe:5671219");
+    t.c("…e quello di Erikson resta senza scheda", ra.senzaScheda.includes(witness) && !ra.altreEdizioni.length, rapportoDisco(ra));
+  }
+
+  // LA SERIE DENTRO UN GRUPPO (il lettore, 5 dicembre: «a me sembra giusto
+  // che i libri vadano sotto Inquisition»): «Warhammer 40K / The Inquisition
+  // / Bequin» non e' fuori posto per una scheda della serie «Bequin»
+  {
+    const pariah = { id: "par", title: "Pariah", author: "Dan Abnett", saga: "Warhammer 40K", series: "Bequin", sagaOrder: 1, fileType: "epub" };
+    const sotto = fv("Libri/Warhammer 40K/The Inquisition/Bequin/Pariah.epub", 900);
+    const r = controllaDisco([pariah], [sotto]);
+    t.eq("la serie un livello sotto un gruppo non si sposta", `${r.aPosto.length} ${r.daSpostare.length}`, "1 0");
+    t.eq("…e si propone gruppo e parte", r.daRaccogliere.map((v) => `${v.ciclo} · ${v.parte}`).join(), "The Inquisition · Bequin");
+    const dopo = raccogliDallaCartella([pariah], r.daRaccogliere)[0];
+    t.eq("che il tocco scrive: il gruppo e' la serie, la serie la parte", `${dopo.series} / ${dopo.parte}`, "The Inquisition / Bequin");
+    const casa = controllaDisco([dopo], [sotto]);
+    t.eq("…e allora e' a casa, senza proposte", `${casa.aPosto.length} ${casa.daSpostare.length} ${casa.daRaccogliere.length}`, "1 0 0");
+    const altrove = controllaDisco([pariah], [fv("Libri/Warhammer 40K/The Inquisition/Ravenor/Pariah.epub", 900)]);
+    t.eq("un'altra serie sotto il gruppo resta fuori posto", altrove.daSpostare.map((v) => v.a.join("/")).join(), "Libri/Warhammer 40K/Bequin");
+    const altraSaga = controllaDisco([pariah], [fv("Libri/Altro/The Inquisition/Bequin/Pariah.epub", 900)]);
+    t.eq("…e cosi' sotto un'altra raccolta", altraSaga.daSpostare.length, 1);
+    const altroTipo = controllaDisco([pariah], [fv("Fumetti/Warhammer 40K/The Inquisition/Bequin/Pariah.epub", 900)]);
+    t.eq("…o fra i fumetti", altroTipo.daSpostare.length, 1);
+    const aParte = controllaDisco([pariah], [fv("Libri/Warhammer 40K/_Vecchi/Bequin/Pariah.epub", 900)]);
+    t.eq("…o in una cartella col «_» davanti, che non e' una serie", aParte.daSpostare.length, 1);
   }
 };
 const e10ok = [];

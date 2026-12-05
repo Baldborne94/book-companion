@@ -29,6 +29,17 @@ function dentroLaSuaSerie(b, f, casa) {
   const qui = f.cartelle || [];
   return qui.length === 4 && casa.every((c, i) => c.toLowerCase() === String(qui[i] || "").toLowerCase()) && !!sagaDallaCartella(qui)?.parte;
 }
+// E LA SERIE MESSA DENTRO UN GRUPPO (il lettore, col rapporto del 5
+// dicembre: «a me sembra giusto che i libri vadano sotto Inquisition»):
+// «Warhammer 40K / The Inquisition / Bequin» e' la serie della scheda
+// («Bequin») una cartella sotto, dentro una serie piu' grande. Non e' fuori
+// posto: e' la scheda che non lo dice, e si propone serie e parte
+function nelSuoGruppo(f, casa) {
+  if (casa.length !== 3) return false;
+  const qui = f.cartelle || [];
+  const uguale = (x, y) => String(x || "").toLowerCase() === String(y || "").toLowerCase();
+  return qui.length === 4 && uguale(qui[0], casa[0]) && uguale(qui[1], casa[1]) && uguale(qui[3], casa[2]) && !!sagaDallaCartella(qui)?.parte;
+}
 
 // dove andavano per un giorno i CBR convertiti sul disco: non sono volumi
 // della biblioteca, il controllo non li conta e la si svuota
@@ -288,7 +299,9 @@ function abbinaDisco(libri, file, casaDi = () => null) {
   const diUnAltroAutore = (b, f) => {
     const nelFile = autoriNelFile.get(f);
     const suoi = new Set(parole(b.author).filter(piena));
-    return nelFile.length > 0 && suoi.size > 0 && !nelFile.some((ws) => ws.some((w) => suoi.has(w)));
+    // (un file che nomina piu' autori della biblioteca e' un'antologia, come
+    // le antologie dell'Eresia di «Various»: il titolo decide come prima)
+    return nelFile.length === 1 && suoi.size > 0 && !nelFile[0].some((w) => suoi.has(w));
   };
   // le coppie di tutte le schede: quelle gia' abbinate per nome servono a
   // riconoscere le loro altre edizioni
@@ -490,6 +503,10 @@ export function controllaDisco(libri, file, { tipoDi = () => "libri", qui = () =
         esito.aPosto.push({ libro: solo, file: f });
         esito.daRaccogliere.push({ libro: solo, file: f, ...sagaDallaCartella(f.cartelle) });
       }
+      else if (c.libri.length === 1 && nelSuoGruppo(f, casaDi(solo, tipoDi(solo)))) {
+        esito.aPosto.push({ libro: solo, file: f });
+        esito.daRaccogliere.push({ libro: solo, file: f, ...sagaDallaCartella(f.cartelle), gruppo: true });
+      }
       else if (c.case.size === 1) {
         const b = c.libri[0];
         esito.daSpostare.push({ libro: b, file: f, a: casaDi(b, tipoDi(b)) });
@@ -642,7 +659,7 @@ export function rapportoDisco(r) {
     if (bs.length) righe.push(`Mancano dal disco, ${dove} (${bs.length}):`, ...titoli(bs));
   if (r.senzaScheda.length) righe.push(`File senza scheda (${r.senzaScheda.length}):`, ...file(r.senzaScheda));
   if (r.altreEdizioni?.length) righe.push(`Altre edizioni di volumi che hanno gia' il loro file (${r.altreEdizioni.length}):`, ...r.altreEdizioni.map((x) => `${file([x.file])[0]} -> ${x.libro.title}`));
-  if (r.daRaccogliere?.length) righe.push(`Senza raccolta, nella cartella della loro saga (${r.daRaccogliere.length}):`, ...r.daRaccogliere.map((v) => `  - ${v.libro.title} -> ${v.saga}${v.ciclo ? ` / ${v.ciclo}` : ""}${v.parte ? ` / ${v.parte}` : ""}`));
+  if (r.daRaccogliere?.length) righe.push(`In una cartella che la scheda non dice, raccolta, serie o parte (${r.daRaccogliere.length}):`, ...r.daRaccogliere.map((v) => `  - ${v.libro.title} -> ${v.saga}${v.ciclo ? ` / ${v.ciclo}` : ""}${v.parte ? ` / ${v.parte}` : ""}`));
   if (r.daSegnare?.length) righe.push(`Sul disco, ma la scheda li crede persi (${r.daSegnare.length}):`, ...titoli(r.daSegnare));
   if (r.vuoti?.length) righe.push(`File vuoti, copie rimaste a meta' (${r.vuoti.length}):`, ...file(r.vuoti));
   if (r.doppioni.length) righe.push(`Copie in piu', stesso nome e stesso peso (${r.doppioni.length}):`, ...file(r.doppioni));
