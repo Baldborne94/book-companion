@@ -140,6 +140,22 @@ solo lì, dentro la tua rete Tailscale. La password non si salva: sul
 dispositivo restano un sale e un gettone, che non viaggiano fra i
 dispositivi. YouTube e le melodie caricate come file non ci sono più.
 
+### 2.5 Il Kindle
+
+Il catalogo per KOReader l'app lo scrive sul tuo NAS, accanto ai libri
+(`_Kindle`): titoli, autori, raccolte, stato di lettura e copertine. Il NAS lo
+serve sulla porta 8099 della rete di casa, senza Tailscale e senza cifratura:
+chiunque sia nella tua rete di casa può sfogliarlo e scaricare i libri che
+nomina.
+
+Il punto di lettura condiviso passa dalla stessa porta. KOReader manda al NAS
+il nome scelto in «Il Kindle», l'md5 della password (non la password), e per
+ogni libro l'impronta del file, il punto, la percentuale e il nome del Kindle.
+Sulla rete di casa viaggiano in chiaro: per questo la password del Kindle va
+scelta diversa da quella del tuo account. Il NAS tiene solo l'impronta della
+password, collegata al tuo account; l'app ci scrive l'impronta dei file dei
+libri che guarda sul NAS e il punto a cui sei arrivato. Niente esce dal NAS.
+
 ## 3. Quello che esce quando usi una funzione, senza account
 
 Alcune funzioni interrogano servizi pubblici. Nessuna manda un

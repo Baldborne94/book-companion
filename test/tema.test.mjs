@@ -9,39 +9,7 @@ import { contentStyles, spegniVuoti, togliStacco, staccaParagrafi, STACCO, spegn
   SEGNO_DI_SCENA, RIENTRO_MINIMO, QUANTI, CAMPIONE, SPAZIATORI_FITTI, ABBASTANZA_PARAGRAFI,
   PAGINA_SU_GIU, SCENA_COPRE, SCENA_TESTO_MINIMO } from "../src/lib/readerTheme.js";
 import { READER_THEMES } from "../src/lib/readerSettings.js";
-import { Saltato } from "./aiuto.mjs";
-import { existsSync, readdirSync } from "node:fs";
-
-// DOVE PLAYWRIGHT TIENE I SUOI BROWSER, quando non e' dove crede lui.
-//
-// `PLAYWRIGHT_BROWSERS_PATH` e' la cartella dove i browser stanno davvero,
-// e la mettono sia le immagini gia' pronte sia chi installa a mano. Ma
-// playwright chiede la SUA versione precisa (`chromium-1234`), e se sul
-// disco c'e' la 1194 il lancio fallisce su un percorso che non esiste —
-// mentre il browser buono e' li' accanto. E' il caso di ogni sessione da
-// browser: il test si dichiarava saltato, e `readerTheme.js` restava senza
-// guardia proprio dove nessuno se ne sarebbe accorto.
-//
-// Si guarda prima il collegamento `chromium`, che e' quello che le immagini
-// pronte lasciano apposta, poi le cartelle versionate — le due disposizioni
-// (`chrome-linux` e `chrome-linux64`) cambiano da una versione all'altra.
-function browserSulDisco() {
-  const casa = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!casa || !existsSync(casa)) return null;
-  if (existsSync(`${casa}/chromium`)) return `${casa}/chromium`;
-  let cartelle = [];
-  try {
-    cartelle = readdirSync(casa).filter((d) => d.startsWith("chromium-")).sort().reverse();
-  } catch {
-    return null;
-  }
-  for (const d of cartelle) {
-    for (const dentro of ["chrome-linux/chrome", "chrome-linux64/chrome", "chrome-mac/Chromium.app/Contents/MacOS/Chromium"]) {
-      if (existsSync(`${casa}/${d}/${dentro}`)) return `${casa}/${d}/${dentro}`;
-    }
-  }
-  return null;
-}
+import { apriChromium } from "./aiuto.mjs";
 
 // il foglio di stile di un ePub vero: paragrafi attaccati col rientro, uno
 // spaziatore sottile, un contenitore che detta l'interlinea sua, e lo
@@ -95,45 +63,7 @@ const inCss = (rules) =>
     .join("\n");
 
 export default async function (t) {
-  let chromium;
-  try {
-    ({ chromium } = await import("playwright"));
-  } catch {
-    throw new Saltato("manca playwright — `npm i -D playwright && npx playwright install chromium`");
-  }
-
-  // PIU' STRADE PER UN BROWSER, e si provano in ordine. Playwright si porta
-  // dietro un Chromium di una versione precisa, e se sul disco c'e' quello
-  // di un'altra installazione il lancio fallisce con un percorso che non
-  // esiste — succede sul serio, e il file si dichiarava saltato per un
-  // motivo che con `readerTheme.js` non c'entra niente. Il Chrome di
-  // sistema fa lo stesso lavoro, e il browser che sta dentro
-  // `PLAYWRIGHT_BROWSERS_PATH` pure: quella cartella e' proprio il posto
-  // dove i browser stanno, e non guardarci era il buco piu' grosso.
-  const sulDisco = browserSulDisco();
-  const strade = [
-    process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : null,
-    {},
-    sulDisco ? { executablePath: sulDisco } : null,
-    { channel: "chrome" },
-    { channel: "chromium" },
-  ].filter(Boolean);
-  let browser;
-  let ultimo = "";
-  for (const opzioni of strade) {
-    try {
-      browser = await chromium.launch(opzioni);
-      break;
-    } catch (e) {
-      ultimo = String(e.message).split("\n")[0];
-    }
-  }
-  if (!browser) {
-    throw new Saltato(
-      `il browser non parte (${ultimo}) — `
-        + "`npx playwright install chromium`, oppure PLAYWRIGHT_CHROMIUM=/percorso/al/chrome"
-    );
-  }
+  const browser = await apriChromium();
   const p = await browser.newPage({ viewport: { width: 900, height: 900 } });
 
   // le regole si calcolano in Node (sono una funzione pura) e si accodano

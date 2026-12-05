@@ -1,0 +1,488 @@
+// IL PUNTO DI LETTURA CONDIVISO CON KOREADER (chiesto dal lettore: «sì vai,
+// prepara il punto di lettura condiviso»). Il Kindle sbloccato legge con
+// KOReader e manda il punto al NAS col protocollo della sua sincronizzazione
+// (kosync); il NAS lo scrive in Supabase (`kosync_*` in supabase/schema.sql,
+// la porta 8099 in nginx.conf). Qui l'app fa le sue tre parti:
+//
+// - L'IMPRONTA DEI FILE. KOReader non dice il titolo: dice l'md5 di dodici
+//   campioni da 1 KB del file (`util.partialMD5`). L'app la calcola sui file
+//   del NAS, gli stessi che il Kindle scarica dal catalogo, e la scrive in
+//   `kosync_documenti` (documento -> libro).
+// - LA POSIZIONE. Nei PDF e nei fumetti KOReader dice la pagina, come l'app.
+//   Negli ePub dice un xpointer di crengine
+//   («/body/DocFragment[11]/body/p[53]/span[1]/text().142»): il capitolo
+//   della spina, il cammino degli elementi, il testo e il carattere. Si
+//   traduce sul documento XML del capitolo, quello che legge crengine
+//   (epub.js impagina come HTML, e una tabella prende un tbody che crengine
+//   non ha), con le sue regole misurate su KOReader vero: gli spazi fra due
+//   blocchi non sono nodi, quelli fra due elementi in riga si',
+//   e il carattere si conta con le corse di spazi raccolte in uno.
+// - LE DECISIONI. Si decide sullo stato: un punto del Kindle si prende se e'
+//   piu' nuovo della lettura di qui (l'ora la mette il database), una volta
+//   per punto e per dispositivo; il punto dell'app si manda dopo la lettura.
+
+// --- md5 (KOReader lo usa per l'impronta; il browser non lo ha) ---
+
+const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0);
+const S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+
+export function md5(byte) {
+  const n = byte.length;
+  const pieno = ((n + 8) >>> 6 << 6) + 64;
+  const m = new Uint8Array(pieno);
+  m.set(byte);
+  m[n] = 0x80;
+  const dv = new DataView(m.buffer);
+  dv.setUint32(pieno - 8, (n * 8) >>> 0, true);
+  dv.setUint32(pieno - 4, Math.floor(n / 0x20000000), true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const w = new Uint32Array(16);
+  for (let off = 0; off < pieno; off += 64) {
+    for (let j = 0; j < 16; j++) w[j] = dv.getUint32(off + j * 4, true);
+    let a = a0, b = b0, c = c0, d = d0;
+    for (let i = 0; i < 64; i++) {
+      let f, g;
+      if (i < 16) { f = (b & c) | (~b & d); g = i; }
+      else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
+      else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
+      else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+      const s = S[(i >>> 4) * 4 + (i % 4)];
+      const t = (a + f + K[i] + w[g]) >>> 0;
+      a = d; d = c; c = b;
+      b = (b + ((t << s) | (t >>> (32 - s)))) >>> 0;
+    }
+    a0 = (a0 + a) >>> 0; b0 = (b0 + b) >>> 0; c0 = (c0 + c) >>> 0; d0 = (d0 + d) >>> 0;
+  }
+  return [a0, b0, c0, d0].map((x) => [0, 8, 16, 24].map((s) => ((x >>> s) & 0xff).toString(16).padStart(2, "0")).join("")).join("");
+}
+
+export const md5Testo = (s) => md5(new TextEncoder().encode(s));
+
+// --- l'impronta di KOReader ---
+
+// `util.partialMD5`: dodici letture da 1 KB, a 1024 << 2i per i da -1 a 10.
+// Per i = -1 LuaJIT riduce lo spostamento a 30 bit e 1024 << 30 esce dai 32:
+// il primo campione e' al byte ZERO, non al 256 (misurato su KOReader vero)
+export const CAMPIONE = 1024;
+export const POSTI = [0, ...Array.from({ length: 11 }, (_, i) => CAMPIONE * 4 ** i)];
+
+// i pezzi da leggere, [da, a) — la lettura si ferma al primo posto oltre la fine
+export const campioniDi = (peso) => POSTI.filter((p) => p < peso).map((p) => [p, Math.min(peso, p + CAMPIONE)]);
+
+export function improntaDai(pezzi) {
+  const tot = pezzi.reduce((s, p) => s + p.length, 0);
+  const tutto = new Uint8Array(tot);
+  let i = 0;
+  for (const p of pezzi) { tutto.set(p, i); i += p.length; }
+  return md5(tutto);
+}
+
+// l'impronta del file di qui, per sapere se il Kindle legge lo stesso
+export async function improntaDelFile(blob) {
+  const pezzi = await Promise.all(campioniDi(blob.size).map(async ([da, a]) => new Uint8Array(await blob.slice(da, a).arrayBuffer())));
+  return improntaDai(pezzi);
+}
+
+// I CAMPIONI IN UNA DOMANDA SOLA: nginx risponde a piu' intervalli con un
+// multipart/byteranges. Ogni parte dice il suo Content-Range, e la parte va
+// al suo posto da li', non dall'ordine
+export function partiDelMultipart(byte, tipo) {
+  const confine = /boundary=("?)([^";]+)\1/i.exec(tipo || "")?.[2];
+  if (!confine) return null;
+  const testo = new TextDecoder("latin1").decode(byte);
+  const parti = new Map();
+  const segno = `--${confine}`;
+  let i = testo.indexOf(segno);
+  while (i >= 0) {
+    const testa = testo.indexOf("\r\n\r\n", i);
+    if (testa < 0) break;
+    const r = /content-range:\s*bytes\s+(\d+)-(\d+)/i.exec(testo.slice(i, testa));
+    if (!r) break;
+    const da = Number(r[1]), a = Number(r[2]) + 1;
+    parti.set(da, byte.slice(testa + 4, testa + 4 + (a - da)));
+    i = testo.indexOf(segno, testa + 4 + (a - da));
+  }
+  return parti;
+}
+
+// l'impronta di un file del NAS: una domanda con tutti gli intervalli; chi
+// risponde altrimenti (un intervallo solo, o il file intero) si serve uguale
+export async function improntaSulNas(url, peso, { chiedi = globalThis.fetch } = {}) {
+  const pezzi = campioniDi(peso);
+  if (!pezzi.length) return md5(new Uint8Array(0));
+  const r = await chiedi(url, { headers: { Range: `bytes=${pezzi.map(([da, a]) => `${da}-${a - 1}`).join(",")}` } });
+  if (!r.ok) throw new Error(`NAS ${r.status}`);
+  const byte = new Uint8Array(await r.arrayBuffer());
+  const tipo = r.headers.get("content-type") || "";
+  if (r.status === 206 && /multipart\/byteranges/i.test(tipo)) {
+    const parti = partiDelMultipart(byte, tipo);
+    const presi = pezzi.map(([da]) => parti?.get(da));
+    if (presi.every((p, k) => p && p.length === pezzi[k][1] - pezzi[k][0])) return improntaDai(presi);
+    throw new Error("campioni incompleti");
+  }
+  if (r.status === 200 && byte.length === peso) return improntaDai(pezzi.map(([da, a]) => byte.slice(da, a)));
+  if (r.status === 206 && pezzi.length === 1 && byte.length === pezzi[0][1] - pezzi[0][0]) return improntaDai([byte]);
+  throw new Error("risposta senza campioni");
+}
+
+// i libri del NAS senza impronta per il loro peso di adesso (un file
+// cambiato e' un altro documento per KOReader): solo i formati che KOReader
+// apre, al piu' `quanti` per giro. `fatte` sono le coppie «libro|peso»
+export const IMPRONTE_PER_GIRO = 300;
+const DA_KOREADER = /\.(epub|pdf|cbz)$/i;
+export const fattaDi = (id, peso) => `${id}|${peso}`;
+export function impronteDaFare(sulNas = {}, fatte = new Set(), quanti = IMPRONTE_PER_GIRO) {
+  const fuori = [];
+  for (const [id, v] of Object.entries(sulNas)) {
+    if (!v?.pezzi?.length || !(v.byte > 0) || !DA_KOREADER.test(v.pezzi.at(-1))) continue;
+    if (fatte.has(fattaDi(id, v.byte))) continue;
+    fuori.push({ id, pezzi: v.pezzi, peso: v.byte });
+    if (fuori.length >= quanti) break;
+  }
+  return fuori;
+}
+
+// --- l'xpointer di crengine ---
+
+const BLOCCHI = new Set(
+  "address article aside blockquote body caption center dd details dialog dir div dl dt fieldset figcaption figure footer form frameset h1 h2 h3 h4 h5 h6 header hgroup hr html legend li main menu nav ol p pre section summary table tbody td tfoot th thead tr ul".split(" ")
+);
+const nome = (n) => String(n.localName || n.nodeName || "").toLowerCase();
+const eElemento = (n) => n?.nodeType === 1;
+const eTesto = (n) => n?.nodeType === 3 || n?.nodeType === 4;
+const inRiga = (n) => eElemento(n) && !BLOCCHI.has(nome(n));
+const soloSpazi = (s) => !/[^ \t\n\r]/.test(s);
+
+// i figli come li vede crengine: elementi e testi (niente commenti); un
+// testo di soli spazi resta solo fra due elementi in riga
+// («<em>a</em> <em>b</em>»), mai in testa, in coda o accanto a un blocco
+// (`fuori`: le suture della ricucitura, che il file del Kindle non ha)
+const figli = (padre, fuori) => [...(padre?.childNodes || [])].filter((n) => !fuori?.has(n));
+function figliVisti(padre, fuori) {
+  const tutti = figli(padre, fuori).filter((n) => eElemento(n) || eTesto(n));
+  return tutti.filter((n, i) => !eTesto(n) || !soloSpazi(n.data) || (inRiga(tutti[i - 1]) && inRiga(tutti[i + 1])));
+}
+
+// il carattere come lo conta crengine: per punti di codice, con ogni corsa
+// di spazi, a capo e tabulazioni raccolta in uno
+export function aCrengine(testo, indice) {
+  let c = 0, i = 0, prima = false;
+  for (const ch of testo) {
+    if (i >= indice) break;
+    const sp = /[ \t\n\r]/.test(ch);
+    if (!(sp && prima)) c++;
+    prima = sp;
+    i += ch.length;
+  }
+  return c;
+}
+export function daCrengine(testo, conto) {
+  let c = 0, i = 0, prima = false;
+  for (const ch of testo) {
+    const sp = /[ \t\n\r]/.test(ch);
+    const conta = !(sp && prima);
+    if (conta && c === conto) return i;
+    if (conta) c++;
+    prima = sp;
+    i += ch.length;
+  }
+  return testo.length;
+}
+
+const XP = /^\/body\/DocFragment(?:\[(\d+)\])?\/body((?:\/[^/]+)*)$/;
+
+// il capitolo della spina (da 1), o null se non e' un xpointer di un ePub
+export function frammentoDi(xp) {
+  const m = XP.exec(String(xp || ""));
+  return m ? Number(m[1] || 1) : null;
+}
+
+// dove punta un xpointer dentro il documento del suo capitolo: il nodo e
+// l'indice per un Range. Un passo che non si trova ferma la discesa
+// all'ultimo elemento trovato (`vicino`): meglio il paragrafo giusto che
+// niente. In un libro ricucito (`vista`) il «body» di un capitolo di prima
+// e' la sua sutura (`radice`), e le suture non sono figli di nessuno (`fuori`)
+export function nodoDaXpointer(doc, xp, { radice, fuori } = {}) {
+  const m = XP.exec(String(xp || ""));
+  const corpo = m && (radice || doc?.body || doc?.getElementsByTagName?.("body")?.[0]);
+  if (!corpo) return null;
+  const passi = m[2].split("/").filter(Boolean);
+  let n = corpo, offset = 0;
+  for (let k = 0; k < passi.length; k++) {
+    let passo = passi[k];
+    if (k === passi.length - 1) {
+      const o = /^(.*)\.(\d+)$/.exec(passo);
+      if (o) { passo = o[1]; offset = Number(o[2]); }
+    }
+    const t = /^text\(\)(?:\[(\d+)\])?$/.exec(passo);
+    if (t) {
+      const testo = figliVisti(n, fuori).filter(eTesto)[Number(t[1] || 1) - 1];
+      if (!testo) return { nodo: n, offset: 0, vicino: true };
+      return { nodo: testo, offset: daCrengine(testo.data, offset) };
+    }
+    const e = /^([^[\]]+)(?:\[(\d+)\])?$/.exec(passo);
+    const figlio = e && figli(n, fuori).filter((c) => eElemento(c) && nome(c) === e[1].toLowerCase())[Number(e[2] || 1) - 1];
+    if (!figlio) return { nodo: n, offset: 0, vicino: true };
+    n = figlio;
+  }
+  // un elemento (un'immagine): il Range sta davanti a lui, nel padre
+  return n === corpo ? { nodo: n, offset: 0 } : { nodo: n.parentNode, offset: [...n.parentNode.childNodes].indexOf(n) };
+}
+
+// l'xpointer di un punto (il nodo e l'indice di un Range) nel capitolo
+// `frammento` (da 1) di una spina di `capitoli`; `vista` come sopra
+export function xpointerDi(nodo, offset, frammento, capitoli = 2, { radice, fuori } = {}) {
+  let n = nodo, coda = "";
+  const passi = [];
+  const inCima = (x) => (radice ? x === radice : nome(x) === "body");
+  if (eElemento(n) && n.childNodes?.[offset] && !inCima(n)) n = n.childNodes[offset];
+  // gli spazi che crengine non vede (epub.js mette li' il punto davanti a
+  // un'immagine): il punto e' il primo nodo che vede, dopo di loro
+  if (eTesto(n) && !figliVisti(n.parentNode, fuori).includes(n)) {
+    const visti = figliVisti(n.parentNode, fuori);
+    let dopo = n.nextSibling;
+    while (dopo && !visti.includes(dopo)) dopo = dopo.nextSibling;
+    n = dopo || n.parentNode;
+  }
+  if (eTesto(n)) {
+    const testi = figliVisti(n.parentNode, fuori).filter(eTesto);
+    const k = testi.indexOf(n);
+    if (k >= 0) {
+      passi.push(testi.length > 1 ? `text()[${k + 1}]` : "text()");
+      coda = `.${aCrengine(n.data, nodo === n ? offset : 0)}`;
+    }
+    n = n.parentNode;
+  } else if (!eElemento(n)) n = n?.parentNode;
+  // un'immagine o un svg: crengine scrive l'elemento col suo «.0»
+  else if (!inCima(n)) coda = ".0";
+  while (n && !inCima(n)) {
+    const padre = n.parentNode;
+    if (!eElemento(padre)) return null;
+    const stessi = figli(padre, fuori).filter((c) => eElemento(c) && nome(c) === nome(n));
+    passi.unshift(stessi.length > 1 ? `${nome(n)}[${stessi.indexOf(n) + 1}]` : nome(n));
+    n = padre;
+  }
+  if (!n) return null;
+  const testa = `/body/DocFragment${capitoli > 1 ? `[${frammento}]` : ""}/body`;
+  return passi.length ? `${testa}/${passi.join("/")}${coda}` : testa;
+}
+
+// --- l'utente di KOReader ---
+
+// il lettore lo sceglie nell'app: KOReader manda il nome e l'md5 della
+// password a ogni domanda, e il database tiene solo quello (la password
+// non si salva da nessuna parte). Il nome sta nell'intestazione di KOReader
+export const UTENTE = /^[A-Za-z0-9._-]{2,40}$/;
+export const PASSWORD_MIN = 6;
+export function controllaUtenteKindle(utente, password) {
+  if (!UTENTE.test(String(utente || "").trim())) return "Il nome: da 2 a 40 lettere, cifre, punti, trattini.";
+  if (String(password || "").length < PASSWORD_MIN) return `La password: almeno ${PASSWORD_MIN} caratteri.`;
+  return null;
+}
+export const chiaveKindle = (password) => md5Testo(String(password));
+
+// --- quel che passa fra l'app e il database ---
+
+export const DISPOSITIVO = "Book Companion";
+export const PREFISSO_APP = "bc:";
+const CHIAVE_MANDARE = "bc_kosync_mandare";
+const CHIAVE_FATTI = "bc_kosync_fatti";
+const chiavePunto = (id) => `bc_kosync_${id}`;
+
+const leggiJson = (st, k, vuoto) => {
+  try {
+    const v = JSON.parse(st.getItem(k));
+    return v && typeof v === "object" ? v : vuoto;
+  } catch {
+    return vuoto;
+  }
+};
+
+// IL PUNTO DELL'APP DA MANDARE AL KINDLE: i lettori lo segnano chiudendo o
+// fermandosi (`flush`), e il giro della sincronizzazione lo manda. Un libro,
+// un punto: quello nuovo prende il posto del vecchio. Di un ePub ricucito il
+// punto ha due forme: sul file di qui (`progresso`, con la sua `impronta`) e
+// sul file di prima (`originale`), e ogni impronta del libro prende la sua
+export function segnaPerKoreader(id, { progresso, percentuale, originale, impronta }, st = globalThis.localStorage, ora = Date.now()) {
+  if (!id || progresso == null || progresso === "" || !Number.isFinite(percentuale)) return;
+  const punto = { progresso: String(progresso), percentuale, ora };
+  if (originale) Object.assign(punto, { originale: String(originale), impronta });
+  st.setItem(CHIAVE_MANDARE, JSON.stringify({ ...leggiJson(st, CHIAVE_MANDARE, {}), [id]: punto }));
+}
+export const daMandare = (st = globalThis.localStorage) => leggiJson(st, CHIAVE_MANDARE, {});
+// via solo i punti mandati: uno segnato a giro in corso resta per il giro dopo
+export function mandati(visti, ids, st = globalThis.localStorage) {
+  const v = daMandare(st);
+  for (const id of ids) if (v[id]?.ora === visti[id]?.ora) delete v[id];
+  st.setItem(CHIAVE_MANDARE, JSON.stringify(v));
+}
+
+// un punto che aspetta un'impronta (il libro non ancora guardato sul NAS)
+// resta in attesa, ma non per sempre
+export const ATTESA_MAX = 30 * 24 * 3600 * 1000;
+
+// le righe da scrivere per i punti in attesa: una per ogni impronta del
+// libro (il Kindle puo' avere il file di prima), mai un libro che il Kindle
+// non ha, e mai se il Kindle ha un punto piu' nuovo per quel libro, su
+// qualunque impronta (l'ha gia' preso il giro, prima di mandare)
+export function righeDaMandare(attesa, documenti, { dispositivo, ora = Date.now(), remote = new Map() } = {}) {
+  const fuori = { righe: [], fatti: [], scaduti: [] };
+  for (const [id, p] of Object.entries(attesa)) {
+    const suoi = documenti.filter((d) => d.libro === id);
+    if (!suoi.length) {
+      if (ora - (p.ora || 0) > ATTESA_MAX) fuori.scaduti.push(id);
+      continue;
+    }
+    fuori.fatti.push(id);
+    // il punto del Kindle piu' recente del libro, su qualunque sua impronta
+    const kindle = Math.max(0, ...suoi.map((d) => remote.get(d.documento)).filter((r) => r && !String(r.dispositivo_id || "").startsWith(PREFISSO_APP)).map((r) => r.ora * 1000));
+    if (kindle > (p.ora || 0)) continue;
+    for (const d of suoi) {
+      const progresso = p.originale && d.documento !== p.impronta ? p.originale : p.progresso;
+      fuori.righe.push({ documento: d.documento, progresso, percentuale: p.percentuale, dispositivo: DISPOSITIVO, dispositivo_id: `${PREFISSO_APP}${dispositivo || "?"}` });
+    }
+  }
+  return fuori;
+}
+
+// I PUNTI DEL KINDLE DA PRENDERE. Il punto di un documento si prende se:
+// non l'ha scritto l'app (quelli viaggiano gia' con la scheda), il documento
+// e' di un libro di qui, non e' gia' stato preso su questo dispositivo, e
+// non e' piu' vecchio della lettura di qui. «Pari» si prende: l'altro
+// dispositivo dell'app che l'ha preso prima posa la stessa ora sulla
+// lettura, e anche qui il punto deve arrivare
+export function puntiDaPrendere(righe, documenti, { letturaAt = () => 0, fatti = {}, esiste = () => true } = {}) {
+  const libroDi = new Map(documenti.map((d) => [d.documento, d.libro]));
+  const fuori = [];
+  for (const r of righe) {
+    if (!r?.documento || String(r.dispositivo_id || "").startsWith(PREFISSO_APP)) continue;
+    const id = libroDi.get(r.documento);
+    if (!id || !esiste(id)) continue;
+    if (fatti[r.documento] === r.ora) continue;
+    if (r.ora * 1000 < letturaAt(id)) continue;
+    fuori.push({ id, riga: r });
+  }
+  return fuori;
+}
+
+export const fattiKoreader = (st = globalThis.localStorage) => leggiJson(st, CHIAVE_FATTI, {});
+export function segnaFatto(documento, ora, st = globalThis.localStorage) {
+  st.setItem(CHIAVE_FATTI, JSON.stringify({ ...fattiKoreader(st), [documento]: ora }));
+}
+
+// il punto di un ePub preso dal Kindle aspetta l'apertura del libro: solo
+// li' c'e' il capitolo su cui tradurlo. Vale finche' la lettura di qui non
+// e' andata oltre
+export function posaPuntoKoreader(id, punto, st = globalThis.localStorage) {
+  st.setItem(chiavePunto(id), JSON.stringify(punto));
+}
+export function puntoKoreader(id, letturaAt = 0, st = globalThis.localStorage) {
+  const p = leggiJson(st, chiavePunto(id), null);
+  if (!p?.xp || !frammentoDi(p.xp)) return null;
+  return p.ora * 1000 >= letturaAt ? p : null;
+}
+export const dimenticaPuntoKoreader = (id, st = globalThis.localStorage) => st.removeItem(chiavePunto(id));
+
+// IL GIRO, a ogni sincronizzazione e prima di lei (le schede cambiate dal
+// Kindle partono nello stesso giro): si prendono i punti del Kindle, poi si
+// mandano quelli dell'app. La rete e il libro di qui arrivano da fuori:
+// `leggiProgressi()`, `documentiPer({ documenti, libri })`, `scrivi(righe)`;
+// `qui.letturaAt(id)`, `qui.esiste(id)`, `qui.applica(id, riga)`. Un punto che
+// non si applica e' di quel libro, e si riprova al giro dopo
+export async function giroKoreader({ leggiProgressi, documentiPer, scrivi, qui, dispositivo, st = globalThis.localStorage, ora = Date.now() }) {
+  const remote = await leggiProgressi();
+  const fatti = fattiKoreader(st);
+  const nuovi = remote.filter((r) => !String(r.dispositivo_id || "").startsWith(PREFISSO_APP) && fatti[r.documento] !== r.ora);
+  const attesa = daMandare(st);
+  const libri = Object.keys(attesa);
+  if (!nuovi.length && !libri.length) return { presi: 0, mandati: 0 };
+  const documenti = await documentiPer({ documenti: [...new Set(nuovi.map((r) => r.documento))], libri });
+  let presi = 0;
+  for (const { id, riga } of puntiDaPrendere(nuovi, documenti, { letturaAt: qui.letturaAt, fatti, esiste: qui.esiste })) {
+    try {
+      qui.applica(id, riga);
+      segnaFatto(riga.documento, riga.ora, st);
+      presi++;
+    } catch {
+      /* il giro dopo riprova */
+    }
+  }
+  const { righe, fatti: andati, scaduti } = righeDaMandare(attesa, documenti, { dispositivo, ora, remote: new Map(remote.map((r) => [r.documento, r])) });
+  if (righe.length) await scrivi(righe);
+  mandati(attesa, [...andati, ...scaduti], st);
+  return { presi, mandati: righe.length };
+}
+
+// la pagina di KOReader nei PDF e nei fumetti: un intero da 1
+export function paginaDa(progresso) {
+  const n = Number(String(progresso ?? "").trim());
+  return Number.isInteger(n) && n >= 1 ? n : null;
+}
+
+// --- la traduzione negli ePub, sul libro aperto da epub.js ---
+
+// IL LIBRO RICUCITO (`cucitureDi` in `unisciEpub.js`): il Kindle legge il
+// file com'era, l'app quello ricucito. Con `mappa` un capitolo di prima e'
+// un pezzo di un capitolo di adesso: il capo senza le suture, o una sutura.
+// Senza mappa (libro mai ricucito, o il Kindle che ha lo stesso file di
+// qui) i capitoli sono quelli
+const sutureDi = (doc, mappa, sezione) =>
+  new Map(mappa.filter((v) => v.sezione === sezione && v.ancora).map((v) => [v.ancora, doc.querySelector(`[id="${v.ancora}"]`)]).filter(([, el]) => el));
+
+// le suture che valgono per un punto del Kindle: quelle del file di qui
+// (`{ impronta, mappa }`), se il Kindle non legge proprio questo file
+export const suturePer = (file, documento) => (file && file.impronta !== documento ? file.mappa : null);
+
+// l'xpointer del Kindle diventa un CFI: il capitolo si carica (il documento
+// XML, come lo legge crengine) e il punto si cerca li'
+export async function cfiDaXpointer(eb, xp, EpubCFI, mappa = null) {
+  const f = frammentoDi(xp);
+  const voce = mappa ? mappa[f - 1] : { sezione: f - 1, ancora: null };
+  const sezione = voce && eb?.spine?.get(voce.sezione);
+  if (!sezione) return null;
+  const radice = await sezione.load(eb.load.bind(eb));
+  const doc = radice?.ownerDocument || radice;
+  let vista = {};
+  if (mappa) {
+    const suture = sutureDi(doc, mappa, voce.sezione);
+    if (voce.ancora && !suture.get(voce.ancora)) return null;
+    vista = { radice: voce.ancora ? suture.get(voce.ancora) : null, fuori: new Set(suture.values()) };
+  }
+  const punto = nodoDaXpointer(doc, xp, vista);
+  if (!punto) return null;
+  // davanti a un elemento (un'immagine) il CFI e' quello dell'elemento:
+  // quello di un Range davanti a un primo figlio epub.js lo rilegge dopo
+  const elemento = eElemento(punto.nodo) && punto.nodo.childNodes[punto.offset];
+  if (eElemento(elemento)) return { cfi: new EpubCFI(elemento, sezione.cfiBase).toString(), vicino: !!punto.vicino };
+  const r = doc.createRange();
+  r.setStart(punto.nodo, punto.offset);
+  r.collapse(true);
+  return { cfi: new EpubCFI(r, sezione.cfiBase).toString(), vicino: !!punto.vicino };
+}
+
+// e il CFI dell'app diventa un xpointer, sul capitolo gia' caricato (quello
+// a schermo): niente attese, si chiama anche chiudendo il libro
+export function xpointerDaCfi(eb, cfi, EpubCFI, mappa = null) {
+  const sezione = eb?.spine?.get(cfi);
+  const doc = sezione?.document;
+  if (!doc) return null;
+  const c = new EpubCFI(cfi);
+  const r = c.toRange(doc);
+  if (!r) return null;
+  let nodo = r.startContainer, offset = r.startOffset;
+  // un CFI senza carattere nomina l'elemento, non il suo primo figlio
+  if (!c.range && c.path?.terminal?.offset == null && eElemento(nodo) && eElemento(nodo.parentNode)) {
+    offset = [...nodo.parentNode.childNodes].indexOf(nodo);
+    nodo = nodo.parentNode;
+  }
+  if (!mappa) return xpointerDi(nodo, offset, sezione.index + 1, eb.spine.length);
+  // il capitolo di prima e' la sutura piu' vicina che contiene il punto
+  const suture = sutureDi(doc, mappa, sezione.index);
+  const fuori = new Set(suture.values());
+  let su = nodo;
+  while (su && !fuori.has(su)) su = su.parentNode;
+  const ancora = su ? su.getAttribute("id") : null;
+  const k = mappa.findIndex((v) => v.sezione === sezione.index && v.ancora === ancora);
+  if (k < 0) return null;
+  return xpointerDi(nodo, offset, k + 1, mappa.length, { radice: su || null, fuori });
+}

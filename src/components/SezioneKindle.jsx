@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import { C, F, R } from "../data/constants.js";
+import { utenteKindle, salvaUtenteKindle } from "../lib/sync.js";
+import { PASSWORD_MIN } from "../lib/kosync.js";
+
+// IL PUNTO DI LETTURA CONDIVISO COL KINDLE (`lib/kosync.js`): l'utente con
+// cui KOReader entra nel NAS. La password si scrive qui e se ne va: il NAS
+// tiene la sua impronta, che e' quel che KOReader manda
+export default function SezioneKindle() {
+  const [chi, setChi] = useState(null); // { utente } o { senza }
+  const [utente, setUtente] = useState("");
+  const [password, setPassword] = useState("");
+  const [stato, setStato] = useState(null); // { ok, frase }
+  const [salvo, setSalvo] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    utenteKindle()
+      .then((r) => {
+        if (!vivo) return;
+        setChi(r);
+        if (r.utente) setUtente(r.utente);
+      })
+      .catch(() => vivo && setChi({ senza: "Non riesco a chiedere al NAS: riprova con la rete." }));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  async function salva() {
+    if (salvo) return;
+    setSalvo(true);
+    try {
+      const r = await salvaUtenteKindle(utente, password);
+      setStato({ ok: r.ok, frase: r.ok ? `Fatto: sul Kindle entra come «${r.utente}» con questa password.` : r.frase });
+      if (r.ok) {
+        setPassword("");
+        setChi({ utente: r.utente });
+      }
+    } finally {
+      setSalvo(false);
+    }
+  }
+
+  const testo = { fontSize: F.piccolo, color: C.muted, lineHeight: 1.45 };
+  const campo = { minHeight: 44, padding: "0 12px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontSize: F.nota, flex: "1 1 180px", minWidth: 0 };
+  if (!chi) return <p style={testo}>Chiedo al NAS…</p>;
+  if (chi.senza) return <p style={testo}>{chi.senza}</p>;
+  return (
+    <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 10 }}>
+      <p style={testo}>
+        KOReader sul Kindle manda al NAS dove sei arrivato, e l'app riprende da lì (e il contrario). Vale per i libri che il Kindle ha preso dal catalogo
+        del NAS: l'app li riconosce quando guarda il NAS. I segnalibri e le evidenziazioni restano dove li fai. La password viaggia in chiaro sulla
+        rete di casa: sceglila diversa da quella del tuo account.
+      </p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <input aria-label="Nome per il Kindle" value={utente} onChange={(e) => setUtente(e.target.value)} placeholder="Nome" autoCapitalize="none" autoCorrect="off" spellCheck={false} style={campo} />
+        <input
+          aria-label="Password per il Kindle"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={chi.utente ? "Nuova password" : `Password (almeno ${PASSWORD_MIN})`}
+          autoComplete="new-password"
+          style={campo}
+        />
+        <button onClick={salva} disabled={salvo} style={{ minHeight: 44, padding: "0 14px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, color: C.text, fontSize: F.nota }}>
+          {chi.utente ? "Cambia" : "Crea"}
+        </button>
+      </div>
+      {stato && <p style={{ ...testo, color: stato.ok ? C.text : C.muted }}>{stato.frase}</p>}
+      {chi.utente && (
+        <p style={testo}>
+          Sul Kindle, in KOReader con un libro aperto: menu in alto, la chiave inglese, «Sincronizzare la posizione di lettura». In «Server
+          sincronizzazione personalizzato» lo stesso indirizzo del catalogo, col «:8099» (http://&lt;NAS&gt;:8099); poi «Registrati / Accedi», e «Accedi»
+          con «{chi.utente}» e la password scelta qui.
+          Il NAS dimentica la password: se la perdi, scegline un'altra qui.
+        </p>
+      )}
+    </div>
+  );
+}

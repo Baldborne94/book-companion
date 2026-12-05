@@ -89,6 +89,15 @@ Sul Kindle sbloccato, **KOReader** sfoglia la biblioteca e scarica i libri dal N
 - Su KOReader: menu in alto → 🔍 → **Catalogo OPDS** → **＋**, e come indirizzo `http://<indirizzo del NAS in casa>:8099/`. Tocca un libro e scegli dove salvarlo.
 - KOReader apre ePub, PDF e CBZ. I CBR non entrano nel catalogo: vanno prima convertiti in CBZ, dalla scheda o dalla Manutenzione.
 
+### Il punto di lettura condiviso
+
+KOReader e l'app si passano il punto di lettura attraverso il NAS, sulla stessa porta 8099: chiudi un libro sul Kindle e l'app lo riapre lì, e il contrario.
+
+- Nell'app: **Impostazioni → Il Kindle**, scegli un nome e una password. Il NAS tiene solo l'impronta della password, come la manda KOReader; se la perdi, scegline un'altra lì.
+- Su KOReader, con un libro aperto: menu in alto → 🔧 → **Sincronizzare la posizione di lettura** → **Server sincronizzazione personalizzato**: `http://<indirizzo del NAS in casa>:8099`. Poi **Registrati / Accedi** → **Accedi**, col nome e la password scelti nell'app.
+- Vale per i libri che il Kindle ha preso dal catalogo: l'app li riconosce dall'impronta del file, che calcola quando guarda il NAS. Il punto viaggia quando l'app sincronizza.
+- Le tabelle (`kosync_*`) le mette `supabase/schema.sql`, che il NAS riapplica a ogni avvio: dopo l'aggiornamento non c'è niente da fare a mano.
+
 ## Password dimenticata
 
 «Password dimenticata?» manda un'email, e sul NAS la posta non c'è. Si cambia da qui, mettendo la tua email e la nuova password:

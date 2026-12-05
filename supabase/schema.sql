@@ -181,3 +181,136 @@ create policy "file miei: elimino" on storage.objects
 -- toglie la tabella. Idempotente: si puo' rieseguire.
 -- ============================================================================
 drop table if exists public.google_refresh;
+
+-- ============================================================================
+-- IL PUNTO DI LETTURA CONDIVISO CON KOREADER (chiesto dal lettore: «sì vai,
+-- prepara il punto di lettura condiviso»). Il Kindle parla il protocollo della
+-- sincronizzazione di KOReader (kosync) con la porta di casa del NAS
+-- (nginx.conf, 8099), che lo traduce in queste funzioni; l'app legge e scrive
+-- le stesse righe come ogni altra tabella (lib/kosync.js). Rieseguibile.
+-- ============================================================================
+
+-- l'utente che il lettore scrive in KOReader, scelto nell'app: la chiave e'
+-- l'md5 della password, come la manda KOReader (la password non viaggia)
+create table if not exists public.kosync_utenti (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  utente text not null unique,
+  chiave text not null
+);
+alter table public.kosync_utenti enable row level security;
+drop policy if exists "kosync: il mio utente" on public.kosync_utenti;
+create policy "kosync: il mio utente" on public.kosync_utenti
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- di quale libro e' un documento di KOReader: l'impronta del file (l'md5 a
+-- campioni che KOReader calcola) la scrive l'app, che il file lo legge sul NAS
+create table if not exists public.kosync_documenti (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  documento text not null,
+  libro text not null,
+  peso bigint not null default 0,
+  primary key (user_id, documento)
+);
+alter table public.kosync_documenti enable row level security;
+drop policy if exists "kosync: i miei documenti" on public.kosync_documenti;
+create policy "kosync: i miei documenti" on public.kosync_documenti
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- l'ultimo punto di ogni documento, chiunque l'abbia scritto (il Kindle o
+-- l'app). L'ora e' sempre quella del database: due orologi non si confrontano
+create table if not exists public.kosync_progressi (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  documento text not null,
+  progresso text not null default '',
+  percentuale double precision not null default 0,
+  dispositivo text not null default '',
+  dispositivo_id text not null default '',
+  ora bigint not null default 0,
+  primary key (user_id, documento)
+);
+alter table public.kosync_progressi enable row level security;
+drop policy if exists "kosync: i miei punti" on public.kosync_progressi;
+create policy "kosync: i miei punti" on public.kosync_progressi
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+create or replace function public.kosync_ora() returns trigger
+language plpgsql as $$
+begin
+  new.ora := floor(extract(epoch from clock_timestamp()))::bigint;
+  return new;
+end $$;
+drop trigger if exists kosync_ora on public.kosync_progressi;
+create trigger kosync_ora before insert or update on public.kosync_progressi
+  for each row execute function public.kosync_ora();
+
+-- chi bussa: le intestazioni x-auth-user e x-auth-key di KOReader, che
+-- PostgREST passa in request.headers
+create or replace function public.kosync_chi() returns uuid
+language sql stable security definer set search_path = public as $$
+  select user_id from public.kosync_utenti
+  where utente = current_setting('request.headers', true)::json->>'x-auth-user'
+    and chiave = current_setting('request.headers', true)::json->>'x-auth-key'
+$$;
+revoke all on function public.kosync_chi() from public, anon, authenticated;
+
+-- GET /users/auth
+create or replace function public.kosync_auth() returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.kosync_chi() is null then
+    perform set_config('response.status', '401', true);
+    return json_build_object('message', 'Utente o password sbagliati');
+  end if;
+  return json_build_object('authorized', 'OK');
+end $$;
+
+-- GET /syncs/progress/<documento>: {} se non c'e' ancora un punto
+create or replace function public.kosync_get(document text) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  chi uuid := public.kosync_chi();
+  r public.kosync_progressi;
+begin
+  if chi is null then
+    perform set_config('response.status', '401', true);
+    return json_build_object('message', 'Utente o password sbagliati');
+  end if;
+  select * into r from public.kosync_progressi p where p.user_id = chi and p.documento = document;
+  if not found then return '{}'::json; end if;
+  return json_build_object('document', r.documento, 'progress', r.progresso, 'percentage', r.percentuale,
+    'device', r.dispositivo, 'device_id', r.dispositivo_id, 'timestamp', r.ora);
+end $$;
+
+-- PUT /syncs/progress: il corpo intero (un solo parametro json senza nome),
+-- cosi' un campo nuovo di KOReader non rompe la chiamata
+create or replace function public.kosync_put(json) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  chi uuid := public.kosync_chi();
+  d json := $1;
+  r public.kosync_progressi;
+begin
+  if chi is null then
+    perform set_config('response.status', '401', true);
+    return json_build_object('message', 'Utente o password sbagliati');
+  end if;
+  if coalesce(d->>'document', '') = '' or d->>'percentage' is null then
+    perform set_config('response.status', '400', true);
+    return json_build_object('message', 'Manca il documento o la percentuale');
+  end if;
+  insert into public.kosync_progressi as p (user_id, documento, progresso, percentuale, dispositivo, dispositivo_id)
+  values (chi, d->>'document', coalesce(d->>'progress', ''), (d->>'percentage')::double precision,
+          coalesce(d->>'device', ''), coalesce(d->>'device_id', ''))
+  on conflict (user_id, documento) do update set
+    progresso = excluded.progresso, percentuale = excluded.percentuale,
+    dispositivo = excluded.dispositivo, dispositivo_id = excluded.dispositivo_id
+  returning * into r;
+  return json_build_object('document', r.documento, 'timestamp', r.ora);
+end $$;
+
+grant execute on function public.kosync_auth() to anon;
+grant execute on function public.kosync_get(text) to anon;
+grant execute on function public.kosync_put(json) to anon;
+
+-- PostgREST rilegge lo schema: le funzioni nuove rispondono subito
+notify pgrst, 'reload schema';

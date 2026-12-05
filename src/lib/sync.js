@@ -33,8 +33,9 @@ import { leggiObiettivi, scriviObiettivi, fondiObiettivi } from "./obiettivo.js"
 import { leggiQuaderno, scriviQuaderno, fondiQuaderno } from "./quaderno.js";
 import { leggiDaPrendere, scriviDaPrendere, fondiDaPrendere } from "./daPrendere.js";
 import { aGruppi } from "./aGruppi.js";
-import { avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
+import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
+import { giroKoreader, posaPuntoKoreader, paginaDa, frammentoDi, impronteDaFare, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
 // `contaSpazio` viveva qui ed e' passata in `syncCore` con le altre
@@ -228,6 +229,111 @@ function localPrefs() {
   };
 }
 
+// IL PUNTO DI LETTURA DEL KINDLE (`kosync.js`): il Kindle scrive in
+// `kosync_progressi` dal NAS, l'app li' legge e scrive. La tabella delle
+// impronte si chiede solo per i documenti che servono, a lotti nell'indirizzo
+export const LOTTO_KOSYNC = 100;
+async function giroDelKindle(sb, uid) {
+  const libri = new Map(loadBooks().map((b) => [b.id, b]));
+  const errore = (r) => {
+    if (r?.error) throw r.error;
+    return r?.data || [];
+  };
+  const aLotti = async (colonna, valori) => {
+    const fuori = [];
+    for (let i = 0; i < valori.length; i += LOTTO_KOSYNC)
+      fuori.push(...errore(await sb.from("kosync_documenti").select("documento,libro,peso").eq("user_id", uid).in(colonna, valori.slice(i, i + LOTTO_KOSYNC))));
+    return fuori;
+  };
+  return giroKoreader({
+    leggiProgressi: async () =>
+      errore(await aPagine((da, a) => sb.from("kosync_progressi").select("documento,progresso,percentuale,dispositivo,dispositivo_id,ora").eq("user_id", uid).order("documento").range(da, a))),
+    documentiPer: async ({ documenti, libri: ids }) => {
+      const tutti = [...(await aLotti("documento", documenti)), ...(await aLotti("libro", ids))];
+      return [...new Map(tutti.map((d) => [d.documento, d])).values()];
+    },
+    scrivi: async (righe) => errore(await sb.from("kosync_progressi").upsert(righe.map((r) => ({ ...r, user_id: uid })), { onConflict: "user_id,documento" })),
+    qui: {
+      letturaAt: getLetturaAt,
+      esiste: (id) => libri.has(id),
+      applica: (id, riga) => applicaDalKindle(libri.get(id), riga),
+    },
+    dispositivo: dispositivo(),
+  });
+}
+
+// L'UTENTE DI KOREADER: uno per lettore, scelto nell'app. Un errore si
+// dice per quel che e': il nome di un altro, il NAS senza le tabelle
+export async function utenteKindle() {
+  if (!isSyncConfigured()) return { senza: "Serve la sincronizzazione: il punto passa dal NAS." };
+  const session = await getSession();
+  if (!session) return { senza: "Entra prima con la tua email (Sincronizza)." };
+  const sb = await getClient();
+  const { data, error } = await sb.from("kosync_utenti").select("utente").eq("user_id", session.user.id).maybeSingle();
+  if (error) return { senza: fraseKindle(error) };
+  return { utente: data?.utente || "" };
+}
+export async function salvaUtenteKindle(utente, password) {
+  const male = controllaUtenteKindle(utente, password);
+  if (male) return { ok: false, frase: male };
+  const session = await getSession();
+  if (!session) return { ok: false, frase: "Entra prima con la tua email (Sincronizza)." };
+  const sb = await getClient();
+  const nome = String(utente).trim();
+  const { error } = await sb.from("kosync_utenti").upsert({ user_id: session.user.id, utente: nome, chiave: chiaveKindle(password) }, { onConflict: "user_id" });
+  if (error) return { ok: false, frase: fraseKindle(error) };
+  return { ok: true, utente: nome };
+}
+function fraseKindle(e) {
+  if (e?.code === "23505") return "Questo nome è già preso: scegline un altro.";
+  if (e?.code === "42P01" || e?.code === "PGRST205" || /kosync_/.test(e?.message || "")) return "Il NAS non ha ancora il punto di lettura condiviso: aggiorna il NAS (si aggiorna da solo ogni ora).";
+  return spiegaSync(e);
+}
+
+// LE IMPRONTE DEI FILE DEL NAS, dal giro del NAS: KOReader riconosce un
+// libro dall'md5 dei suoi campioni, e l'app la scrive accanto al libro. Si
+// decide sulla tabella (due dispositivi non rifanno lo stesso lavoro), un
+// file che non risponde e' di quel file
+export async function impronteDelNas(sulNas, urlDi) {
+  if (!isSyncConfigured()) return 0;
+  const session = await getSession();
+  if (!session) return 0;
+  const sb = await getClient();
+  const uid = session.user.id;
+  const lette = await aPagine((da, a) => sb.from("kosync_documenti").select("libro,peso,documento").eq("user_id", uid).order("documento").range(da, a));
+  if (lette.error) return 0;
+  const fatte = new Set(lette.data.map((d) => fattaDi(d.libro, d.peso)));
+  const nuove = [];
+  for (const f of impronteDaFare(sulNas, fatte)) {
+    try {
+      nuove.push({ user_id: uid, documento: await improntaSulNas(urlDi(f.pezzi), f.peso), libro: f.id, peso: f.peso });
+    } catch {
+      /* il giro dopo riprova */
+    }
+  }
+  for (let i = 0; i < nuove.length; i += LOTTO_KOSYNC) await sb.from("kosync_documenti").upsert(nuove.slice(i, i + LOTTO_KOSYNC), { onConflict: "user_id,documento" });
+  return nuove.length;
+}
+
+// il punto del Kindle sul libro di qui: la pagina nei PDF e nei fumetti, e
+// negli ePub l'xpointer che aspetta l'apertura (solo li' c'e' il capitolo su
+// cui tradurlo). L'ora della lettura e' quella del Kindle: la lettura di qui
+// piu' nuova di lei vince, come fra due dispositivi dell'app
+function applicaDalKindle(libro, riga) {
+  const pct = Math.min(1, Math.max(0, Number(riga.percentuale) || 0));
+  if (libro.format === "epub") {
+    if (!frammentoDi(riga.progresso)) throw new Error("xpointer");
+    posaPuntoKoreader(libro.id, { xp: riga.progresso, percentuale: pct, dispositivo: riga.dispositivo || "", ora: riga.ora, documento: riga.documento });
+  } else {
+    const pagina = paginaDa(riga.progresso);
+    if (!pagina) throw new Error("pagina");
+    setCfi(libro.id, String(pagina));
+  }
+  setProgress(libro.id, pct);
+  if (pct > 0 && getStatus(libro.id) === "unread") setStatus(libro.id, "reading");
+  posaLettura(libro.id, riga.ora * 1000);
+}
+
 export async function syncNow({ onProgress, onLibri } = {}) {
   if (!isSyncConfigured()) return { skipped: "non configurata" };
   const sb = await getClient();
@@ -235,6 +341,15 @@ export async function syncNow({ onProgress, onLibri } = {}) {
   if (!session) return { skipped: "non connesso" };
   const uid = session.user.id;
   const say = (m) => onProgress?.(m);
+  // il Kindle prima di tutto: un punto preso da li' parte con la sua scheda
+  // in questo stesso giro. Un intoppo (o un server senza le sue tabelle)
+  // tace: il resto della sincronizzazione non aspetta
+  let kindle = null;
+  try {
+    kindle = await giroDelKindle(sb, uid);
+  } catch {
+    /* il giro dopo riprova */
+  }
   say("Leggo la biblioteca…");
   const books = loadBooks();
   const localRows = books.map((b) =>
@@ -663,6 +778,7 @@ export async function syncNow({ onProgress, onLibri } = {}) {
   });
   return {
     racconto,
+    kindle,
     pushed: push.length,
     pulled: pull.length,
     removed: removeLocal.length,

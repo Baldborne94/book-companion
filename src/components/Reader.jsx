@@ -7,7 +7,8 @@ import { getAux, putAux, getFile } from "../lib/bookStore.js";
 import {
   getCfi, setCfi, getMarks, getHighlights, cambiaSegnalibri, cambiaEvidenziazioni, aggiungi, togli, aggiorna,
 } from "../lib/annotations.js";
-import { getProgress, setProgress, setStatus, getStatus, loadBooks } from "../lib/library.js";
+import { getProgress, setProgress, setStatus, getStatus, loadBooks, getLetturaAt } from "../lib/library.js";
+import { segnaPerKoreader, xpointerDaCfi, cfiDaXpointer, puntoKoreader, dimenticaPuntoKoreader, improntaDelFile, suturePer } from "../lib/kosync.js";
 // il tetto alle schede tenute da parte sta col resto della cache, o le
 // due copie prenderebbero strade diverse
 import { leggiSchede, scriviSchede, riponi, tocca, daTenere, MAX_SCHEDE } from "../lib/schedeCache.js";
@@ -191,6 +192,10 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   // trascinamento e dalla pressione lunga
   const asideRef = useRef(null);
   const epubRef = useRef(null);
+  const ePubCFI = useRef(null);
+  // il file di qui per il Kindle: la sua impronta e, se e' ricucito, le
+  // suture (`cucitureDi`); null finche' non si sa
+  const fileKindle = useRef(null);
   const rendRef = useRef(null);
   const saveTimer = useRef(null);
   const turnRef = useRef(() => {});
@@ -548,6 +553,20 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     if (segnoDaTenere.current) return;
     if (s.cfi) setCfi(book.id, s.cfi);
     setProgress(book.id, s.progress || 0);
+    // e per il Kindle, nella sua lingua (`kosync.js`): parte col giro della
+    // sincronizzazione. Un capitolo che non si traduce non manda niente, e
+    // nemmeno un file che non si sa ancora se e' ricucito: il punto detto
+    // coi capitoli sbagliati portava il Kindle altrove
+    try {
+      const eb = epubRef.current;
+      const k = fileKindle.current;
+      const CFI = ePubCFI.current;
+      const xp = k && s.cfi && eb?.spine && CFI ? xpointerDaCfi(eb, s.cfi, CFI) : null;
+      const originale = xp && k.mappa ? xpointerDaCfi(eb, s.cfi, CFI, k.mappa) : null;
+      if (xp) segnaPerKoreader(book.id, { progresso: xp, percentuale: s.progress || 0, originale, impronta: k.impronta });
+    } catch {
+      /* il punto di qui vale lo stesso */
+    }
   }, [book.id]);
 
   const handleClose = useCallback(() => {
@@ -1160,6 +1179,34 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         // `catch` del `display`, che sta dentro `makeRendition`.
         const s = ultimoSegnalibro(getMarks(book.id));
         ripiego.current = s && cfiLeggibile(ePub.CFI, s) ? s : null;
+        ePubCFI.current = ePub.CFI;
+        // IL FILE DEL KINDLE E' QUELLO DEL NAS, mai ricucito: se il file di
+        // qui lo e' (e non e' lo stesso file, che il NAS puo' avere preso
+        // dall'app), i capitoli di KOReader sono quelli di prima
+        fileKindle.current = null;
+        const suFile = Promise.all([improntaDelFile(blob), import("../lib/unisciEpub.js").then((m) => m.cucitureDi(blob))])
+          .then(([impronta, mappa]) => {
+            const f = { impronta, mappa };
+            if (!dead) fileKindle.current = f;
+            return f;
+          })
+          .catch(() => null);
+        // IL PUNTO DEL KINDLE (`kosync.js`), se e' piu' nuovo della lettura
+        // di qui: l'xpointer si traduce sul suo capitolo, con un tetto. Si
+        // dice sempre da dove si riprende, e se non si ritrova
+        const dalKindle = !startCfi && puntoKoreader(book.id, getLetturaAt(book.id));
+        if (dalKindle) {
+          dimenticaPuntoKoreader(book.id);
+          const f = await conAttesa(suFile, ATTESA).catch(() => null);
+          const mappa = suturePer(f, dalKindle.documento);
+          const t = await conAttesa(cfiDaXpointer(eb, dalKindle.xp, ePub.CFI, mappa), ATTESA).catch(() => null);
+          if (dead) return;
+          const da = dalKindle.dispositivo || "Kindle";
+          if (t?.cfi && cfiLeggibile(ePub.CFI, t.cfi)) {
+            live.current.cfi = t.cfi;
+            notify?.(t.vicino ? `Riprendo vicino al punto raggiunto su ${da}` : `Riprendo dal punto raggiunto su ${da}`);
+          } else notify?.(`Il punto raggiunto su ${da} non si ritrova in questo libro: riprendo da quello di qui`);
+        }
         // il segno si controlla PRIMA di darlo a epub.js: uno storto non si
         // puo' prendere, si puo' solo non consegnare (vedi `cfiLeggibile`)
         if (live.current.cfi && !cfiLeggibile(ePub.CFI, live.current.cfi)) {
