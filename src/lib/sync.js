@@ -35,7 +35,7 @@ import { leggiDaPrendere, scriviDaPrendere, fondiDaPrendere } from "./daPrendere
 import { aGruppi } from "./aGruppi.js";
 import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
-import { giroKoreader, posaPuntoKoreader, paginaDa, frammentoDi, impronteDaFare, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
+import { giroKoreader, posaPuntoKoreader, paginaDa, frammentoDi, impronteDaFare, IMPRONTE_PER_GIRO, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
 // `contaSpazio` viveva qui ed e' passata in `syncCore` con le altre
@@ -304,7 +304,7 @@ export async function impronteDelNas(sulNas, urlDi) {
   if (lette.error) return 0;
   const fatte = new Set(lette.data.map((d) => fattaDi(d.libro, d.peso)));
   const nuove = [];
-  for (const f of impronteDaFare(sulNas, fatte)) {
+  for (const f of impronteDaFare(sulNas, fatte, IMPRONTE_PER_GIRO, getLetturaAt)) {
     try {
       nuove.push({ user_id: uid, documento: await improntaSulNas(urlDi(f.pezzi), f.peso), libro: f.id, peso: f.peso });
     } catch {

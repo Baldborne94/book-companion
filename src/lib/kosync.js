@@ -127,19 +127,20 @@ export async function improntaSulNas(url, peso, { chiedi = globalThis.fetch } = 
 
 // i libri del NAS senza impronta per il loro peso di adesso (un file
 // cambiato e' un altro documento per KOReader): solo i formati che KOReader
-// apre, al piu' `quanti` per giro. `fatte` sono le coppie «libro|peso»
+// apre, al piu' `quanti` per giro, prima i letti da poco (`letto`: l'ora
+// della lettura), perche' il punto di un libro aspetta la sua impronta e una
+// biblioteca intera sono ore di giri. `fatte` sono le coppie «libro|peso»
 export const IMPRONTE_PER_GIRO = 300;
 const DA_KOREADER = /\.(epub|pdf|cbz)$/i;
 export const fattaDi = (id, peso) => `${id}|${peso}`;
-export function impronteDaFare(sulNas = {}, fatte = new Set(), quanti = IMPRONTE_PER_GIRO) {
+export function impronteDaFare(sulNas = {}, fatte = new Set(), quanti = IMPRONTE_PER_GIRO, letto = () => 0) {
   const fuori = [];
   for (const [id, v] of Object.entries(sulNas)) {
     if (!v?.pezzi?.length || !(v.byte > 0) || !DA_KOREADER.test(v.pezzi.at(-1))) continue;
     if (fatte.has(fattaDi(id, v.byte))) continue;
-    fuori.push({ id, pezzi: v.pezzi, peso: v.byte });
-    if (fuori.length >= quanti) break;
+    fuori.push({ id, pezzi: v.pezzi, peso: v.byte, letto: letto(id) || 0 });
   }
-  return fuori;
+  return fuori.sort((a, b) => b.letto - a.letto).slice(0, quanti).map(({ letto: _, ...f }) => f);
 }
 
 // --- l'xpointer di crengine ---

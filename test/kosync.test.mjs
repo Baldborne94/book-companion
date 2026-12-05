@@ -90,6 +90,9 @@ export default async (t0) => {
   t.eq("un'impronta per un altro peso non conta", impronteDaFare(sulNas, new Set([fattaDi("a", 10), fattaDi("c", 99)])).map((f) => f.id), ["c", "d"]);
   t.eq("al piu' tante per giro", impronteDaFare(sulNas, new Set(), 2).length, 2);
   t.c("il tetto c'e'", IMPRONTE_PER_GIRO > 0);
+  const letti = { d: 300, c: 100 };
+  t.eq("prima i letti da poco: il loro punto aspetta l'impronta", impronteDaFare(sulNas, new Set(), 2, (id) => letti[id]).map((f) => f.id), ["d", "c"]);
+  t.eq("la fila non porta l'ora della lettura", Object.keys(impronteDaFare(sulNas, new Set(), 1, (id) => letti[id])[0]).sort(), ["id", "peso", "pezzi"]);
 
   // --- il carattere di crengine ---
   t.eq("le corse di spazi contano uno", aCrengine("a  \n b", 5), 2);
