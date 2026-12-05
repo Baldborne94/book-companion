@@ -1958,9 +1958,10 @@ export default function App() {
       /* il Kindle trova il catalogo di prima */
     }
     // e le impronte con cui KOReader riconosce i libri, per il punto di
-    // lettura condiviso (`kosync.js`)
+    // lettura condiviso (`kosync.js`): i punti che aspettavano un'impronta
+    // nuova partono subito, non alla prossima sincronizzazione
     try {
-      await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi));
+      if (await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi))) runSync.current(true);
     } catch {
       /* il giro dopo riprova */
     }
