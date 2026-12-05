@@ -174,9 +174,12 @@ function parole(s) {
 }
 // «The Children of Húrin with illustrations by Alan Lee»: l'illustratore e'
 // un pezzo a se', come quel che sta dopo i due punti
+// il punto di una sigla o di un'iniziale («B.P.R.D. Omnibus v01», «J. R. R.
+// Tolkien») non chiude un pezzo: «Omnibus v01» da solo copriva il
+// Witchfinder Omnibus v01
 const pezziDi = (titolo) => {
   const tutti = String(titolo || "")
-    .split(/\s*[:()[\]]\s*|\s+-\s+|\.\s+|\s+(?:with\s+)?illustrat\w*\s+by\s+/i)
+    .split(/\s*[:()[\]]\s*|\s+-\s+|(?<!(?:^|[\s.])\p{L})\.\s+|\s+(?:with\s+)?illustrat\w*\s+by\s+/iu)
     .map(parole)
     .filter((p) => p.length);
   return tutti.filter((p) => p.length >= 2 || (p[0] || "").length >= 6);

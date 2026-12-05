@@ -329,6 +329,25 @@ export default async (t) => {
   t.eq("B.P.R.D. Omnibus v08 trova il suo file", diB.b8, 18);
   t.eq("B.P.R.D. - 1946-1948 trova il suo file", diB.b46, 16);
   t.eq("i B.P.R.D. senza scheda restano senza scheda", bprd.senzaScheda.map((f) => f.byte).sort().join(), "13,15");
+  // dal rapporto del 5 dicembre: i due «Sir Edward Grey, Witchfinder Omnibus»
+  // detti altre edizioni dei «B.P.R.D. Omnibus» v01 e v02. Il punto della
+  // sigla spezzava il titolo («B.P.R.D» e «Omnibus v01»), e il pezzo
+  // «Omnibus v01» da solo copriva ogni omnibus col suo numero
+  const witch = controllaDisco(
+    [
+      { id: "o1", title: "B.P.R.D. Omnibus v01", author: "Mike Mignola", saga: "Hellboy", series: "B.P.R.D. Omnibus", sagaOrder: 5, tipo: "fumetti" },
+      { id: "o2", title: "B.P.R.D. Omnibus v02", author: "Mike Mignola", saga: "Hellboy", series: "B.P.R.D. Omnibus", sagaOrder: 6, tipo: "fumetti" },
+    ],
+    [
+      fv("Fumetti/Hellboy/B.P.R.D. Omnibus/B.P.R.D. Omnibus v01 (2022) (digital) (Son of Ultron-Empire).cbz", 1),
+      fv("Fumetti/Hellboy/B.P.R.D. Omnibus/B.P.R.D. Omnibus v02 (2022) (digital) (Son of Ultron-Empire).cbz", 2),
+      fv("Fumetti/Hellboy/Witchfinder Omnibus/Sir Edward Grey, Witchfinder Omnibus v01 (2019) (digital) (Son of Ultron-Empire).cbz", 3),
+      fv("Fumetti/Hellboy/Witchfinder Omnibus/Sir Edward Grey, Witchfinder Omnibus v02 (2021) (digital) (Son of Ultron-Empire).cbz", 4),
+    ],
+    { tipoDi: () => "fumetti" }
+  );
+  t.c("un Witchfinder Omnibus non e' un'altra edizione del B.P.R.D. Omnibus con lo stesso numero", !witch.altreEdizioni.length && witch.senzaScheda.map((f) => f.byte).sort().join() === "3,4", rapportoDisco(witch));
+  t.eq("…e i B.P.R.D. Omnibus restano dei loro file", [...witch.aPosto, ...witch.daSpostare].map((x) => `${x.libro.id}:${x.file.byte}`).sort().join(), "o1:1,o2:2");
   // dal rapporto dopo: la scheda col nome della copia di Drive («v02-0053»)
   // e il file col nome vero («v02 (2022) …») sono lo stesso volume; un
   // intervallo di anni o di capitoli non e' una copia
