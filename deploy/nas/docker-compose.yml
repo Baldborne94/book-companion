@@ -41,6 +41,20 @@ services:
       - tailscale
     restart: unless-stopped
 
+  # IL KINDLE DALLA RETE DI CASA: KOReader sul Kindle sbloccato non entra in
+  # Tailscale, e legge il catalogo che l'app scrive (`_Kindle`) da
+  # http://<NAS>:8099/. La stessa immagine dell'app, che ha gia' il server
+  # della 8099 (nginx.conf: solo catalogo e libri, solo GET), con la
+  # Biblioteca in SOLA LETTURA anche sul disco. Un servizio a se': se la porta
+  # fosse occupata si ferma lui, non l'app. Un'altra porta: KINDLE_PORTA nel .env.
+  kindle:
+    image: ghcr.io/baldborne94/book-companion-app:latest
+    ports:
+      - "${KINDLE_PORTA:-8099}:8099"
+    volumes:
+      - ${BIBLIOTECA_PATH}:/libri/book-companion:ro
+    restart: unless-stopped
+
   # --- Supabase: solo i pezzi che l'app usa (database, accesso, file) ---
   # Immagini e impostazioni dal self-hosting ufficiale (supabase/docker).
 
