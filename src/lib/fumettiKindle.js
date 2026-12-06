@@ -56,6 +56,43 @@ export function fumettiDaCopiare(sulNas = {}, lassu = new Map(), { letto = () =>
   return fuori.sort((a, b) => b.letto - a.letto || via(a).localeCompare(via(b), "it", { numeric: true })).map(({ letto: _, ...f }) => f);
 }
 
+// SOLO LE SERIE CHE STAI LEGGENDO (chiesto dal lettore davanti a 1042
+// fumetti da preparare: «analizza la serie che sto leggendo e fai solo
+// quella»): di ogni volume in lettura, lui e i volumi della stessa raccolta
+// (e della stessa serie, se lui ne ha una) non letti ne' abbandonati, dal suo
+// numero in poi. Un volume in lettura senza raccolta e' solo se stesso.
+// Si decide sullo stato di adesso: finita una serie, il tasto passa alla dopo.
+const chiaro = (s) => String(s || "").trim().toLowerCase();
+const CHIUSI = new Set(["read", "abandoned"]);
+export function serieInLettura(libri = [], stato = () => "unread") {
+  const gruppi = new Map();
+  for (const r of libri) {
+    if (stato(r.id) !== "reading") continue;
+    const saga = chiaro(r.saga);
+    if (!saga) {
+      gruppi.set(`#${r.id}`, { nome: String(r.title || "").trim(), ids: new Set([r.id]) });
+      continue;
+    }
+    const serie = chiaro(r.series);
+    const k = `${saga}|${serie}`;
+    const da = Number.isFinite(r.sagaOrder) ? r.sagaOrder : null;
+    const g = gruppi.get(k) || { nome: [String(r.saga).trim(), serie && serie !== saga ? String(r.series).trim() : ""].filter(Boolean).join(" · "), ids: new Set(), da };
+    if (da != null && (g.da == null || da < g.da)) g.da = da;
+    g.ids.add(r.id);
+    gruppi.set(k, g);
+  }
+  for (const [k, g] of gruppi) {
+    if (k.startsWith("#")) continue;
+    const [saga, serie] = k.split("|");
+    for (const b of libri) {
+      if (chiaro(b.saga) !== saga || (serie && chiaro(b.series) !== serie) || CHIUSI.has(stato(b.id))) continue;
+      if (g.da != null && Number.isFinite(b.sagaOrder) && b.sagaOrder < g.da) continue;
+      g.ids.add(b.id);
+    }
+  }
+  return [...gruppi.values()].map(({ nome, ids }) => ({ nome, ids }));
+}
+
 // le copie che non servono piu': di un'altra ricetta, di un peso che
 // l'originale non ha piu', di un libro che il NAS non ha piu'
 export function copieVecchie(elenco = [], sulNas = {}) {
@@ -135,5 +172,8 @@ export function fraseCopie({ fatte = 0, falliti = [], fermato = false, chiuso = 
   if (fermato) parti.push("fermato: il resto riparte dal tasto");
   return parti.length ? `${parti.join(" · ")}.` : "Nessun fumetto da preparare.";
 }
+
+export const fraseInLettura = (gruppi) =>
+  `Le serie che stai leggendo: ${gruppi.map((g) => (g.n === 1 ? `${g.nome} (un volume)` : `${g.nome} (${g.n} volumi)`)).join(", ")}.`;
 
 export const fraseDaCopiare = (n) => (n === 1 ? "Un fumetto del NAS non è ancora pronto per il Kindle." : `${n} fumetti del NAS non sono ancora pronti per il Kindle.`);

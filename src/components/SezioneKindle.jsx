@@ -3,7 +3,7 @@ import { C, F, R } from "../data/constants.js";
 import { utenteKindle, salvaUtenteKindle } from "../lib/sync.js";
 import { PASSWORD_MIN, ultimiDalKindle, ultimoDalKindle, fraseUltimoDalKindle } from "../lib/kosync.js";
 import { loadBooks } from "../lib/library.js";
-import { fraseDaCopiare } from "../lib/fumettiKindle.js";
+import { fraseDaCopiare, fraseInLettura } from "../lib/fumettiKindle.js";
 
 // IL PUNTO DI LETTURA CONDIVISO COL KINDLE (`lib/kosync.js`): l'utente con
 // cui KOReader entra nel NAS. La password si scrive qui e se ne va: il NAS
@@ -27,11 +27,11 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
       vivo = false;
     };
   }, [contaCopie, copio]);
-  async function copia() {
+  async function copia(soloLettura) {
     if (copio) return;
     setCopio(true);
     try {
-      await onCopie?.();
+      await onCopie?.({ soloLettura });
     } finally {
       setCopio(false);
     }
@@ -78,15 +78,36 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
   const campo = { minHeight: 44, padding: "0 12px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontSize: F.nota, flex: "1 1 180px", minWidth: 0 };
   // I FUMETTI ADATTI: la copia per il Kindle di ogni fumetto del NAS. Il tasto
   // c'e' solo se ce n'e' da fare; il lavoro va nella barra in basso
-  const fumetti = daCopiare > 0 && (
+  // prima le serie che stai leggendo (chiesto dal lettore davanti a 1042
+  // fumetti): un tasto per loro, e tutti gli altri dietro un tasto piccolo
+  const tutti = daCopiare?.tutti || 0;
+  const lettura = daCopiare?.lettura || 0;
+  const tasto = { alignSelf: "flex-start", minHeight: 44, padding: "0 14px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, color: C.text, fontSize: F.nota };
+  const fumetti = tutti > 0 && (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <p style={testo}>
-        {fraseDaCopiare(daCopiare)} La copia ha le tavole senza i bordi bianchi, alla misura del Paperwhite e in grigio: si sfoglia più svelta, e anche i
-        CBR arrivano sul Kindle. Il catalogo offre la copia, l'originale resta dov'è.
+        {fraseDaCopiare(tutti)} La copia ha le tavole senza i bordi bianchi, alla misura del Paperwhite e in grigio: si sfoglia più svelta, e anche i CBR
+        arrivano sul Kindle. Il catalogo offre la copia, l'originale resta dov'è.
       </p>
-      <button onClick={copia} disabled={copio} style={{ alignSelf: "flex-start", minHeight: 44, padding: "0 14px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, color: C.text, fontSize: F.nota }}>
-        {copio ? "Preparo i fumetti…" : daCopiare === 1 ? "📚 Prepara il fumetto per il Kindle" : `📚 Prepara i ${daCopiare} fumetti per il Kindle`}
-      </button>
+      {lettura > 0 && <p style={testo}>{fraseInLettura(daCopiare.gruppi)}</p>}
+      {copio ? (
+        <button disabled style={tasto}>
+          Preparo i fumetti…
+        </button>
+      ) : (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {lettura > 0 && (
+            <button onClick={() => copia(true)} style={tasto}>
+              {lettura === 1 ? "📚 Prepara il volume che stai leggendo" : `📚 Prepara i ${lettura} volumi che stai leggendo`}
+            </button>
+          )}
+          {tutti > lettura && (
+            <button onClick={() => copia(false)} style={{ ...tasto, color: C.muted }}>
+              {tutti === 1 ? "Prepara il fumetto" : `Prepara tutti i ${tutti}`}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
   const colonna = { marginTop: 6, display: "flex", flexDirection: "column", gap: 10 };

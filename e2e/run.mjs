@@ -1136,7 +1136,8 @@ const SCENE = [
       const nas = await avviaNas(PORTA_NAS, { file: { "book-companion/Libri/La nebbia.epub": await epub(), "book-companion/Fumetti/Racconti/Racconti 01.cbz": await fumetto() } });
       try {
         const libri = [{ id: "nb", title: "La nebbia", author: "Autore di Prova", fileType: "epub", fileTolto: true, addedAt: 1 }];
-        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+        // il secondo volume e' in lettura: la sua serie si prepara per prima
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_status_r2", "reading"));` });
         const { p } = d;
         await p.goto(URL_APP);
         await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
@@ -1192,7 +1193,8 @@ const SCENE = [
           { id: "r1", title: "Racconti 01", saga: "Racconti", sagaOrder: 1, fileType: "cbz", fileTolto: true, addedAt: 1 },
           { id: "r2", title: "Racconti 02", saga: "Racconti", sagaOrder: 2, fileType: "cbr", fileTolto: true, addedAt: 2 },
         ];
-        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+        // il secondo volume e' in lettura: la sua serie si prepara per prima
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_status_r2", "reading"));` });
         const { p } = d;
         await p.goto(URL_APP);
         await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
@@ -1209,12 +1211,33 @@ const SCENE = [
         await p.keyboard.press("Escape");
         await p.goto(URL_APP);
         await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
-        const tasto = p.getByRole("button", { name: "📚 Prepara i 2 fumetti per il Kindle" });
+        // prima solo la serie che stai leggendo (chiesto dal lettore davanti
+        // a 1042 fumetti): il volume in lettura, non quello prima di lui
+        await p.getByText("Le serie che stai leggendo: Racconti (un volume).").waitFor({ timeout: 10000 });
+        const soloLettura = p.getByRole("button", { name: "📚 Prepara il volume che stai leggendo" });
+        await soloLettura.click();
+        await finche(() => testoAvviso(p, /^📚 .*pront[oi] per il Kindle|copiare|Nessun fumetto/), 30000, "la copia della serie in lettura non si fa");
+        const copieDi = () => Object.keys(file).filter((k) => k.startsWith("book-companion/_Kindle/fumetti/")).sort();
+        const atteso = [`book-companion/_Kindle/fumetti/r1_${cbz.length}_k1.cbz`, `book-companion/_Kindle/fumetti/r2_${cbr.length}_k1.cbz`];
+        if (copieDi().join() !== atteso[1]) throw new Error(`le copie della serie in lettura: ${copieDi().join()}`);
+        // se tutto quel che resta e' in lettura, il tasto piccolo non lo ripete
+        await p.keyboard.press("Escape");
+        await p.evaluate(() => localStorage.setItem("bc_status_r1", "reading"));
+        await p.goto(URL_APP);
+        await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+        await p.getByRole("button", { name: "📚 Prepara il volume che stai leggendo" }).waitFor({ timeout: 10000 });
+        if (await p.getByRole("button", { name: /^Prepara (il fumetto|tutti)/ }).count()) throw new Error("il tasto di tutti ripete quello della serie in lettura");
+        // poi gli altri, dal tasto piccolo
+        await p.keyboard.press("Escape");
+        await p.evaluate(() => localStorage.setItem("bc_status_r1", "unread"));
+        await p.goto(URL_APP);
+        await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+        const tasto = p.getByRole("button", { name: "Prepara il fumetto" });
         await tasto.waitFor({ timeout: 10000 });
+        if (await p.getByRole("button", { name: /stai leggendo/ }).count()) throw new Error("il tasto della serie in lettura resta a serie pronta");
         await tasto.click();
         const fatto = await finche(() => testoAvviso(p, /^📚 .*pront[oi] per il Kindle|copiare|Nessun fumetto/), 30000, "le copie per il Kindle non si fanno");
-        const copie = Object.keys(file).filter((k) => k.startsWith("book-companion/_Kindle/fumetti/")).sort();
-        const atteso = [`book-companion/_Kindle/fumetti/r1_${cbz.length}_k1.cbz`, `book-companion/_Kindle/fumetti/r2_${cbr.length}_k1.cbz`];
+        const copie = copieDi();
         if (copie.join() !== atteso.join()) throw new Error(`le copie lassu': ${copie.join()}`);
         if (!file["book-companion/_Eliminati/_Kindle/fumetti/r1_1_k1.cbz"]) throw new Error("la copia vecchia non va in _Eliminati");
         const copia = await JSZip.loadAsync(file[atteso[0]]);
@@ -1256,7 +1279,7 @@ const SCENE = [
         await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
         await p.getByRole("heading", { name: "Il Kindle" }).waitFor({ timeout: 5000 });
         await p.waitForTimeout(800);
-        if (await p.getByRole("button", { name: /Prepara .*per il Kindle/ }).count()) throw new Error("il tasto resta dopo le copie");
+        if (await p.getByRole("button", { name: /^(📚 )?Prepara / }).count()) throw new Error("il tasto resta dopo le copie");
         const visti = nas.viste.length;
         await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
         await finche(() => nas.viste.slice(visti).some((v) => v.includes("_Kindle/index.xml") || v.startsWith("GET /libri/book-companion/_Kindle/fumetti/")), 10000, "il NAS non si riguarda");
@@ -1281,7 +1304,8 @@ const SCENE = [
       const nas = await avviaNas(PORTA_NAS, { file: { "book-companion/Libri/La nebbia.epub": await epub() } });
       try {
         const libri = [{ id: "nb", title: "La nebbia", author: "Autore di Prova", fileType: "epub", fileTolto: true, addedAt: 1 }];
-        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+        // il secondo volume e' in lettura: la sua serie si prepara per prima
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_status_r2", "reading"));` });
         const { p } = d;
         // /config.js come lo scrive deploy/nas/config.sh
         await p.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body: `window.__BC_CONFIG__ = { libri: "http://localhost:${PORTA_NAS}/libri/" };` }));
@@ -1318,7 +1342,8 @@ const SCENE = [
           { id: "k12", title: "Kingdom v12", saga: "Kingdom", sagaOrder: 12, fileType: "cbz", tipo: "manga", fileTolto: true, addedAt: 1 },
           { id: "nb", title: "La nebbia", author: "Autore di Prova", fileType: "epub", fileTolto: true, addedAt: 2 },
         ];
-        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+        // il secondo volume e' in lettura: la sua serie si prepara per prima
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_status_r2", "reading"));` });
         const { p } = d;
         await p.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body: `window.__BC_CONFIG__ = { libri: "http://localhost:${PORTA_NAS}/libri/" };` }));
         await p.goto(`${URL_APP}?apri=libreria`);
@@ -1380,7 +1405,8 @@ const SCENE = [
           { id: "nb", title: "La nebbia", author: "Autore di Prova", fileType: "epub", fileTolto: true, addedAt: 2 },
           { id: "du", title: "Dune", author: "Autore di Prova", fileType: "epub", fileTolto: true, addedAt: 3 },
         ];
-        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+        // il secondo volume e' in lettura: la sua serie si prepara per prima
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_status_r2", "reading"));` });
         const { p } = d;
         // dal contesto: il service worker, quando prende la pagina, chiede
         // config.js per conto suo, e la rotta della sola pagina non lo vede
@@ -1450,7 +1476,8 @@ const SCENE = [
           { id: "fe", title: "The Final Empire", saga: "Cosmere", series: "Mistborn: Era One", fileType: "epub", fileTolto: true, addedAt: 1 },
           { id: "hr", title: "Horus Rising", saga: "Warhammer 40K", series: "The Horus Heresy", fileType: "epub", fileTolto: true, addedAt: 2 },
         ];
-        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+        // il secondo volume e' in lettura: la sua serie si prepara per prima
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_status_r2", "reading"));` });
         const { p } = d;
         await d.ctx.route("**/config.js", (r) => r.fulfill({ contentType: "application/javascript", body: `window.__BC_CONFIG__ = { libri: "http://localhost:${PORTA_NAS}/libri/" };` }));
         await p.goto(URL_APP);
