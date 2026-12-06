@@ -66,6 +66,8 @@ import SezioneKindle from "./components/SezioneKindle.jsx";
 import { copieLassu, conLeCopie, copieVecchie, fumettiDaCopiare, copiaTutti, fraseCopie, serieInLettura, CARTELLA_COPIE } from "./lib/fumettiKindle.js";
 // quanto aspetta un libro preso dal NAS di essere entrato, prima di non aprirsi piu' da solo
 const APRI_DAL_NAS_ENTRO = 120_000;
+// quanto un lavoro sul NAS aspetta il giro che lo guarda (`aspettaIlGiroDelNas`)
+const ATTESA_NAS = 10 * 60_000;
 // la versione nuova: i tentativi di questa apertura (per non ricaricare in
 // tondo), e per quanto valgono
 const SW_PROVATO = "bc_sw_provato";
@@ -1929,6 +1931,23 @@ export default function App() {
       nasInGiro.current = false;
     }
   }
+  // UN LAVORO CHIESTO MENTRE IL NAS SI GUARDA (`allineaColNas`, che all'avvio
+  // parte da solo e senza barra): aspetta che il giro finisca, e intanto lo
+  // dice nella barra, da dove si ferma (il lettore: «non vedo nessuna barra»,
+  // davanti a «Sto già lavorando sul NAS… fermalo dalla barra in basso»).
+  // Un'attesa ha un tetto: oltre `ATTESA_NAS` il NAS resta al suo giro.
+  async function aspettaIlGiroDelNas(cosa, vivo) {
+    if (!nasInGiro.current) return true;
+    setHdd({ cosa, attesa: "aspetto che il NAS finisca di guardare cosa c'è" });
+    const fine = Date.now() + ATTESA_NAS;
+    while (nasInGiro.current && vivo() && Date.now() < fine) await new Promise((ok) => setTimeout(ok, 500));
+    if (!vivo()) return false;
+    if (nasInGiro.current) {
+      notify("Il NAS sta ancora guardando cosa c'è: riprova fra qualche minuto");
+      return false;
+    }
+    return true;
+  }
   // IL CATALOGO DEL KINDLE (`catalogoKindle.js`): a ogni giro del NAS le
   // pagine che KOReader sfoglia si rifanno sulla biblioteca di adesso, e si
   // scrivono lassu' solo quelle cambiate, con le copertine che mancano. Un
@@ -1989,15 +2008,20 @@ export default function App() {
   async function riordinaIlNas(voci) {
     const base = indirizzoNas();
     if (!base || !voci?.length) return null;
-    if (filoHdd.current || nasInGiro.current) {
+    if (filoHdd.current) {
       notify("Sto già lavorando sul NAS: aspetta che finisca, o fermalo dalla barra in basso");
       return null;
     }
     const mio = {};
     filoHdd.current = mio;
-    nasInGiro.current = true;
     const vivo = () => filoHdd.current === mio;
     const cosa = "🗂 Riordino il NAS";
+    if (!(await aspettaIlGiroDelNas(cosa, vivo))) {
+      if (vivo()) filoHdd.current = null;
+      setHdd(null);
+      return null;
+    }
+    nasInGiro.current = true;
     setHdd({ cosa, i: 0, totale: voci.length, nome: voci[0].da.at(-1), presi: 0, byte: 0 });
     try {
       const esito = await riordinaSulNas(base, voci, { vivo, onProgress: (p) => vivo() && setHdd({ ...p, cosa, presi: 0, byte: 0 }) });
@@ -2048,15 +2072,20 @@ export default function App() {
   async function copiaIFumettiPerKindle({ soloLettura = false } = {}) {
     const base = indirizzoNas();
     if (!base) return null;
-    if (filoHdd.current || nasInGiro.current) {
+    if (filoHdd.current) {
       notify("Sto già lavorando sul NAS: aspetta che finisca, o fermalo dalla barra in basso");
       return null;
     }
     const mio = {};
     filoHdd.current = mio;
-    nasInGiro.current = true;
     const vivo = () => filoHdd.current === mio;
     const cosa = "📚 Fumetti per il Kindle";
+    if (!(await aspettaIlGiroDelNas(cosa, vivo))) {
+      if (vivo()) filoHdd.current = null;
+      setHdd(null);
+      return null;
+    }
+    nasInGiro.current = true;
     let fine = null;
     try {
       const guardate = await guardaLeCopieKindle(base);

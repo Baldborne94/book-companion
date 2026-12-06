@@ -6,8 +6,11 @@ import http from "node:http";
 
 // `file`: { "book-companion/Libri/La nebbia.epub": Buffer }
 // `sola`: un NAS di prima, che non lascia scrivere (405)
+// `nas.lento`: i millisecondi che ogni elenco di cartella aspetta (un NAS
+// occupato, che tiene lungo il giro che lo guarda)
 export function avviaNas(porta, { file = {}, radice = "/libri/", sola = false } = {}) {
   const viste = [];
+  const stato = { lento: 0 };
   const cors = (req) => ({
     "access-control-allow-origin": req.headers.origin || "*",
     "access-control-allow-headers": "Range, Accept, Destination, Overwrite",
@@ -61,8 +64,11 @@ export function avviaNas(porta, { file = {}, radice = "/libri/", sola = false } 
         res.writeHead(404, cors(req));
         return res.end();
       }
-      res.writeHead(200, { ...cors(req), "content-type": "application/json" });
-      return res.end(JSON.stringify([...dentro.values()]));
+      const elenco = JSON.stringify([...dentro.values()]);
+      return setTimeout(() => {
+        res.writeHead(200, { ...cors(req), "content-type": "application/json" });
+        res.end(elenco);
+      }, stato.lento);
     }
     const b = file[via];
     if (!b) {
@@ -83,6 +89,9 @@ export function avviaNas(porta, { file = {}, radice = "/libri/", sola = false } 
     server.listen(porta, () =>
       ok({
         viste,
+        set lento(ms) {
+          stato.lento = ms;
+        },
         chiudi: () => new Promise((fatto) => (server.closeAllConnections?.(), server.close(fatto))),
       })
     )

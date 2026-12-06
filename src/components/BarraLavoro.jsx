@@ -112,7 +112,7 @@ export default function BarraLavoro({ completa = null, onFermaCompleta, lex = nu
         <div role="status" style={riga}>
           <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
             <span style={{ color: C.text }}>
-              {hdd.cosa || "🗂 Sul disco"}: {hdd.i + 1} di {hdd.totale}
+              {hdd.cosa || "🗂 Sul disco"}: {hdd.attesa || `${hdd.i + 1} di ${hdd.totale}`}
             </span>
             {hdd.nome ? ` · «${hdd.nome}»` : ""}
             {hdd.pagine > 0 ? ` · pagina ${hdd.pagina} di ${hdd.pagine}` : ""}
