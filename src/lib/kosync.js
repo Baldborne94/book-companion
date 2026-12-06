@@ -394,6 +394,21 @@ export function puntoKoreader(id, letturaAt = 0, st = globalThis.localStorage) {
 }
 export const dimenticaPuntoKoreader = (id, st = globalThis.localStorage) => st.removeItem(chiavePunto(id));
 
+// COSA SI FA DEL PUNTO DEL KINDLE, sul formato della scheda (`fileType`):
+// un ePub tiene l'xpointer per l'apertura, un PDF o un fumetto la pagina.
+// Si leggeva `format`, che la scheda non ha: ogni ePub cadeva fra le pagine,
+// l'xpointer non era una pagina, e il punto si buttava a ogni giro
+export function puntoDalKindle(libro, riga) {
+  const percentuale = Math.min(1, Math.max(0, Number(riga.percentuale) || 0));
+  if (libro?.fileType === "epub") {
+    if (!frammentoDi(riga.progresso)) throw new Error("xpointer");
+    return { percentuale, xp: { xp: riga.progresso, percentuale, dispositivo: riga.dispositivo || "", ora: riga.ora, documento: riga.documento } };
+  }
+  const pagina = paginaDa(riga.progresso);
+  if (!pagina) throw new Error("pagina");
+  return { percentuale, pagina };
+}
+
 // IL GIRO, a ogni sincronizzazione e prima di lei (le schede cambiate dal
 // Kindle partono nello stesso giro): si prendono i punti del Kindle, poi si
 // mandano quelli dell'app. La rete e il libro di qui arrivano da fuori:

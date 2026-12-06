@@ -35,7 +35,7 @@ import { leggiDaPrendere, scriviDaPrendere, fondiDaPrendere } from "./daPrendere
 import { aGruppi } from "./aGruppi.js";
 import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
-import { giroKoreader, posaPuntoKoreader, paginaDa, frammentoDi, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
+import { giroKoreader, posaPuntoKoreader, puntoDalKindle, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
 // `contaSpazio` viveva qui ed e' passata in `syncCore` con le altre
@@ -325,15 +325,9 @@ export async function impronteDelNas(sulNas, urlDi) {
 // cui tradurlo). L'ora della lettura e' quella del Kindle: la lettura di qui
 // piu' nuova di lei vince, come fra due dispositivi dell'app
 function applicaDalKindle(libro, riga) {
-  const pct = Math.min(1, Math.max(0, Number(riga.percentuale) || 0));
-  if (libro.format === "epub") {
-    if (!frammentoDi(riga.progresso)) throw new Error("xpointer");
-    posaPuntoKoreader(libro.id, { xp: riga.progresso, percentuale: pct, dispositivo: riga.dispositivo || "", ora: riga.ora, documento: riga.documento });
-  } else {
-    const pagina = paginaDa(riga.progresso);
-    if (!pagina) throw new Error("pagina");
-    setCfi(libro.id, String(pagina));
-  }
+  const { percentuale: pct, xp, pagina } = puntoDalKindle(libro, riga);
+  if (xp) posaPuntoKoreader(libro.id, xp);
+  else setCfi(libro.id, String(pagina));
   setProgress(libro.id, pct);
   if (pct > 0 && getStatus(libro.id) === "unread") setStatus(libro.id, "reading");
   posaLettura(libro.id, riga.ora * 1000);
