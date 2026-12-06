@@ -2,7 +2,7 @@
 // del NAS hanno bisogno della copia, quali copie lassu' sono vecchie, come
 // il Kindle vede i libri con le copie, la misura di una tavola, il giro.
 // Il disegno delle tavole vuole un canvas: lo prova la scena e2e.
-import { copieLassu, fumettiDaCopiare, copieVecchie, conLeCopie, misuraDellaPagina, nomePagina, nomeCopia, copiaTutti, fraseCopie, fraseDaCopiare, PAPERWHITE, VERSIONE_COPIE } from "../src/lib/fumettiKindle.js";
+import { copieLassu, fumettiDaCopiare, serieInLettura, fraseInLettura, copieVecchie, conLeCopie, misuraDellaPagina, nomePagina, nomeCopia, copiaTutti, fraseCopie, fraseDaCopiare, PAPERWHITE, VERSIONE_COPIE } from "../src/lib/fumettiKindle.js";
 
 export default async function (t) {
   const eq = (nome, a, b) => t.eq(nome, JSON.stringify(a), JSON.stringify(b));
@@ -110,4 +110,35 @@ export default async function (t) {
   eq("niente da fare", fraseCopie({}), "Nessun fumetto da preparare.");
   t.c("il NAS chiuso si dice per quel che e'", /non lascia scrivere/.test(fraseCopie({ chiuso: true, fatte: 1 })));
   eq("quanti ne mancano", [fraseDaCopiare(1), fraseDaCopiare(3)], ["Un fumetto del NAS non è ancora pronto per il Kindle.", "3 fumetti del NAS non sono ancora pronti per il Kindle."]);
+
+  // SOLO LE SERIE CHE STAI LEGGENDO
+  const libri = [
+    { id: "op1", title: "One Piece 1", saga: "One Piece", sagaOrder: 1 },
+    { id: "op2", title: "One Piece 2", saga: "One Piece", sagaOrder: 2 },
+    { id: "op3", title: "One Piece 3", saga: "one piece ", sagaOrder: 3 },
+    { id: "op4", title: "One Piece 4", saga: "One Piece", sagaOrder: 4 },
+    { id: "op5", title: "One Piece 5", saga: "One Piece", sagaOrder: 5 },
+    { id: "op9", title: "One Piece speciale", saga: "One Piece" },
+    { id: "jj1", title: "Phantom Blood 1", saga: "JoJo", series: "Phantom Blood", sagaOrder: 1 },
+    { id: "jj2", title: "Stardust 1", saga: "JoJo", series: "Stardust Crusaders", sagaOrder: 1 },
+    { id: "jj3", title: "Stardust 2", saga: "JoJo", series: "Stardust Crusaders", sagaOrder: 2 },
+    { id: "so", title: "Solo" },
+    { id: "al", title: "Altro solo" },
+    { id: "hb", title: "Hellboy 1", saga: "Hellboy", sagaOrder: 1 },
+  ];
+  const stati = { op1: "read", op2: "reading", op4: "abandoned", jj2: "reading", so: "reading", hb: "unread" };
+  const gruppi = serieInLettura(libri, (id) => stati[id] || "unread");
+  const per = Object.fromEntries(gruppi.map((g) => [g.nome, [...g.ids].sort().join()]));
+  eq(
+    "in lettura: il volume, e i non letti della sua raccolta dal suo numero in poi (anche senza numero); la serie se ce l'ha; un volume senza raccolta da solo",
+    per,
+    { "One Piece": "op2,op3,op5,op9", "JoJo · Stardust Crusaders": "jj2,jj3", Solo: "so" }
+  );
+  eq("niente in lettura, niente serie", serieInLettura(libri, () => "unread"), []);
+  eq(
+    "due volumi in lettura della stessa serie: dal numero piu' basso",
+    [...serieInLettura([...libri].reverse(), (id) => ({ op5: "reading", op3: "reading" })[id] || "unread")[0].ids].sort().join(),
+    "op3,op4,op5,op9"
+  );
+  t.eq("la frase dice le serie e i volumi", fraseInLettura([{ nome: "One Piece", n: 3 }, { nome: "Solo", n: 1 }]), "Le serie che stai leggendo: One Piece (3 volumi), Solo (un volume).");
 }
