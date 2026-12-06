@@ -3,6 +3,7 @@ import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, MusicaInBarra } from "./TastoBarra.jsx";
 import { IconaCerca, IconaIndice, IconaSegnalibri, IconaEvidenzia, IconaBussola, IconaAscolta, IconaSchermo, IconaPagina } from "./IconeBarra.jsx";
 import { getFile } from "../lib/bookStore.js";
+import { fermoAl } from "../lib/puntoFermo.js";
 import { getCfi, setCfi, getMarks, getHighlights, cambiaSegnalibri, cambiaEvidenziazioni, aggiungi, togli, aggiorna } from "../lib/annotations.js";
 import { segnaPerKoreader } from "../lib/kosync.js";
 import { setProgress, setStatus, getStatus, loadBooks } from "../lib/library.js";
@@ -157,9 +158,14 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
   const cropRef = useRef(TUTTA);
   cropRef.current = settings.ritaglia !== false && crop ? crop : TUTTA;
 
+  // il punto si salva solo se ti sei spostato (`puntoFermo.js`); un libro
+  // mai aperto parte dalla prima pagina, e restarci non e' una mossa
+  const fermo = useRef(null);
+  if (!fermo.current) fermo.current = fermoAl(getCfi(book.id) || 1);
   const flush = useCallback(() => {
     const s = live.current;
-    if (s.pages > 0) {
+    if (s.pages > 0 && fermo.current.mosso(s.page)) {
+      fermo.current.salvato(s.page);
       setCfi(book.id, String(s.page));
       setProgress(book.id, s.page / s.pages);
       // per il Kindle la pagina e' la stessa (`kosync.js`)

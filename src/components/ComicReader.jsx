@@ -4,6 +4,7 @@ import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, Musica
 import { IconaVerso, IconaScorri, IconaDoppia, IconaSegnalibri, IconaOracolo, IconaSchermo, IconaPagina } from "./IconeBarra.jsx";
 import { convertiLibroInCbz } from "../lib/sync.js";
 import { getFile } from "../lib/bookStore.js";
+import { fermoAl } from "../lib/puntoFermo.js";
 import { getCfi, setCfi, getMarks, cambiaSegnalibri, aggiungi, togli } from "../lib/annotations.js";
 import { segnaPerKoreader } from "../lib/kosync.js";
 import { setProgress, setStatus } from "../lib/library.js";
@@ -314,9 +315,14 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
   // le pagine del nastro che hanno l'immagine (n → object URL)
   const [vista, setVista] = useState({});
 
+  // il punto si salva solo se ti sei spostato (`puntoFermo.js`); un libro
+  // mai aperto parte dalla prima pagina, e restarci non e' una mossa
+  const fermo = useRef(null);
+  if (!fermo.current) fermo.current = fermoAl(getCfi(book.id) || 1);
   const flush = useCallback(() => {
     const s = live.current;
-    if (s.pages > 0) {
+    if (s.pages > 0 && fermo.current.mosso(s.page)) {
+      fermo.current.salvato(s.page);
       setCfi(book.id, String(s.page));
       // in doppia pagina hai davanti anche la seconda: il progresso e' fin li'
       setProgress(book.id, (s.ultima || s.page) / s.pages);

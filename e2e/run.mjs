@@ -1609,6 +1609,90 @@ const SCENE = [
     },
   },
   {
+    // UN LETTORE CHE NON SI E' MOSSO NON HA LETTO (`lib/puntoFermo.js`): il
+    // Kindle aveva mandato il suo punto alle 00:10, e alle 00:11 l'app gli
+    // scriveva sopra quello vecchio, perche' andare dietro col libro aperto
+    // timbrava la lettura e metteva in fila il punto col tempo di adesso
+    nome: "aprire un ePub o un PDF e andare dietro senza voltare non timbra la lettura né manda il punto al Kindle; voltare si'",
+    async fai({ browser }) {
+      const d = await dispositivo(browser);
+      await d.p.goto(URL_APP);
+      await importa(d.p, "La nebbia.epub", await epub({ quanti: 80 }), "application/epub+zip");
+      const id = (await libriDi(d.p)).find((b) => b.title === "La nebbia").id;
+      await d.p.getByText("La nebbia").first().click();
+      await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().click();
+      await finche(
+        async () => {
+          for (const f of d.p.frames()) if ((await f.evaluate(() => document.body?.innerText || "").catch(() => "")).includes(FRASE)) return true;
+          return false;
+        },
+        25000,
+        "il testo del libro non compare"
+      );
+      // il libro si e' assestato, l'impronta del file e' fatta, il salvataggio
+      // di `relocated` (un secondo e mezzo) e' passato
+      await aspetta(4000);
+      const stato = () =>
+        d.p.evaluate((id) => ({
+          lettura: Number(localStorage.getItem(`bc_let_${id}`)) || 0,
+          kindle: JSON.parse(localStorage.getItem("bc_kosync_mandare") || "{}")[id] || null,
+        }), id);
+      const dietro = () =>
+        d.p.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+          document.dispatchEvent(new Event("visibilitychange"));
+          Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+        });
+      const prima = await stato();
+      await aspetta(50);
+      await dietro();
+      const fermo = await stato();
+      if (fermo.kindle) throw new Error(`senza voltare il punto e' in fila per il Kindle: ${JSON.stringify(fermo.kindle)}`);
+      if (fermo.lettura !== prima.lettura) throw new Error(`senza voltare la lettura e' timbrata: ${prima.lettura} → ${fermo.lettura}`);
+      await d.p.keyboard.press("ArrowRight");
+      await aspetta(600);
+      await dietro();
+      const mosso = await finche(async () => {
+        const v = await stato();
+        return v.kindle && v;
+      }, 8000, "dopo una voltata il punto non va in fila per il Kindle");
+      if (!(mosso.lettura > prima.lettura)) throw new Error(`dopo una voltata la lettura non e' timbrata: ${prima.lettura} → ${mosso.lettura}`);
+      // salvata la voltata, il punto fermo e' quello: tornare e andare di
+      // nuovo dietro senza voltare (il Kindle legge intanto) non lo rinnova
+      await aspetta(2500);
+      const salvato = await stato();
+      await aspetta(50);
+      await dietro();
+      const ancora = await stato();
+      if (ancora.lettura !== salvato.lettura || ancora.kindle?.ora !== salvato.kindle?.ora)
+        throw new Error(`dopo il salvataggio, andare dietro senza voltare rinnova il punto: ${JSON.stringify(salvato)} → ${JSON.stringify(ancora)}`);
+      // e il PDF, con la sua pagina
+      await d.p.goto(URL_APP);
+      await importa(d.p, "Prova dei tempi.pdf", pdf(), "application/pdf");
+      const idP = (await libriDi(d.p)).find((b) => b.title === "Prova dei tempi").id;
+      await d.p.getByText("Prova dei tempi").first().click();
+      await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().click();
+      await finche(() => testoAvviso(d.p, /Pagina 1 della prova/), 25000, "il PDF non si apre");
+      await aspetta(1000);
+      const statoP = () =>
+        d.p.evaluate((id) => ({
+          lettura: Number(localStorage.getItem(`bc_let_${id}`)) || 0,
+          kindle: JSON.parse(localStorage.getItem("bc_kosync_mandare") || "{}")[id] || null,
+        }), idP);
+      const primaP = await statoP();
+      await aspetta(50);
+      await dietro();
+      const fermoP = await statoP();
+      if (fermoP.kindle || fermoP.lettura !== primaP.lettura) throw new Error(`il PDF senza voltare timbra o manda: ${JSON.stringify(primaP)} → ${JSON.stringify(fermoP)}`);
+      await d.p.keyboard.press("ArrowRight");
+      await aspetta(600);
+      await dietro();
+      const mossoP = await statoP();
+      if (mossoP.kindle?.progresso !== "2" || !(mossoP.lettura > primaP.lettura)) throw new Error(`il PDF voltato non salva la pagina 2: ${JSON.stringify(mossoP)}`);
+      return { guasti: d.guasti, nota: `ePub voltato: ${mosso.kindle.progresso}; PDF: pagina ${mossoP.kindle.progresso}` };
+    },
+  },
+  {
     nome: "un ePub si importa e si apre",
     async fai({ browser }) {
       const d = await dispositivo(browser);
@@ -3636,9 +3720,18 @@ const SCENE = [
         25000,
         "il testo del libro non compare"
       );
-      await d.p.keyboard.press("ArrowRight");
       const segno = () => d.p.evaluate((id) => localStorage.getItem(`bc_cfi_${id}`), id);
-      await finche(segno, 8000, "la voltata non scrive il segno");
+      // il segno lo scrive solo una voltata (`puntoFermo.js`), e prima che il
+      // libro sia pronto la voltata non c'e': si riprova finche' non volta
+      await finche(
+        async () => {
+          await d.p.keyboard.press("ArrowRight");
+          await aspetta(1800);
+          return segno();
+        },
+        15000,
+        "la voltata non scrive il segno"
+      );
       await aspetta(2500);
       const prima = await segno();
       const quadro = d.p.getByRole("button", { name: /^Salvaschermo: La nebbia/ });
