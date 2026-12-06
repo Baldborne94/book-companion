@@ -5,7 +5,7 @@ import JSZip from "jszip";
 
 // Un PNG vero di un colore solo: il fumetto deve avere pagine che il
 // browser sa disegnare, o la copertina e le misure cadono per altro.
-function pngDa(larghezza, altezza, grezzo) {
+function pngDa(larghezza, altezza, grezzo, colore = 2) {
   const crc = (buf) => {
     let c = ~0;
     for (const x of buf) {
@@ -27,7 +27,7 @@ function pngDa(larghezza, altezza, grezzo) {
   testa.writeUInt32BE(larghezza, 0);
   testa.writeUInt32BE(altezza, 4);
   testa[8] = 8;
-  testa[9] = 2;
+  testa[9] = colore;
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     pezzo("IHDR", testa),
@@ -54,6 +54,9 @@ export function pngFasce(larghezza, altezza, fasce) {
   for (let x = 0; x < larghezza; x++) riga.set(fasce.find(([fino]) => x < fino)[1], 1 + x * 3);
   return pngDa(larghezza, altezza, Buffer.concat(Array.from({ length: altezza }, () => riga)));
 }
+
+// una tavola tutta trasparente (RGBA): in JPG, senza un fondo, verrebbe nera
+export const pngTrasparente = (larghezza, altezza) => pngDa(larghezza, altezza, Buffer.concat(Array.from({ length: altezza }, () => Buffer.alloc(1 + larghezza * 4))), 6);
 
 export function png(larghezza, altezza, [r, g, b]) {
   const riga = Buffer.alloc(1 + larghezza * 3);

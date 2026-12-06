@@ -21,8 +21,9 @@ import { riconosci, capitoloDi } from "./sagaBooks.js";
 import { tipiDi, tipoDi } from "./library.js";
 import { senzaEtichetta } from "./sinossi.js";
 import { urlNas } from "./nas.js";
+import { KINDLE } from "./disco.js";
 
-export const CARTELLA_KINDLE = "_Kindle";
+export const CARTELLA_KINDLE = KINDLE;
 export const COPERTINE_KINDLE = "copertine";
 export const INDICE = "index.xml";
 

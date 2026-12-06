@@ -115,6 +115,7 @@ export default function BarraLavoro({ completa = null, onFermaCompleta, lex = nu
               {hdd.cosa || "🗂 Sul disco"}: {hdd.i + 1} di {hdd.totale}
             </span>
             {hdd.nome ? ` · «${hdd.nome}»` : ""}
+            {hdd.pagine > 0 ? ` · pagina ${hdd.pagina} di ${hdd.pagine}` : ""}
             {hdd.byte > 0 ? ` · ${fmtGoogle(hdd.presi)} di ${fmtGoogle(hdd.byte)}` : ""}
           </span>
           <button onClick={onFermaHdd} style={tasto}>

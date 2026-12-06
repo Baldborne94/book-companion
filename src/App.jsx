@@ -58,18 +58,19 @@ import { getSession, syncNow, localFileIds, onAuthChange, togliFileDalCloud, con
 import { schedaSenzaFile, giaSulloScaffale, copertinaDalCatalogo, fraseAggiunte } from "./lib/senzaFile.js";
 import { preparaCopertina } from "./lib/copertina.js";
 import { rifaiCammino } from "./lib/cammino.js";
-import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, fraseAbbinati, vociDalDisco, schedeDalDisco, controllaDisco } from "./lib/disco.js";
+import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, fraseAbbinati, vociDalDisco, schedeDalDisco, controllaDisco, ELIMINATI } from "./lib/disco.js";
 import { conICambi, senzaINuovi, fraseAllineamento, nelCestino } from "./lib/allineaNas.js";
 import { importaDaFuori, resoconto, importFiles } from "./lib/importBook.js";
 import SezioneNas from "./components/SezioneNas.jsx";
 import SezioneKindle from "./components/SezioneKindle.jsx";
+import { copieLassu, conLeCopie, copieVecchie, fumettiDaCopiare, copiaTutti, fraseCopie, CARTELLA_COPIE } from "./lib/fumettiKindle.js";
 // quanto aspetta un libro preso dal NAS di essere entrato, prima di non aprirsi piu' da solo
 const APRI_DAL_NAS_ENTRO = 120_000;
 // la versione nuova: i tentativi di questa apertura (per non ricaricare in
 // tondo), e per quanto valgono
 const SW_PROVATO = "bc_sw_provato";
 const PROVATO_DA = 60_000;
-import { urlNas, daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, elencoNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas, daRiordinareSulNas, riordinaSulNas, memoriaDopoIlRiordino, fraseRiordinoNas } from "./lib/nas.js";
+import { urlNas, daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, guardaIlNas, ricordaIlNas, blobDalNas, elencoNas, libriSulNas, fraseRapportoNas, GUARDA_OGNI, muoviSenzaCoprire, caricaSulNas, indirizzoNas, leggiLibriSulNas, casaSulNas, daRiordinareSulNas, riordinaSulNas, memoriaDopoIlRiordino, fraseRiordinoNas } from "./lib/nas.js";
 import SezioneHardcover from "./components/SezioneHardcover.jsx";
 import { EVENTO as EVENTO_CHIAVI } from "./lib/chiaviInViaggio.js";
 import { CAMBIATE as IMMAGINI_STANZA_CAMBIATE } from "./lib/immaginiStanza.js";
@@ -627,7 +628,7 @@ function MisuraPicker({ current, onPick, consigliata }) {
   );
 }
 
-function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, libri = [], onGuardaNas, onRiordinaNas }) {
+function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, libri = [], onGuardaNas, onRiordinaNas, onCopieKindle, contaCopieKindle }) {
   return (
     <div
       onClick={onClose}
@@ -771,7 +772,7 @@ function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata,
           >
             Il Kindle
           </h3>
-          <SezioneKindle />
+          <SezioneKindle onCopie={onCopieKindle} contaCopie={contaCopieKindle} />
         </div>
 
         <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
@@ -1932,6 +1933,11 @@ export default function App() {
   // pagine che KOReader sfoglia si rifanno sulla biblioteca di adesso, e si
   // scrivono lassu' solo quelle cambiate, con le copertine che mancano. Un
   // intoppo tace: il Kindle trova il catalogo di prima, e il giro dopo riprova.
+  async function conLeCopieLassu(base, casa, sulNas) {
+    const { CARTELLA_KINDLE } = await import("./lib/catalogoKindle.js");
+    const elenco = await elencoNas(base, [...casa, CARTELLA_KINDLE, CARTELLA_COPIE]).catch(() => []);
+    return conLeCopie(sulNas, copieLassu(elenco), casa, CARTELLA_KINDLE);
+  }
   async function aggiornaIlKindle(base, casa, sulNas) {
     try {
       const { scriviIlCatalogo, leggiFatte, salvaFatte } = await import("./lib/catalogoKindle.js");
@@ -1944,6 +1950,9 @@ export default function App() {
         if (minBuona(min, intera)) return min.blob;
         return preparaCopertina(intera, LATO_MIN, { verso: versoDelLibro(perId.get(id), libri) });
       };
+      // i fumetti con la loro copia per il Kindle (`fumettiKindle.js`): il
+      // catalogo offre la copia, e KOReader ne prende l'impronta
+      sulNas = await conLeCopieLassu(base, casa, sulNas);
       const esito = await scriviIlCatalogo(base, casa, libri, sulNas, {
         elenca: (pezzi) => elencoNas(base, pezzi),
         carica: (pezzi, blob) => caricaSulNas(base, pezzi, blob),
@@ -2005,6 +2014,68 @@ export default function App() {
       nasInGiro.current = false;
       if (filoHdd.current === mio) filoHdd.current = null;
       setHdd(null);
+    }
+  }
+  // I FUMETTI PER IL KINDLE (`fumettiKindle.js`, `copiaKindle.js`): le
+  // copie che mancano lassu', una alla volta, con la barra dei lavori del
+  // disco (si vede da ogni sezione e si ferma). Si decide sullo stato del
+  // NAS: un giro fermato riparte dal tasto da dove era arrivato. Alla fine
+  // le copie vecchie vanno in `_Eliminati` e il catalogo si rifa' con le nuove.
+  async function guardaLeCopieKindle(base) {
+    const { CARTELLA_KINDLE } = await import("./lib/catalogoKindle.js");
+    const casa = (await casaSulNas(base)).pezzi;
+    const cartella = [...casa, CARTELLA_KINDLE, CARTELLA_COPIE];
+    const elenco = await elencoNas(base, cartella).catch((e) => {
+      if (e?.motivo === "manca") return [];
+      throw e;
+    });
+    const sulNas = leggiLibriSulNas().libri;
+    return { casa, cartella, sulNas, daFare: fumettiDaCopiare(sulNas, copieLassu(elenco), { letto: getLetturaAt }), vecchie: copieVecchie(elenco, sulNas) };
+  }
+  async function fumettiDaCopiareKindle() {
+    const base = indirizzoNas();
+    if (!base) return null;
+    return (await guardaLeCopieKindle(base)).daFare.length;
+  }
+  async function copiaIFumettiPerKindle() {
+    const base = indirizzoNas();
+    if (!base) return null;
+    if (filoHdd.current || nasInGiro.current) {
+      notify("Sto già lavorando sul NAS: aspetta che finisca, o fermalo dalla barra in basso");
+      return null;
+    }
+    const mio = {};
+    filoHdd.current = mio;
+    nasInGiro.current = true;
+    const vivo = () => filoHdd.current === mio;
+    const cosa = "📚 Fumetti per il Kindle";
+    let fine = null;
+    try {
+      const { casa, cartella, sulNas, daFare, vecchie } = await guardaLeCopieKindle(base);
+      if (daFare.length) setHdd({ cosa, i: 0, totale: daFare.length, nome: daFare[0].pezzi.at(-1), presi: 0, byte: 0 });
+      const { copiaPerKindle } = await import("./lib/copiaKindle.js");
+      const esito = await copiaTutti(daFare, {
+        apri: (v) => blobDalNas(base, v.pezzi, v.byte),
+        copia: (blob, { onPagina }) => copiaPerKindle(blob, { onPagina, vivo }),
+        carica: (pezzi, blob) => caricaSulNas(base, pezzi, blob),
+        cartella,
+        vivo,
+        onProgress: (p) => vivo() && setHdd({ cosa, i: p.i, totale: p.totale, nome: p.nome, pagina: p.pagina, pagine: p.pagine, presi: 0, byte: 0 }),
+      });
+      if (!esito.chiuso)
+        for (const nome of vecchie) await muoviSenzaCoprire(base, [...cartella, nome], [...casa, ELIMINATI, ...cartella.slice(casa.length), nome]).catch(() => null);
+      fine = { casa, sulNas, esito };
+      notify(fraseCopie(esito));
+      return esito;
+    } catch (e) {
+      notify(fraseNas(e));
+      return null;
+    } finally {
+      nasInGiro.current = false;
+      if (filoHdd.current === mio) filoHdd.current = null;
+      setHdd(null);
+      // il catalogo con le copie nuove, e le loro impronte per il punto condiviso
+      if (fine?.esito.fatte) await aggiornaIlKindle(base, fine.casa, fine.sulNas);
     }
   }
   // IL NAS DA CUI E' ARRIVATA L'APP SI GUARDA DA SOLO (`daGuardareDaSolo`):
@@ -2691,6 +2762,8 @@ export default function App() {
           libri={books}
           onGuardaNas={allineaColNas}
           onRiordinaNas={riordinaIlNas}
+          onCopieKindle={copiaIFumettiPerKindle}
+          contaCopieKindle={fumettiDaCopiareKindle}
           current={themeId}
           onPick={pickTheme}
           onClose={() => setThemeOpen(false)}

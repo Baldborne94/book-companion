@@ -16,7 +16,7 @@ import { build, preview } from "vite";
 import { avviaNas } from "./nasFinto.mjs";
 import { avviaNavidrome } from "./navidromeFinto.mjs";
 import { avviaSupabase, sessioneFinta } from "./supabaseFinto.mjs";
-import { fumetto, fumettoGrosso, fumettoLungo, epub, epubACapitoli, epubConContorno, epubConPagine, pdf, wav, FRASE, mondoDisco, png, pngRighe, pngFasce } from "./libri.mjs";
+import { fumetto, fumettoGrosso, fumettoLungo, epub, epubACapitoli, epubConContorno, epubConPagine, pdf, wav, FRASE, mondoDisco, png, pngRighe, pngFasce, pngTrasparente } from "./libri.mjs";
 import { rar4 } from "../test/rar-finto.mjs";
 import catalogoMonster from "../test/monster-catalogo.mjs";
 import { perAutore as jojoPerAutore, giapponese1 as jojoGiapponese } from "../test/jojo-catalogo.mjs";
@@ -1161,6 +1161,111 @@ const SCENE = [
         const scheda = (await libriDi(p)).filter((b) => b.title === "La nebbia");
         if (scheda.length !== 1 || scheda[0].fileTolto) throw new Error(`il file non e' tornato nella sua scheda: ${JSON.stringify(scheda)}`);
         return { guasti: d.guasti, nota: `«${risponde}» · ${nas.viste.filter((v) => v.endsWith(".epub")).length} richiesta del file` };
+      } finally {
+        await nas.chiudi();
+      }
+    },
+  },
+  {
+    // I FUMETTI ADATTI AL KINDLE (chiesto dal lettore): sul NAS un CBZ con
+    // una tavola grande a colori coi bordi bianchi, una piccola e una rotta,
+    // e un CBR. Dalle Impostazioni «Prepara i fumetti per il Kindle»: le
+    // copie stanno in _Kindle/fumetti, una tavola per pagina e nello stesso
+    // ordine, in grigio, senza bordi, alla misura del Paperwhite; quella rotta
+    // resta com'era; il catalogo offre le copie, anche del CBR
+    nome: "i fumetti adatti al Kindle: copie in grigio alla misura del Paperwhite, il catalogo le offre, anche il CBR",
+    async fai({ browser }) {
+      const JSZip = (await import("jszip")).default;
+      const z = new JSZip();
+      const grande = pngFasce(2000, 3000, [[200, [255, 255, 255]], [1800, [200, 40, 40]], [2000, [255, 255, 255]]]);
+      z.file("pagina 01.png", grande);
+      z.file("pagina 02.png", png(60, 90, [40, 120, 180]));
+      z.file("pagina 03.jpg", Buffer.from("non e' un'immagine"));
+      z.file("pagina 04.png", pngTrasparente(60, 90));
+      const cbz = await z.generateAsync({ type: "nodebuffer" });
+      const cbr = rar4([["pagina 01.png", png(60, 90, [200, 30, 30])], ["pagina 02.png", png(60, 90, [30, 200, 30])]]);
+      // e una copia di prima, di quando l'originale pesava un'altra cosa
+      const file = { "book-companion/Fumetti/Racconti/Racconti 01.cbz": cbz, "book-companion/Fumetti/Racconti/Racconti 02.cbr": cbr, "book-companion/_Kindle/fumetti/r1_1_k1.cbz": cbz };
+      const nas = await avviaNas(PORTA_NAS, { file });
+      try {
+        const libri = [
+          { id: "r1", title: "Racconti 01", saga: "Racconti", sagaOrder: 1, fileType: "cbz", fileTolto: true, addedAt: 1 },
+          { id: "r2", title: "Racconti 02", saga: "Racconti", sagaOrder: 2, fileType: "cbr", fileTolto: true, addedAt: 2 },
+        ];
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+        const { p } = d;
+        await p.goto(URL_APP);
+        await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+        await p.getByRole("textbox", { name: "Indirizzo del NAS" }).fill(`http://localhost:${PORTA_NAS}/libri`);
+        await p.getByRole("button", { name: "Salva e prova" }).click();
+        await finche(() => testoAvviso(p, /^Il NAS risponde/), 8000, "il NAS non risponde dalle Impostazioni");
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        await finche(() => p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("bc_nas_libri") || "null")?.libri || {}).sort().join()), 10000, "il NAS non trova i fumetti");
+        const indice = "book-companion/_Kindle/index.xml";
+        await finche(() => file[indice], 10000, "il catalogo non si scrive");
+        const pagineCatalogo = () => Object.entries(file).filter(([k]) => /_Kindle\/[^/]+\.xml$/.test(k)).map(([, v]) => v.toString()).join("\n");
+        if (pagineCatalogo().includes("Racconti 02.cbr")) throw new Error("il catalogo offre il CBR, che KOReader non apre");
+        // riaperte le Impostazioni, il tasto conta i fumetti da preparare
+        await p.keyboard.press("Escape");
+        await p.goto(URL_APP);
+        await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+        const tasto = p.getByRole("button", { name: "📚 Prepara i 2 fumetti per il Kindle" });
+        await tasto.waitFor({ timeout: 10000 });
+        await tasto.click();
+        const fatto = await finche(() => testoAvviso(p, /^📚 .*pront[oi] per il Kindle|copiare|Nessun fumetto/), 30000, "le copie per il Kindle non si fanno");
+        const copie = Object.keys(file).filter((k) => k.startsWith("book-companion/_Kindle/fumetti/")).sort();
+        const atteso = [`book-companion/_Kindle/fumetti/r1_${cbz.length}_k1.cbz`, `book-companion/_Kindle/fumetti/r2_${cbr.length}_k1.cbz`];
+        if (copie.join() !== atteso.join()) throw new Error(`le copie lassu': ${copie.join()}`);
+        if (!file["book-companion/_Eliminati/_Kindle/fumetti/r1_1_k1.cbz"]) throw new Error("la copia vecchia non va in _Eliminati");
+        const copia = await JSZip.loadAsync(file[atteso[0]]);
+        const nomi = Object.keys(copia.files).sort();
+        if (nomi.join() !== "0001.jpg,0002.jpg,0003.jpg,0004.jpg") throw new Error(`le pagine della copia: ${nomi.join()}`);
+        const rotta = await copia.file("0003.jpg").async("nodebuffer");
+        if (rotta.toString() !== "non e' un'immagine") throw new Error("la tavola che non si decodifica non resta com'era");
+        // le tavole si guardano nel browser: misura e colore
+        const guarda = async (buf) =>
+          p.evaluate(async (b64) => {
+            const byte = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+            const im = await createImageBitmap(new Blob([byte], { type: "image/jpeg" }));
+            const c = document.createElement("canvas");
+            c.width = im.width;
+            c.height = im.height;
+            const g = c.getContext("2d");
+            g.drawImage(im, 0, 0);
+            const [r, gg, b] = g.getImageData(Math.floor(im.width / 2), Math.floor(im.height / 2), 1, 1).data;
+            const [br, bg, bb] = g.getImageData(2, 2, 1, 1).data;
+            return { w: im.width, h: im.height, centro: [r, gg, b], bordo: [br, bg, bb] };
+          }, buf.toString("base64"));
+        const prima = await guarda(await copia.file("0001.jpg").async("nodebuffer"));
+        // 2000×3000 senza i 200 pixel bianchi per parte: 1600×3000, nello schermo 879×1648
+        if (prima.h !== 1648 || Math.abs(prima.w - 879) > 2) throw new Error(`la tavola grande non e' alla misura del Paperwhite senza bordi: ${prima.w}×${prima.h}`);
+        if (Math.max(...prima.centro) - Math.min(...prima.centro) > 6) throw new Error(`la tavola non e' in grigio: ${prima.centro}`);
+        if (Math.max(...prima.bordo) > 200) throw new Error(`il bordo bianco e' rimasto: ${prima.bordo}`);
+        const seconda = await guarda(await copia.file("0002.jpg").async("nodebuffer"));
+        // i bordi sono del volume, come nel lettore: 60×90 meno un decimo per parte, e mai ingrandita
+        if (seconda.w !== 48 || seconda.h !== 90) throw new Error(`la tavola piccola: ${seconda.w}×${seconda.h}, attesa 48×90`);
+        const trasparente = await guarda(await copia.file("0004.jpg").async("nodebuffer"));
+        if (Math.min(...trasparente.centro) < 240) throw new Error(`la tavola trasparente non e' su carta bianca: ${trasparente.centro}`);
+        // il catalogo offre le copie, anche quella del CBR
+        await finche(() => pagineCatalogo().includes(`r2_${cbr.length}_k1.cbz`), 10000, "il catalogo non offre la copia del CBR");
+        if (!pagineCatalogo().includes(`/_Kindle/fumetti/r1_${cbz.length}_k1.cbz`)) throw new Error("il catalogo non offre la copia del CBZ");
+        if (pagineCatalogo().includes("Racconti 01.cbz")) throw new Error("il catalogo offre ancora l'originale");
+        // e il tasto se ne va; e il NAS riguardato non prende le copie per fumetti nuovi
+        await p.keyboard.press("Escape");
+        await p.goto(URL_APP);
+        await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+        await p.getByRole("heading", { name: "Il Kindle" }).waitFor({ timeout: 5000 });
+        await p.waitForTimeout(800);
+        if (await p.getByRole("button", { name: /Prepara .*per il Kindle/ }).count()) throw new Error("il tasto resta dopo le copie");
+        const visti = nas.viste.length;
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        await finche(() => nas.viste.slice(visti).some((v) => v.includes("_Kindle/index.xml") || v.startsWith("GET /libri/book-companion/_Kindle/fumetti/")), 10000, "il NAS non si riguarda");
+        await p.waitForTimeout(1500);
+        const memoria = await p.evaluate(() => JSON.parse(localStorage.getItem("bc_nas_libri") || "null"));
+        if (memoria?.file?.some((f) => f.includes("_Kindle/"))) throw new Error(`il controllo del NAS guarda le copie per il Kindle come volumi: ${memoria.file.join(", ")}`);
+        const dopo = await libriDi(p);
+        if (dopo.length !== 2) throw new Error(`le copie per il Kindle entrano in biblioteca: ${dopo.map((b) => b.title).join(", ")}`);
+        return { guasti: d.guasti, nota: `«${fatto}» · ${(file[atteso[0]].length / 1024).toFixed(0)} KB contro ${(cbz.length / 1024).toFixed(0)} KB` };
       } finally {
         await nas.chiudi();
       }
