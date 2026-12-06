@@ -14,6 +14,7 @@ import { nomeSicuro, cartellaDentro } from "./hdd.js";
 import { senzaEtichette } from "./titoli.js";
 import { sagaDalTitolo } from "./sagaDalTitolo.js";
 import { riconosci } from "./sagaBooks.js";
+import { segnaposto } from "./segnaposto.js";
 
 const EST_DISCO = /\.(epub|pdf|cbz|cbr)$/i;
 const chiave = (s) => String(s || "").trim().toLowerCase();
@@ -571,7 +572,86 @@ export function controllaDisco(libri, file, { tipoDi = () => "libri", qui = () =
   for (const [f, b] of altre) if (!visti.has(f)) esito.altreEdizioni.push({ file: f, libro: b });
   const altreViste = new Set(esito.altreEdizioni.map((x) => x.file));
   esito.senzaScheda = pieni.filter((f) => !visti.has(f) && !altreViste.has(f));
+  // FORSE E' IL SUO FILE (`daAbbinare`): la scheda senza file e il file
+  // senza scheda escono dai loro elenchi e si propongono insieme
+  esito.daAbbinare = abbinamentiProposti([...esito.mancano.qui, ...esito.mancano.altrove, ...esito.mancano.nessuno], esito.senzaScheda).map((x) => ({ ...x, a: casaDi(x.libro, tipoDi(x.libro)), nome: nomeDalTitolo(x.libro.title, x.file.nome) }));
+  const libriAbbinati = new Set(esito.daAbbinare.map((x) => x.libro));
+  const fileAbbinati = new Set(esito.daAbbinare.map((x) => x.file));
+  for (const k of Object.keys(esito.mancano)) esito.mancano[k] = esito.mancano[k].filter((b) => !libriAbbinati.has(b));
+  esito.senzaScheda = esito.senzaScheda.filter((f) => !fileAbbinati.has(f));
+  // DA ELIMINARE (`daEliminare`): le schede senza file da nessuna parte che
+  // un file l'avevano (i capitoli di Kagurabachi), mai i segnaposto fatti
+  // apposta, mai quelle che l'altro dispositivo dice di avere
+  esito.daEliminare = esito.mancano.nessuno.filter((b) => !segnaposto(b) && !sullAltro(b.id));
   return esito;
+}
+
+// IL NOME DEL FILE DAL TITOLO DELLA SCHEDA, con l'estensione di prima (la
+// regola del NAS, `nomeDalTitolo` in `allineaNas.js`)
+const estensioneDi = (nome) => /\.[a-z0-9]{2,5}$/i.exec(nome || "")?.[0] || "";
+export const nomeDalTitolo = (titolo, vecchio) => `${nomeSicuro(String(titolo || "").trim())}${estensioneDi(vecchio)}`;
+
+// FORSE E' IL SUO FILE (chiesto dal lettore col rapporto del 5 dicembre: «La
+// Saga di Elric Di Melniboné», scheda senza file, ed «Elric. La saga (Michael
+// Moorcock).epub», file senza scheda, troppo diversi per l'abbinamento). Una
+// scheda che non ha trovato il suo file e un file che non ha trovato la sua
+// scheda si propongono insieme se il nome del file dice l'autore (una sua
+// parola di almeno quattro lettere) e almeno una parola piena del titolo che
+// non sia dell'autore, senza un numero diverso; e solo se l'una ha un
+// candidato solo e l'altro anche (nel dubbio niente). Si propone e basta: il
+// tasto rinomina il file col titolo della scheda.
+function abbinamentiProposti(schede = [], file = []) {
+  const candidati = new Map();
+  const perFile = new Map();
+  for (const b of schede) {
+    const autore = new Set(parole(b.author).filter((w) => w.length >= 4 && !w.startsWith("#")));
+    const titolo = parole(b.title).filter((w) => piena(w) && w.length >= 4 && !autore.has(w));
+    const intero = new Set(parole(b.title));
+    for (const f of file) {
+      // il nome del file, mai le cartelle: «The First Law Trilogy» e' la
+      // cartella di ogni volume della serie
+      const ws = new Set(parole(f.nome));
+      if (![...autore].some((w) => ws.has(w)) || !titolo.some((w) => ws.has(w)) || altroNumero(intero, ws)) continue;
+      candidati.set(b, [...(candidati.get(b) || []), f]);
+      perFile.set(f, [...(perFile.get(f) || []), b]);
+    }
+  }
+  const proposti = [];
+  for (const [b, fs] of candidati) if (fs.length === 1 && perFile.get(fs[0]).length === 1) proposti.push({ libro: b, file: fs[0] });
+  return proposti;
+}
+
+// LE COPIE IDENTICHE CON UN ALTRO NOME (chiesto dal lettore, coi Discworld
+// del rapporto: «[Discworld 23] - Carpe Jugulum» e «Carpe Jugulum - Terry
+// Pratchett», 457494 byte tutt'e due, dette «altre edizioni» della scheda
+// che ha gia' «Carpe Jugulum.epub»). Un'«altra edizione» che pesa come il
+// file della sua scheda, o come un'altra edizione della stessa scheda, e ha
+// la stessa impronta (`impronta(f)`, quella di KOReader: campioni del
+// contenuto, letti a pezzi) e' una copia, e va da parte come le copie con lo
+// stesso nome; resta il file della scheda, se no la prima. Un intoppo nel
+// leggere un file lo lascia fra le altre edizioni.
+export async function conCopieIdentiche(r, { impronta }) {
+  const suoi = new Map();
+  for (const x of [...(r?.aPosto || []), ...(r?.daSpostare || [])]) suoi.set(x.libro, [...(suoi.get(x.libro) || []), x.file]);
+  const tenuti = new Map();
+  const identiche = [];
+  const letta = new Map();
+  const di = (f) => {
+    if (!letta.has(f)) letta.set(f, Promise.resolve().then(() => impronta(f)).catch(() => null));
+    return letta.get(f);
+  };
+  for (const x of r?.altreEdizioni || []) {
+    if (!tenuti.has(x.libro)) tenuti.set(x.libro, [...(suoi.get(x.libro) || [])]);
+    const accanto = tenuti.get(x.libro);
+    const pari = accanto.filter((f) => f.byte === x.file.byte && f !== x.file);
+    const mia = pari.length ? await di(x.file) : null;
+    let uguale = null;
+    if (mia != null) for (const f of pari) if ((await di(f)) === mia) { uguale = f; break; }
+    if (uguale) identiche.push({ ...x, di: uguale });
+    else accanto.push(x.file);
+  }
+  const via = new Set(identiche.map((x) => x.file));
+  return { ...r, identiche, altreEdizioni: (r?.altreEdizioni || []).filter((x) => !via.has(x.file)) };
 }
 
 const altroNome = (nome, n) => {
@@ -596,7 +676,9 @@ export async function riordinaDisco(voci, { radice, vivo = () => true, onProgres
     onProgress?.({ i, totale: voci.length, nome: v.file.nome, presi: 0, byte: 0 });
     try {
       const dir = await cartellaDentro(radice, v.a);
-      let nome = v.file.nome;
+      // `nome`: il file cambia anche nome (l'abbinamento proposto)
+      const voluto = v.nome || v.file.nome;
+      let nome = voluto;
       let doppione = false;
       for (let n = 2; ; n++) {
         const gia = await dir.getFileHandle(nome).catch(() => null);
@@ -606,7 +688,7 @@ export async function riordinaDisco(voci, { radice, vivo = () => true, onProgres
           break;
         }
         if (n > 99) throw new Error("troppi file con lo stesso nome");
-        nome = altroNome(v.file.nome, n);
+        nome = altroNome(voluto, n);
       }
       if (doppione) {
         esito.doppioni.push(v);
@@ -649,7 +731,7 @@ export async function riordinaDisco(voci, { radice, vivo = () => true, onProgres
 // Three, l'Omnibus che contiene piu' storie del volume. Quella si dice, e la
 // sposta il lettore.
 export function daMettereDaParte(r) {
-  return (r?.doppioni || []).map((f) => ({ libro: {}, file: f, a: [DA_PARTE, ...f.cartelle] }));
+  return [...(r?.doppioni || []), ...(r?.identiche || []).map((x) => x.file)].map((f) => ({ libro: {}, file: f, a: [DA_PARTE, ...f.cartelle] }));
 }
 // RIMETTERE A POSTO quel che sta in `_Doppioni`: ogni file nella cartella da
 // cui era venuto (le sue cartelle sotto `_Doppioni` sono quelle di prima),
@@ -678,6 +760,14 @@ export function fraseDaParte(e) {
 }
 
 const quanti = (n, uno, molti) => (n === 1 ? uno : `${n} ${molti}`);
+// «Forse e' il suo file» (`daAbbinare`): il file prende il titolo della scheda
+export function fraseAbbinati(e) {
+  const parti = [];
+  if (e.spostati) parti.push(`✏ ${quanti(e.spostati, "Un file rinominato", "file rinominati")} col titolo della scheda: al prossimo controllo ${e.spostati === 1 ? "è il suo" : "sono i loro"}`);
+  if (e.mancati.length) parti.push(`${quanti(e.mancati.length, "uno non si è rinominato", "non si sono rinominati")}`);
+  if (e.fermato) parti.push("fermato: il resto è com'era");
+  return parti.join(" · ") || "Niente da rinominare";
+}
 export function fraseRiordino(e) {
   const parti = [];
   if (e.spostati) parti.push(`🗂 ${quanti(e.spostati, "Un volume", "volumi")} nella cartella della sua saga`);
@@ -700,11 +790,13 @@ export function rapportoDisco(r) {
   for (const [bs, dove] of [[m.qui, "solo su questo dispositivo"], [m.altrove, "non qui: forse sull'altro dispositivo"], [m.nessuno, "senza file da nessuna parte"]])
     if (bs.length) righe.push(`Mancano dal disco, ${dove} (${bs.length}):`, ...titoli(bs));
   if (r.senzaScheda.length) righe.push(`File senza scheda (${r.senzaScheda.length}):`, ...file(r.senzaScheda));
+  if (r.daAbbinare?.length) righe.push(`Forse e' il suo file: la scheda senza file e il file senza scheda (${r.daAbbinare.length}):`, ...r.daAbbinare.map((x) => `${file([x.file])[0]} -> ${x.libro.title}`));
+  if (r.identiche?.length) righe.push(`Copie identiche con un altro nome, stesso peso e stesso contenuto (${r.identiche.length}):`, ...r.identiche.map((x) => `${file([x.file])[0]} = ${[...x.di.cartelle, x.di.nome].join(" / ")}`));
   if (r.altreEdizioni?.length) righe.push(`Altre edizioni di volumi che hanno gia' il loro file (${r.altreEdizioni.length}):`, ...r.altreEdizioni.map((x) => `${file([x.file])[0]} -> ${x.libro.title}`));
   if (r.daRaccogliere?.length) righe.push(`In una cartella che la scheda non dice, raccolta, serie o parte (${r.daRaccogliere.length}):`, ...r.daRaccogliere.map((v) => `  - ${v.libro.title} -> ${v.saga}${v.ciclo ? ` / ${v.ciclo}` : ""}${v.parte ? ` / ${v.parte}` : ""}`));
   if (r.daSegnare?.length) righe.push(`Sul disco, ma la scheda li crede persi (${r.daSegnare.length}):`, ...titoli(r.daSegnare));
   if (r.vuoti?.length) righe.push(`File vuoti, copie rimaste a meta' (${r.vuoti.length}):`, ...file(r.vuoti));
-  if (r.doppioni.length) righe.push(`Copie in piu', stesso nome e stesso peso (${r.doppioni.length}):`, ...file(r.doppioni));
+  if (r.doppioni.length) righe.push(`Copie in piu', stesso peso di un file gia' preso (${r.doppioni.length}):`, ...file(r.doppioni));
   return righe.join("\n");
 }
 

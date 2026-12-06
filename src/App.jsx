@@ -58,7 +58,7 @@ import { getSession, syncNow, localFileIds, onAuthChange, togliFileDalCloud, con
 import { schedaSenzaFile, giaSulloScaffale, copertinaDalCatalogo, fraseAggiunte } from "./lib/senzaFile.js";
 import { preparaCopertina } from "./lib/copertina.js";
 import { rifaiCammino } from "./lib/cammino.js";
-import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, vociDalDisco, schedeDalDisco, controllaDisco } from "./lib/disco.js";
+import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, fraseAbbinati, vociDalDisco, schedeDalDisco, controllaDisco } from "./lib/disco.js";
 import { conICambi, senzaINuovi, fraseAllineamento, nelCestino } from "./lib/allineaNas.js";
 import { importaDaFuori, resoconto, importFiles } from "./lib/importBook.js";
 import SezioneNas from "./components/SezioneNas.jsx";
@@ -2092,6 +2092,25 @@ export default function App() {
     runSync.current(true);
   }
 
+  // LE SCHEDE SENZA FILE DA NESSUNA PARTE (`daEliminare` del controllo del
+  // disco, chiesto dal lettore per i 55 capitoli di Kagurabachi): come
+  // «Elimina» nella scheda, tutte insieme, dopo l'elenco e la conferma
+  async function eliminaSchede(ids) {
+    if (!ids.length) return;
+    if (filoLavoro.current || filoImport.current) {
+      notify("Prima ferma il lavoro in corso, poi elimina le schede.");
+      return;
+    }
+    for (const id of ids) {
+      removeBookMeta(id);
+      await removeBookData(id).catch(() => {});
+    }
+    setBooks(loadBooks());
+    setSpazioCambiato((n) => n + 1);
+    notify(`🗑 ${ids.length === 1 ? "Una scheda eliminata" : `${ids.length} schede eliminate`}: non avevano il file da nessuna parte`);
+    runSync.current(true);
+  }
+
   async function handleDelete(id) {
     setOpenId(null);
     removeBookMeta(id);
@@ -2577,6 +2596,8 @@ export default function App() {
             onFermaImport={fermaImport}
             onRiordina={riordinaQui}
             onMettiDaParte={(voci, casa) => riordinaQui(voci, casa, { cosa: "🗃 Metto da parte le copie", frase: fraseDaParte })}
+            onAbbina={(voci, casa) => riordinaQui(voci, casa, { cosa: "✏ Rinomino i file", frase: fraseAbbinati })}
+            onEliminaSchede={eliminaSchede}
             onRimettiAPosto={(voci, casa) => riordinaQui(voci, casa, { cosa: "↩ Rimetto a posto", frase: fraseRimessi })}
             onImportaDalDisco={importaDalDiscoQui}
             onConvertiDalDisco={convertiDalDiscoQui}
