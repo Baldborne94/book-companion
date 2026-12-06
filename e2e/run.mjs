@@ -1215,8 +1215,17 @@ const SCENE = [
         // a 1042 fumetti): il volume in lettura, non quello prima di lui
         await p.getByText("Le serie che stai leggendo: Racconti (un volume).").waitFor({ timeout: 10000 });
         const soloLettura = p.getByRole("button", { name: "📚 Prepara il volume che stai leggendo" });
+        // il NAS sta gia' guardando (lento, come all'apertura dell'app, che lo
+        // guarda da sola e senza barra): il tasto aspetta il giro e lo dice
+        // nella barra, mai «fermalo dalla barra» senza una barra (il lettore:
+        // «non vedo nessuna barra»)
+        nas.lento = 1500;
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
         await soloLettura.click();
-        await finche(() => testoAvviso(p, /^📚 .*pront[oi] per il Kindle|copiare|Nessun fumetto/), 30000, "la copia della serie in lettura non si fa");
+        await p.getByRole("status").filter({ hasText: "aspetto che il NAS finisca di guardare" }).waitFor({ timeout: 5000 });
+        nas.lento = 0;
+        await finche(() => testoAvviso(p, /^📚 .*pront[oi] per il Kindle|copiare|Nessun fumetto|Sto già lavorando/), 30000, "la copia della serie in lettura non si fa");
+        if (await testoAvviso(p, /Sto già lavorando/)) throw new Error("il tasto non aspetta il giro del NAS: «Sto già lavorando», e la barra non c'è");
         const copieDi = () => Object.keys(file).filter((k) => k.startsWith("book-companion/_Kindle/fumetti/")).sort();
         const atteso = [`book-companion/_Kindle/fumetti/r1_${cbz.length}_k1.cbz`, `book-companion/_Kindle/fumetti/r2_${cbr.length}_k1.cbz`];
         if (copieDi().join() !== atteso[1]) throw new Error(`le copie della serie in lettura: ${copieDi().join()}`);
@@ -1493,7 +1502,12 @@ const SCENE = [
         if (process.env.FOTO) await p.screenshot({ path: process.env.FOTO });
         // la casella di Horus Rising si toglie: resta dov'era
         await p.getByRole("button", { name: /Horus Rising · Libri \/ The Horus Heresy → Libri \/ Warhammer 40K \/ The Horus Heresy/ }).click();
+        // col NAS che si sta guardando, il riordino aspetta il giro e lo dice nella barra
+        nas.lento = 1500;
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
         await p.getByRole("button", { name: "🗂 Riordina 1 sul NAS" }).click();
+        await p.getByRole("status").filter({ hasText: "aspetto che il NAS finisca di guardare" }).waitFor({ timeout: 5000 });
+        nas.lento = 0;
         await finche(() => "book-companion/Libri/Cosmere/Mistborn_ Era One/The Final Empire.epub" in file, 10000, "il volume non va nella cartella della scheda").catch((e) => {
           throw new Error(`${e.message}: ${Object.keys(file).join(" | ")}`);
         });
