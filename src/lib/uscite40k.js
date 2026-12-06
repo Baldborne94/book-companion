@@ -1,63 +1,81 @@
-// LE USCITE DEL 40K, DA LEXICANUM, AD APP APERTA (`components/Uscite40k.jsx`
-// sull'Ingresso, `test/uscite-40k.test.mjs`). Chiesto dal lettore: «vorrei
-// novità di tutto il mondo 40k». Le fonti aperte non bastano (misurato:
-// Wikidata non conosce Night Lords, Forges of Mars, Ahriman; Open Library
-// ha uno o due libri del 40K l'anno; la categoria dei romanzi di Fandom si
-// riempie di libri vecchi; Warhammer Community non ha un feed). Lexicanum
-// ha ogni libro, anche annunciato, ma risponde solo a un browser: il guscio
-// Android, che non lo e', resterebbe fermo alla pagina anti-bot, e quella
-// non si aggira. Quindi si guarda dalla pagina, quando apri l'app — scelto
-// dal lettore: «lo vedo quando apro l'applicazione».
+// LE USCITE DELLA BLACK LIBRARY, DA HARDCOVER, AD APP APERTA
+// (`components/Uscite40k.jsx` sull'Ingresso, `test/uscite-40k.test.mjs`).
+// Chiesto dal lettore: «vorrei novità di tutto il mondo 40k… lo vedo quando
+// apro l'applicazione».
 //
-// Come: le PAGINE NUOVE del wiki (`list=recentchanges`, `rctype=new`), e di
-// quelle solo i libri, che su Lexicanum hanno il tipo nel titolo («Hive
-// (Novel)», «… (Anthology)»). Una pagina nuova di un libro e' quasi sempre
-// un libro annunciato o appena uscito: i libri vecchi Lexicanum li ha gia'.
-// La prima volta si guardano gli ultimi `PRIMA_VOLTA` giorni; poi da dove
-// si era arrivati. Non piu' di una volta ogni `OGNI`.
-export const CHIAVE = "bc_uscite40k";
+// La fonte era Lexicanum (le pagine nuove del wiki con «(Novel)» nel
+// titolo), ma nel dicembre 2026 Lexicanum e' passato dietro il controllo
+// anti-bot di Cloudflare anche per il browser: ogni domanda tornava 403
+// senza CORS, e a ogni apertura la console del lettore si riempiva di
+// errori (42: tre indirizzi dell'API, due tentativi l'uno). Il controllo
+// anti-bot non si aggira. Hardcover invece risponde a ogni origine e ha le
+// EDIZIONI con l'editore e la data d'uscita: le edizioni della Black
+// Library uscite da poco, o annunciate, sono le uscite del 40K (e del
+// Fantasy, che la stanza di Warhammer tiene accanto). Serve la chiave di
+// Hardcover del lettore (`bc_hardcover_key`): senza, nessuna domanda.
+//
+// Ogni giro chiede la finestra degli ultimi `FINESTRA` giorni (e quel che e'
+// annunciato dopo oggi): Hardcover aggiunge le edizioni anche con giorni di
+// ritardo, quindi «dal giro di prima» perderebbe quelle arrivate tardi. Un
+// libro e' nuovo se il suo id non e' fra quelli gia' visti (`visti`).
+export const CHIAVE = "bc_uscite_bl";
 export const OGNI = 6 * 60 * 60 * 1000;
-export const PRIMA_VOLTA = 30 * 24 * 60 * 60 * 1000;
-// le pagine dell'elenco chieste a ogni giro (500 cambi l'una)
-export const PAGINE_MAX = 4;
+export const FINESTRA = 30 * 24 * 60 * 60 * 1000;
 export const TENUTE = 40;
+export const VISTI_MAX = 400;
+export const EDITORE = "Black Library";
+const QUANTE = 100;
 
-const TIPI = { Novel: "romanzo", Novella: "novella", Anthology: "antologia", "Audio Drama": "audiodramma", Omnibus: "omnibus", "Short Story Collection": "raccolta di racconti" };
-const TIPO = new RegExp(`\\s\\((${Object.keys(TIPI).join("|")})\\)$`);
+export const DOMANDA = `query ($dal: date!) {
+  editions(where: {publisher: {name: {_eq: "${EDITORE}"}}, release_date: {_gte: $dal}}, order_by: {release_date: desc}, limit: ${QUANTE}) {
+    release_date
+    book { id title slug contributions { contribution author { name } } book_series(limit: 1) { position series { name } } }
+  }
+}`;
 
-// una pagina nuova del wiki → un libro, o niente
-export function libroDallaPagina(pagina) {
-  const t = String(pagina?.title || "");
-  const m = TIPO.exec(t);
-  if (!m) return null;
-  return { pagina: t, titolo: t.slice(0, m.index).trim(), tipo: TIPI[m[1]], quando: String(pagina?.timestamp || "") };
+export const indirizzoLibro = (slug) => `https://hardcover.app/books/${encodeURIComponent(String(slug || ""))}`;
+
+// «Cold Covenant: Warhammer 40,000», «Bjorn: The Fell-handed: Warhammer
+// 40,000 Characters Series»: il nome della collana in coda non e' il titolo
+export const titoloPulito = (t) =>
+  String(t || "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*[:(-]\s*(warhammer|age of sigmar|the horus heresy)\b[^:]*\)?$/i, "")
+    .trim();
+
+const nome = (s) => String(s || "").replace(/\s+/g, " ").trim();
+// gli autori, senza chi legge l'audiolibro; da tre in su e' un'antologia
+export function autoriDi(contributi = []) {
+  const tutti = [...new Set((contributi || []).filter((c) => !c?.contribution || /^author$/i.test(c.contribution)).map((c) => nome(c?.author?.name)).filter(Boolean))];
+  return tutti.length > 2 ? "Autori vari" : tutti.join(", ");
 }
 
-export const domandaNuove = (api, { fino, continua = null } = {}) =>
-  `${api}?${new URLSearchParams({
-    action: "query",
-    list: "recentchanges",
-    rctype: "new",
-    rcnamespace: "0",
-    rclimit: "500",
-    rcprop: "title|timestamp",
-    rcdir: "older",
-    rcend: new Date(fino).toISOString(),
-    format: "json",
-    formatversion: "2",
-    origin: "*",
-    ...(continua ? { rccontinue: continua } : {}),
-  })}`;
-
-export const indirizzoPagina = (sito, pagina) => `${sito}/wiki/${encodeURIComponent(String(pagina).replace(/ /g, "_"))}`;
+// le edizioni → un libro per id, con la data piu' vecchia fra le sue
+// edizioni nella finestra (l'audiolibro esce a volte dopo l'ebook)
+export function libriDalleEdizioni(edizioni = []) {
+  const libri = new Map();
+  for (const e of edizioni || []) {
+    const b = e?.book;
+    if (!b?.id || !b?.title) continue;
+    const quando = String(e.release_date || "");
+    const c = libri.get(b.id);
+    if (c) {
+      if (quando && (!c.quando || quando < c.quando)) c.quando = quando;
+      continue;
+    }
+    const s = b.book_series?.[0];
+    libri.set(b.id, { id: b.id, titolo: titoloPulito(b.title) || nome(b.title), autore: autoriDi(b.contributions), quando, serie: nome(s?.series?.name), slug: b.slug || "" });
+  }
+  return [...libri.values()];
+}
 
 // ---- lo stato (del dispositivo) ---------------------------------------------
 
-const vuoto = () => ({ dal: null, quando: 0, voci: [] });
+const vuoto = () => ({ quando: 0, fallito: 0, voci: [], visti: [] });
 export function leggiUscite(st = globalThis.localStorage) {
   try {
     const v = JSON.parse(st?.getItem(CHIAVE) || "null");
-    return v && Array.isArray(v.voci) ? v : vuoto();
+    return v && Array.isArray(v.voci) ? { ...vuoto(), ...v } : vuoto();
   } catch {
     return vuoto();
   }
@@ -71,40 +89,39 @@ export function scriviUscite(stato, st = globalThis.localStorage) {
   return stato;
 }
 
-export const daControllare = (stato, ora = Date.now()) => !stato?.quando || ora - stato.quando >= OGNI;
+// un giro riuscito o fallito conta uguale: un Hardcover che non risponde si
+// riprova fra sei ore, non a ogni apertura
+export const daControllare = (stato, ora = Date.now()) => ora - Math.max(stato?.quando || 0, stato?.fallito || 0) >= OGNI;
+export const segnaFallito = (stato, ora = Date.now()) => ({ ...stato, fallito: ora });
 export const nuove = (stato) => (stato?.voci || []).filter((v) => !v.vista);
 export const segnaViste = (stato) => ({ ...stato, voci: (stato?.voci || []).map((v) => ({ ...v, vista: true })) });
 
-// Un giro: le pagine nuove dal punto a cui si era (o degli ultimi
-// `PRIMA_VOLTA` giorni), solo i libri, i nuovi davanti. `prendi(url)` da' il
-// JSON. Un intoppo sale a chi chiede, e lo stato resta quello di prima.
-export async function controllaUscite({ api, prendi, stato = vuoto(), ora = Date.now() }) {
-  const fino = stato.dal ? Date.parse(stato.dal) : ora - PRIMA_VOLTA;
-  const trovate = [];
-  let continua = null;
-  for (let p = 0; p < PAGINE_MAX; p++) {
-    const r = await prendi(domandaNuove(api, { fino, continua }));
-    for (const x of r?.query?.recentchanges || []) {
-      const l = libroDallaPagina(x);
-      if (l) trovate.push(l);
-    }
-    continua = r?.continue?.rccontinue || null;
-    if (!continua) break;
-  }
-  const gia = new Set((stato.voci || []).map((v) => v.pagina));
-  const nuoveVoci = [];
-  for (const l of trovate) {
-    if (gia.has(l.pagina)) continue;
-    gia.add(l.pagina);
-    nuoveVoci.push({ ...l, vista: false });
-  }
-  return { dal: new Date(ora).toISOString(), quando: ora, voci: [...nuoveVoci, ...(stato.voci || [])].slice(0, TENUTE) };
+// Un giro: la finestra, un libro per id, i nuovi davanti (dal piu' recente).
+// `chiedi(query, variabili)` e' la domanda a Hardcover; un intoppo sale a chi
+// chiede, e lo stato resta quello di prima.
+export async function controllaUscite({ chiedi, stato = vuoto(), ora = Date.now() }) {
+  const dal = new Date(ora - FINESTRA).toISOString().slice(0, 10);
+  const dati = await chiedi(DOMANDA, { dal });
+  const visti = new Set([...(stato.visti || []), ...(stato.voci || []).map((v) => v.id)]);
+  const nuoveVoci = libriDalleEdizioni(dati?.editions)
+    .filter((l) => !visti.has(l.id))
+    .sort((a, b) => (b.quando || "").localeCompare(a.quando || ""))
+    .map((l) => ({ ...l, vista: false }));
+  const voci = [...nuoveVoci, ...(stato.voci || [])].slice(0, TENUTE);
+  return { quando: ora, fallito: 0, voci, visti: [...new Set([...nuoveVoci.map((v) => v.id), ...visti])].slice(0, VISTI_MAX) };
 }
 
 // la riga sopra l'elenco
 export function fraseUscite(stato) {
   const n = nuove(stato).length;
-  if (n) return n === 1 ? "1 libro nuovo su Lexicanum" : `${n} libri nuovi su Lexicanum`;
+  if (n) return n === 1 ? "1 libro nuovo della Black Library" : `${n} libri nuovi della Black Library`;
   if (stato?.quando) return "Niente di nuovo dall'ultima volta";
   return "";
+}
+
+// «uscito il 5 dicembre», «esce il 12 dicembre»
+export function quandoEsce(data, oggi = new Date().toISOString().slice(0, 10)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data || ""))) return "";
+  const giorno = new Date(`${data}T12:00:00Z`).toLocaleDateString("it-IT", { day: "numeric", month: "long", timeZone: "UTC" });
+  return data > oggi ? `esce il ${giorno}` : `uscito il ${giorno}`;
 }
