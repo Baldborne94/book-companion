@@ -9,7 +9,8 @@ import {
   getCfi, setCfi, getMarks, getHighlights, cambiaSegnalibri, cambiaEvidenziazioni, aggiungi, togli, aggiorna,
 } from "../lib/annotations.js";
 import { getProgress, setProgress, setStatus, getStatus, loadBooks, getLetturaAt } from "../lib/library.js";
-import { segnaPerKoreader, xpointerDaCfi, cfiDaXpointer, puntoKoreader, dimenticaPuntoKoreader, improntaDelFile, suturePer } from "../lib/kosync.js";
+import { segnaPerKoreader, xpointerDaCfi, cfiDaXpointer, cfiDiUnPasso, puntoKoreader, dimenticaPuntoKoreader, improntaDelFile, suturePer } from "../lib/kosync.js";
+import { daTradurre } from "../lib/noteKindle.js";
 // il tetto alle schede tenute da parte sta col resto della cache, o le
 // due copie prenderebbero strade diverse
 import { leggiSchede, scriviSchede, riponi, tocca, daTenere, MAX_SCHEDE } from "../lib/schedeCache.js";
@@ -676,6 +677,8 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   );
 
   const addAnnotation = useCallback((rendition, h) => {
+    // quella del Kindle ancora senza CFI non ha un posto da disegnare
+    if (!h.cfi) return;
     rendition.annotations.highlight(h.cfi, {}, () => setPanel("hl"), "bc-hl", {
       fill: h.color,
       "fill-opacity": "0.35",
@@ -1248,6 +1251,25 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           live.current.cfi = ripiego.current;
         }
         makeRendition(live.current.settings);
+        // LE EVIDENZIAZIONI DEL KINDLE (`noteKindle.js`) aspettano il loro
+        // CFI: due xpointer si traducono qui, col libro in mano, senza
+        // fermare l'apertura. Una che non si ritrova resta col suo testo
+        const dalKindleHl = getHighlights(book.id).filter(daTradurre);
+        if (dalKindleHl.length)
+          (async () => {
+            const f = await conAttesa(suFile, ATTESA).catch(() => null);
+            const fatte = [];
+            for (const h of dalKindleHl) {
+              if (dead) return;
+              const cfi = await conAttesa(cfiDiUnPasso(eb, h.kindle.xp0, h.kindle.xp1, ePub.CFI, suturePer(f, h.kindle.doc)), ATTESA).catch(() => null);
+              if (cfi && cfiLeggibile(ePub.CFI, cfi)) fatte.push({ ...h, cfi });
+            }
+            if (dead || !fatte.length) return;
+            const dopo = cambiaEvidenziazioni(book.id, aggiorna(fatte));
+            setHls(dopo);
+            const r = rendRef.current;
+            if (r) for (const h of dopo) if (fatte.some((x) => x.id === h.id && x.cfi === h.cfi)) addAnnotation(r, h);
+          })();
         // anche la misura salvata si aspetta con un tetto: da qui in giu' c'e'
         // tutto quel che accende la percentuale, e un'attesa senza fondo qui
         // lascerebbe «misuro le pagine…» acceso per sempre come prima —
@@ -3806,7 +3828,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         <Panel title="Evidenziazioni" onClose={() => setPanel(null)}>
           <HighlightList
             highlights={hls}
-            onGoTo={(h) => goTo(h.cfi)}
+            onGoTo={(h) => h.cfi && goTo(h.cfi)}
             onChange={saveNotes}
             onRemove={removeHighlight}
             empty="Seleziona un passaggio nel testo per evidenziarlo: lo ritroverai qui."

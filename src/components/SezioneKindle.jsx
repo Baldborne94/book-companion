@@ -4,6 +4,7 @@ import { utenteKindle, salvaUtenteKindle } from "../lib/sync.js";
 import { PASSWORD_MIN, ultimiDalKindle, ultimoDalKindle, fraseUltimoDalKindle } from "../lib/kosync.js";
 import { loadBooks } from "../lib/library.js";
 import { fraseDaCopiare, fraseInLettura } from "../lib/fumettiKindle.js";
+import { ultimoDelleNote, fraseNoteKindle } from "../lib/noteKindle.js";
 
 // IL PUNTO DI LETTURA CONDIVISO COL KINDLE (`lib/kosync.js`): l'utente con
 // cui KOReader entra nel NAS. La password si scrive qui e se ne va: il NAS
@@ -74,6 +75,8 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
     const titolo = loadBooks().find((b) => b.id === u[0])?.title;
     return fraseUltimoDalKindle(titolo, u[1]);
   })();
+  // l'ultima volta che il plugin ha portato qualcosa (`noteKindle.js`)
+  const note = fraseNoteKindle(ultimoDelleNote());
   const testo = { fontSize: F.piccolo, color: C.muted, lineHeight: 1.45 };
   const campo = { minHeight: 44, padding: "0 12px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontSize: F.nota, flex: "1 1 180px", minWidth: 0 };
   // I FUMETTI ADATTI: la copia per il Kindle di ogni fumetto del NAS. Il tasto
@@ -122,8 +125,7 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
     <div style={colonna}>
       <p style={testo}>
         KOReader sul Kindle manda al NAS dove sei arrivato, e l'app riprende da lì (e il contrario). Vale per i libri che il Kindle ha preso dal catalogo
-        del NAS: l'app li riconosce quando guarda il NAS. I segnalibri e le evidenziazioni restano dove li fai. La password viaggia in chiaro sulla
-        rete di casa: sceglila diversa da quella del tuo account.
+        del NAS: l'app li riconosce quando guarda il NAS. La password viaggia in chiaro sulla rete di casa: sceglila diversa da quella del tuo account.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input aria-label="Nome per il Kindle" value={utente} onChange={(e) => setUtente(e.target.value)} placeholder="Nome" autoCapitalize="none" autoCorrect="off" spellCheck={false} style={campo} />
@@ -150,6 +152,20 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
           Il NAS dimentica la password: se la perdi, scegline un'altra qui.
         </p>
       )}
+      {chi.utente && (
+        <p style={testo}>
+          Le evidenziazioni e le parole cercate nel dizionario del Kindle arrivano qui col plugin «Book Companion» per KOReader: le evidenziazioni
+          nel loro libro, le parole nel Quaderno. Sul computer, col Kindle attaccato, apri lo zip e copia la cartella «bookcompanion.koplugin» dentro
+          «koreader/plugins» del Kindle, poi riavvia KOReader. Usa il server e l'utente del punto; per le parole, in KOReader accendi il
+          Vocabolario. Si mandano da sole alla chiusura del libro, e a mano dalla chiave inglese, «Book Companion».
+        </p>
+      )}
+      {chi.utente && (
+        <a href="kindle/bookcompanion.koplugin.zip" download style={{ ...tasto, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
+          ⬇ Scarica il plugin per KOReader
+        </a>
+      )}
+      {chi.utente && note && <p style={testo}>{note}</p>}
       {fumetti}
     </div>
   );

@@ -18,7 +18,7 @@ import {
 } from "./library.js";
 import {
   getCfi, setCfi, removeAnnotations, setJump,
-  segnalibriInteri, evidenziazioniIntere, posaSegnalibri, posaEvidenziazioni,
+  segnalibriInteri, evidenziazioniIntere, posaSegnalibri, posaEvidenziazioni, cambiaEvidenziazioni,
 } from "./annotations.js";
 import { getBookMusic, setBookMusic } from "./music.js";
 import { tuttiIGlossari, scriviGlossari } from "./glossarioMio.js";
@@ -36,6 +36,7 @@ import { leggiDaPrendere, scriviDaPrendere, fondiDaPrendere } from "./daPrendere
 import { aGruppi } from "./aGruppi.js";
 import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
+import { giroNoteKindle, completaParoleDelKindle } from "./noteKindle.js";
 import { giroKoreader, applicaDalKindle, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
@@ -246,13 +247,14 @@ async function giroDelKindle(sb, uid) {
       fuori.push(...errore(await sb.from("kosync_documenti").select("documento,libro,peso").eq("user_id", uid).in(colonna, valori.slice(i, i + LOTTO_KOSYNC))));
     return fuori;
   };
-  return giroKoreader({
+  const documentiPer = async ({ documenti, libri: ids }) => {
+    const tutti = [...(await aLotti("documento", documenti)), ...(await aLotti("libro", ids))];
+    return [...new Map(tutti.map((d) => [d.documento, d])).values()];
+  };
+  const punti = await giroKoreader({
     leggiProgressi: async () =>
       errore(await aPagine((da, a) => sb.from("kosync_progressi").select("documento,progresso,percentuale,dispositivo,dispositivo_id,ora").eq("user_id", uid).order("documento").range(da, a))),
-    documentiPer: async ({ documenti, libri: ids }) => {
-      const tutti = [...(await aLotti("documento", documenti)), ...(await aLotti("libro", ids))];
-      return [...new Map(tutti.map((d) => [d.documento, d])).values()];
-    },
+    documentiPer,
     scrivi: async (righe) => errore(await sb.from("kosync_progressi").upsert(righe.map((r) => ({ ...r, user_id: uid })), { onConflict: "user_id,documento" })),
     qui: {
       letturaAt: getLetturaAt,
@@ -261,6 +263,43 @@ async function giroDelKindle(sb, uid) {
     },
     dispositivo: dispositivo(),
   });
+  // LE EVIDENZIAZIONI E LE PAROLE DEL KINDLE (`noteKindle.js`): un NAS senza
+  // le loro tabelle tace, il punto e' gia' preso
+  let note = null;
+  try {
+    note = await giroNoteKindle({
+      leggiOre: async () => errore(await aPagine((da, a) => sb.from("kosync_note").select("documento,ora").eq("user_id", uid).order("documento").range(da, a))),
+      leggiNote: async (documenti) => {
+        const fuori = [];
+        for (let i = 0; i < documenti.length; i += LOTTO_KOSYNC)
+          fuori.push(...errore(await sb.from("kosync_note").select("documento,note,ora").eq("user_id", uid).in("documento", documenti.slice(i, i + LOTTO_KOSYNC))));
+        return fuori;
+      },
+      oraParole: async () => errore(await sb.from("kosync_parole").select("ora").eq("user_id", uid))[0]?.ora ?? null,
+      leggiParole: async () => errore(await sb.from("kosync_parole").select("parole,titoli").eq("user_id", uid))[0] || null,
+      documentiPer,
+      libri,
+      intere: evidenziazioniIntere,
+      cambia: (id, lista) => cambiaEvidenziazioni(id, () => lista),
+      leggiQuaderno,
+      scriviQuaderno,
+    });
+  } catch {
+    /* il giro dopo riprova */
+  }
+  // le parole senza definizione si chiedono al dizionario dopo, senza
+  // tenere ferma la sincronizzazione
+  completaParoleDelKindle({ cerca: cercaNelDizionario, leggiQuaderno, scriviQuaderno }).catch(() => {});
+  return { ...punti, note };
+}
+
+// la voce del quaderno per una parola del Kindle, dal dizionario dell'app;
+// una rete giu' non e' una risposta (si richiede al giro dopo)
+async function cercaNelDizionario(parola) {
+  const [{ lookup }, { daAnnotare }] = await Promise.all([import("./dictionary.js"), import("./quaderno.js")]);
+  const d = await lookup(parola, "en");
+  if (d?.offline) throw new Error("dizionario senza rete");
+  return daAnnotare({ ...d, raw: parola, loading: false, cercando: false });
 }
 
 // L'UTENTE DI KOREADER: uno per lettore, scelto nell'app. Un errore si

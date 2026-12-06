@@ -1,0 +1,21 @@
+/body/DocFragment[2]/body/section/header/h2/text().0	/body/DocFragment[2]/body/section/header/p/em/text().11	Capitolo uno\nIl sottotitolo
+/body/DocFragment[2]/body/section/p[2]/em/text().0	/body/DocFragment[2]/body/section/p[2]/strong/em/text().8	corsivo e grassetto annidato
+/body/DocFragment[2]/body/section/div[1]/text()[1].0	/body/DocFragment[2]/body/section/div[1]/text()[1].29	Testo diretto nel div Frase C
+/body/DocFragment[2]/body/section/div[1]/p/text().0	/body/DocFragment[2]/body/section/div[1]/text()[2].12	Un paragrafo dentro il div misto Frase D numero 1, con parole abbastanza lunghe da riempire la riga. Frase D numero 2, con parole abbastanza lunghe da riempire la riga. Frase D numero 3, con parole abbastanza lunghe da riempire la riga. Frase D numero 4, con parole abbastanza lunghe da riempire la riga. Frase D numero 5, con parole abbastanza lunghe da riempire la riga. Frase D numero 6, con parole abbastanza lunghe da riempire la riga. Frase D numero 7, con parole abbastanza lunghe da riempire la riga. Frase D numero 8, con parole abbastanza lunghe da riempire la riga. Frase D numero 9, con parole abbastanza lunghe da riempire la riga. Frase D numero 10, con parole abbastanza lunghe da riempire la riga.\nAncora testo
+/body/DocFragment[2]/body/section/blockquote/p[1]/text().0	/body/DocFragment[2]/body/section/blockquote/p[2]/text().17	Citazione Frase F numero 1, con parole abbastanza lunghe da riempire la riga. Frase F numero 2, con parole abbastanza lunghe da riempire la riga. Frase F numero 3, con parole abbastanza lunghe da riempire la riga. Frase F numero 4, con parole abbastanza lunghe da riempire la riga. Frase F numero 5, con parole abbastanza lunghe da riempire la riga. Frase F numero 6, con parole abbastanza lunghe da riempire la riga. Frase F numero 7, con parole abbastanza lunghe da riempire la riga. Frase F numero 8, con parole abbastanza lunghe da riempire la riga. Frase F numero 9, con parole abbastanza lunghe da riempire la riga. Frase F numero 10, con parole abbastanza lunghe da riempire la riga. Frase F numero 11, con parole abbastanza lunghe da riempire la riga. Frase F numero 12, con parole abbastanza lunghe da riempire la riga.\nSeconda citazione
+/body/DocFragment[2]/body/section/p[3]/text()[1].0	/body/DocFragment[2]/body/section/p[3]/text()[2].8	Righe\nspezzate
+/body/DocFragment[2]/body/section/ul/li[1]/text().0	/body/DocFragment[2]/body/section/ul/li[1]/text().4	Voce
+/body/DocFragment[2]/body/section/table[1]/tr/td[1]/text().0	/body/DocFragment[2]/body/section/table[1]/tr/td[2]/text().5	Cella Frase K numero 1, con parole abbastanza lunghe da riempire la riga. Frase K numero 2, con parole abbastanza lunghe da riempire la riga. Frase K numero 3, con parole abbastanza lunghe da riempire la riga. Frase K numero 4, con parole abbastanza lunghe da riempire la riga.\nAltra
+/body/DocFragment[2]/body/section/p[6]/text()[1].0	/body/DocFragment[2]/body/section/p[6]/text()[2].15	Primadopo l'immagine
+/body/DocFragment[2]/body/section/p[7]/em/text().0	/body/DocFragment[2]/body/section/p[7]/text().9	lead coda uno
+/body/DocFragment[2]/body/section/p[7]/text().1	/body/DocFragment[2]/body/section/p[8]/text()[2].9	coda uno\na b coda due
+/body/DocFragment[2]/body/section/div[2]/text().1	/body/DocFragment[2]/body/section/div[2]/text().10	testo tre
+/body/DocFragment[2]/body/section/div[3]/text()[2].1	/body/DocFragment[2]/body/section/div[3]/text()[2].13	fine quattro
+/body/DocFragment[2]/body/section/div[4]/text().1	/body/DocFragment[2]/body/section/div[4]/text().12	dopo cinque
+/body/DocFragment[2]/body/section/p[9]/text().0	/body/DocFragment[2]/body/section/p[9]/text().3	sei
+/body/DocFragment[2]/body/section/p[10]/text().1	/body/DocFragment[2]/body/section/p[10]/text().34	Spazi multipli e   non separabili
+/body/DocFragment[3]/body/div/div/div/p/text().0	/body/DocFragment[3]/body/div/div/div/p/text().25	Profondo Frase N numero 1
+/body/DocFragment[4]/body/aside/p/text().0	/body/DocFragment[4]/body/aside/p/text().16	Nota fuori linea
+/body/DocFragment[5]/body/text().1	/body/DocFragment[5]/body/text().28	Testo direttamente nel body
+/body/DocFragment[5]/body/p[2]/a/text().0	/body/DocFragment[5]/body/p[2]/a/text().7	rimando
+/body/DocFragment[5]/body/p[4]/text().0	/body/DocFragment[5]/body/p[4]/text().14	Dopo la figura

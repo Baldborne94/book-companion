@@ -312,5 +312,87 @@ grant execute on function public.kosync_auth() to anon;
 grant execute on function public.kosync_get(text) to anon;
 grant execute on function public.kosync_put(json) to anon;
 
+-- ============================================================================
+-- LE EVIDENZIAZIONI E LE PAROLE DEL KINDLE (chiesto dal lettore: «sincronizzare
+-- anche le evidenziazioni e le parole del dizionario»). Le manda il plugin
+-- dell'app per KOReader (kindle/bookcompanion.koplugin) sulla stessa porta
+-- 8099, con l'utente e la chiave del punto di lettura; l'app le legge come ogni
+-- altra tabella (lib/noteKindle.js). Si manda lo STATO, mai una mossa: tutte le
+-- evidenziazioni di un documento, tutte le parole del Kindle. Rieseguibile.
+-- ============================================================================
+create table if not exists public.kosync_note (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  documento text not null,
+  note jsonb not null default '[]'::jsonb,
+  ora bigint not null default 0,
+  primary key (user_id, documento)
+);
+alter table public.kosync_note enable row level security;
+drop policy if exists "kosync: le mie note" on public.kosync_note;
+create policy "kosync: le mie note" on public.kosync_note
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop trigger if exists kosync_ora on public.kosync_note;
+create trigger kosync_ora before insert or update on public.kosync_note
+  for each row execute function public.kosync_ora();
+
+create table if not exists public.kosync_parole (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  parole jsonb not null default '[]'::jsonb,
+  titoli jsonb not null default '{}'::jsonb,
+  ora bigint not null default 0
+);
+alter table public.kosync_parole enable row level security;
+drop policy if exists "kosync: le mie parole" on public.kosync_parole;
+create policy "kosync: le mie parole" on public.kosync_parole
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop trigger if exists kosync_ora on public.kosync_parole;
+create trigger kosync_ora before insert or update on public.kosync_parole
+  for each row execute function public.kosync_ora();
+
+-- PUT /bookcompanion/note: { document, annotations: [...] }
+create or replace function public.kosync_note_put(json) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  chi uuid := public.kosync_chi();
+  d json := $1;
+begin
+  if chi is null then
+    perform set_config('response.status', '401', true);
+    return json_build_object('message', 'Utente o password sbagliati');
+  end if;
+  if coalesce(d->>'document', '') = '' or json_typeof(d->'annotations') is distinct from 'array' then
+    perform set_config('response.status', '400', true);
+    return json_build_object('message', 'Manca il documento o le evidenziazioni');
+  end if;
+  insert into public.kosync_note as n (user_id, documento, note)
+  values (chi, d->>'document', (d->'annotations')::jsonb)
+  on conflict (user_id, documento) do update set note = excluded.note;
+  return json_build_object('document', d->>'document', 'n', json_array_length(d->'annotations'));
+end $$;
+
+-- PUT /bookcompanion/parole: { words: [...], titles: { titolo: documento } }
+create or replace function public.kosync_parole_put(json) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  chi uuid := public.kosync_chi();
+  d json := $1;
+begin
+  if chi is null then
+    perform set_config('response.status', '401', true);
+    return json_build_object('message', 'Utente o password sbagliati');
+  end if;
+  if json_typeof(d->'words') is distinct from 'array' then
+    perform set_config('response.status', '400', true);
+    return json_build_object('message', 'Mancano le parole');
+  end if;
+  insert into public.kosync_parole as p (user_id, parole, titoli)
+  values (chi, (d->'words')::jsonb, coalesce((d->'titles')::jsonb, '{}'::jsonb))
+  on conflict (user_id) do update set parole = excluded.parole, titoli = excluded.titoli;
+  return json_build_object('n', json_array_length(d->'words'));
+end $$;
+
+grant execute on function public.kosync_note_put(json) to anon;
+grant execute on function public.kosync_parole_put(json) to anon;
+
 -- PostgREST rilegge lo schema: le funzioni nuove rispondono subito
 notify pgrst, 'reload schema';
