@@ -409,6 +409,70 @@ export function puntoDalKindle(libro, riga) {
   return { percentuale, pagina };
 }
 
+// FINITO SUL KINDLE E' FINITO (come nei lettori dell'app, dal 97%): un
+// libro da leggere o in lettura diventa letto, uno da leggere col punto
+// avanti diventa in lettura; letto e abbandonato restano come sono
+export const FINITO = 0.97;
+export function statoDalKindle(stato, percentuale) {
+  if (stato !== "unread" && stato !== "reading") return null;
+  if (percentuale >= FINITO) return "read";
+  return percentuale > 0 && stato === "unread" ? "reading" : null;
+}
+
+// L'ULTIMO PUNTO DEL KINDLE, per libro, sul dispositivo: la scheda lo dice
+// («Sul Kindle: 56% · ieri 00:49»), anche quando la lettura di qui e' piu'
+// nuova e il punto non si prende
+const CHIAVE_ULTIMI = "bc_kosync_ultimi";
+export const ultimiDalKindle = (st = globalThis.localStorage) => leggiJson(st, CHIAVE_ULTIMI, {});
+export function ricordaDalKindle(righe, documenti, st = globalThis.localStorage) {
+  const libroDi = new Map(documenti.map((d) => [d.documento, d.libro]));
+  const ultimi = ultimiDalKindle(st);
+  let cambiati = 0;
+  for (const r of righe) {
+    const id = libroDi.get(r?.documento);
+    if (!id || String(r.dispositivo_id || "").startsWith(PREFISSO_APP) || !(r.ora > (ultimi[id]?.ora || 0))) continue;
+    ultimi[id] = { percentuale: Math.min(1, Math.max(0, Number(r.percentuale) || 0)), ora: r.ora, dispositivo: String(r.dispositivo || "") };
+    cambiati++;
+  }
+  if (cambiati) st.setItem(CHIAVE_ULTIMI, JSON.stringify(ultimi));
+  return cambiati;
+}
+const DUE = (n) => String(n).padStart(2, "0");
+export function quandoDalKindle(ora, adesso = Date.now()) {
+  const d = new Date(ora * 1000);
+  const giorno = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const oggi = giorno(new Date(adesso));
+  const ore = `${DUE(d.getHours())}:${DUE(d.getMinutes())}`;
+  if (giorno(d) === oggi) return `oggi\u00a0${ore}`;
+  if (Math.round((oggi - giorno(d)) / 86400000) === 1) return `ieri\u00a0${ore}`;
+  return d.toLocaleDateString("it-IT", { day: "numeric", month: "short", ...(d.getFullYear() !== new Date(adesso).getFullYear() ? { year: "numeric" } : {}) });
+}
+// il piu' recente, per le Impostazioni: [id, punto] o null
+export const ultimoDalKindle = (ultimi = {}) => Object.entries(ultimi).reduce((m, e) => (!m || e[1].ora > m[1].ora ? e : m), null);
+// (nella scheda «Kindle»: il nome del dispositivo, «KindlePaperWhite5SE», non
+// sta nella colonna della copertina; le Impostazioni lo dicono intero)
+const puntoEOra = (p, adesso) => `${Math.round(p.percentuale * 100)}% · ${quandoDalKindle(p.ora, adesso)}`;
+export const fraseDalKindle = (p, adesso = Date.now()) => (p?.ora ? `Sul Kindle: ${puntoEOra(p, adesso)}` : "");
+export const fraseUltimoDalKindle = (titolo, p, adesso = Date.now()) =>
+  titolo && p?.ora ? `Ultimo punto arrivato${p.dispositivo ? ` da ${p.dispositivo}` : ""}: «${titolo}», ${puntoEOra(p, adesso)}` : "";
+
+// il punto del Kindle sul libro di qui: la pagina nei PDF e nei fumetti, e
+// negli ePub l'xpointer che aspetta l'apertura (solo li' c'e' il capitolo su
+// cui tradurlo). L'ora della lettura e' quella del Kindle: la lettura di qui
+// piu' nuova di lei vince, come fra due dispositivi dell'app. Finito sul
+// Kindle e' finito quando il Kindle l'ha detto, non quando l'app l'ha saputo.
+// La biblioteca arriva da fuori (`lib`: le funzioni di `library.js`)
+export function applicaDalKindle(libro, riga, lib, st = globalThis.localStorage) {
+  const { percentuale: pct, xp, pagina } = puntoDalKindle(libro, riga);
+  if (xp) posaPuntoKoreader(libro.id, xp, st);
+  else lib.setCfi(libro.id, String(pagina));
+  lib.setProgress(libro.id, pct);
+  const stato = statoDalKindle(lib.getStatus(libro.id), pct);
+  if (stato) lib.setStatus(libro.id, stato);
+  if (stato === "read") lib.setDates(libro.id, { finished: riga.ora * 1000 });
+  lib.posaLettura(libro.id, riga.ora * 1000);
+}
+
 // IL GIRO, a ogni sincronizzazione e prima di lei (le schede cambiate dal
 // Kindle partono nello stesso giro): si prendono i punti del Kindle, poi si
 // mandano quelli dell'app. La rete e il libro di qui arrivano da fuori:
@@ -423,6 +487,7 @@ export async function giroKoreader({ leggiProgressi, documentiPer, scrivi, qui, 
   const libri = Object.keys(attesa);
   if (!nuovi.length && !libri.length) return { presi: 0, mandati: 0 };
   const documenti = await documentiPer({ documenti: [...new Set(nuovi.map((r) => r.documento))], libri });
+  ricordaDalKindle(nuovi, documenti, st);
   let presi = 0;
   for (const { id, riga } of puntiDaPrendere(nuovi, documenti, { letturaAt: qui.letturaAt, fatti, esiste: qui.esiste })) {
     try {

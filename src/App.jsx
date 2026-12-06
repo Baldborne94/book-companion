@@ -26,7 +26,7 @@ import SezioneDizionario from "./components/SezioneDizionario.jsx";
 import SezioneLexicanum from "./components/SezioneLexicanum.jsx";
 
 import { loadReaderSettings, saveReaderSettings } from "./lib/readerSettings.js";
-import { loadBooks, saveBooks, removeBookMeta, setLastOpened, getLastOpened, getStatus, setStatus, timbraScheda, getSchedaAt, getProgress, touchBook, versoDelLibro, tipiDi, tipoDi } from "./lib/library.js";
+import { loadBooks, saveBooks, removeBookMeta, setLastOpened, getLastOpened, getStatus, setStatus, timbraScheda, getSchedaAt, getLetturaAt, getProgress, touchBook, versoDelLibro, tipiDi, tipoDi } from "./lib/library.js";
 import { segnaposto } from "./lib/segnaposto.js";
 import { libroDellaScheda } from "./lib/schedaMusica.js";
 import { leggiSalvaschermo, fase, prossimoCambio } from "./lib/salvaschermo.js";
@@ -39,7 +39,7 @@ import Guasto from "./components/Guasto.jsx";
 import Home from "./components/Home.jsx";
 import MusicPlayer from "./components/MusicPlayer.jsx";
 import { getBookMusic, setBookMusic, legameMusica, comeRiprendere } from "./lib/music.js";
-import { getJump, clearJump, getMarks } from "./lib/annotations.js";
+import { getJump, clearJump, getMarks, getCfi } from "./lib/annotations.js";
 import { doppioniInBiblioteca } from "./lib/doppioni.js";
 import { aRiposo } from "./lib/riposo.js";
 import { daAvvisare } from "./lib/oracle.js";
@@ -1960,8 +1960,15 @@ export default function App() {
     // e le impronte con cui KOReader riconosce i libri, per il punto di
     // lettura condiviso (`kosync.js`): i punti che aspettavano un'impronta
     // nuova partono subito, non alla prossima sincronizzazione
+    // i libri gia' in lettura prima del Kindle, in fila una volta
+    // (`puntiInCorso.js`): partono col giro qui sotto
+    const messi = await (async () => {
+      const { mandaIPuntiInCorso } = await import("./lib/puntiInCorso.js");
+      const qui = await localFileIds();
+      return mandaIPuntiInCorso({ libri: loadBooks(), stato: getStatus, cfi: getCfi, progresso: getProgress, letturaAt: getLetturaAt, file: getFile, qui: (id) => !!qui?.has(id) });
+    })().catch(() => 0);
     try {
-      if (await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi))) runSync.current(true);
+      if ((await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi))) || messi) runSync.current(true);
     } catch {
       /* il giro dopo riprova */
     }

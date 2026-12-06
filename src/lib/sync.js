@@ -35,7 +35,7 @@ import { leggiDaPrendere, scriviDaPrendere, fondiDaPrendere } from "./daPrendere
 import { aGruppi } from "./aGruppi.js";
 import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
-import { giroKoreader, posaPuntoKoreader, puntoDalKindle, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
+import { giroKoreader, applicaDalKindle, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
 // `contaSpazio` viveva qui ed e' passata in `syncCore` con le altre
@@ -256,7 +256,7 @@ async function giroDelKindle(sb, uid) {
     qui: {
       letturaAt: getLetturaAt,
       esiste: (id) => libri.has(id),
-      applica: (id, riga) => applicaDalKindle(libri.get(id), riga),
+      applica: (id, riga) => applicaDalKindle(libri.get(id), riga, { setCfi, setProgress, getStatus, setStatus, setDates, posaLettura }),
     },
     dispositivo: dispositivo(),
   });
@@ -318,19 +318,6 @@ export async function impronteDelNas(sulNas, urlDi) {
     if (!(await sb.from("kosync_documenti").upsert(lotto, { onConflict: "user_id,documento" })).error) scritte += lotto.length;
   }
   return scritte;
-}
-
-// il punto del Kindle sul libro di qui: la pagina nei PDF e nei fumetti, e
-// negli ePub l'xpointer che aspetta l'apertura (solo li' c'e' il capitolo su
-// cui tradurlo). L'ora della lettura e' quella del Kindle: la lettura di qui
-// piu' nuova di lei vince, come fra due dispositivi dell'app
-function applicaDalKindle(libro, riga) {
-  const { percentuale: pct, xp, pagina } = puntoDalKindle(libro, riga);
-  if (xp) posaPuntoKoreader(libro.id, xp);
-  else setCfi(libro.id, String(pagina));
-  setProgress(libro.id, pct);
-  if (pct > 0 && getStatus(libro.id) === "unread") setStatus(libro.id, "reading");
-  posaLettura(libro.id, riga.ora * 1000);
 }
 
 export async function syncNow({ onProgress, onLibri } = {}) {

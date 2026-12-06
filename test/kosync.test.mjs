@@ -8,6 +8,7 @@ import {
   aCrengine, daCrengine, frammentoDi, paginaDa, controllaUtenteKindle, chiaveKindle,
   segnaPerKoreader, daMandare, mandati, righeDaMandare, puntiDaPrendere, giroKoreader,
   posaPuntoKoreader, puntoKoreader, fattiKoreader, puntoDalKindle, ATTESA_MAX, PREFISSO_APP, DISPOSITIVO,
+  statoDalKindle, applicaDalKindle, ricordaDalKindle, ultimiDalKindle, ultimoDalKindle, quandoDalKindle, fraseDalKindle, fraseUltimoDalKindle, FINITO,
 } from "../src/lib/kosync.js";
 
 // i file delle prove: gli stessi byte dati a KOReader per le impronte qui sotto
@@ -258,4 +259,55 @@ export default async (t0) => {
     rifiuto = e.message;
   }
   t.eq("un ePub con una pagina al posto dell'xpointer non si applica", rifiuto, "xpointer");
+
+  // FINITO SUL KINDLE E' FINITO (dal 97%, come nei lettori dell'app)
+  t.eq("il Kindle al 97% chiude il libro, sotto lo apre", ["unread", "reading", "read", "abandoned"].map((st) => `${statoDalKindle(st, FINITO)}/${statoDalKindle(st, 0.96)}/${statoDalKindle(st, 0)}`).join(" "), "read/reading/null read/null/null null/null/null null/null/null");
+
+  // L'ULTIMO PUNTO DEL KINDLE, per libro: il piu' nuovo, mai quello dell'app
+  const su = memoria();
+  const dd = [{ documento: "x1", libro: "L" }, { documento: "x2", libro: "L" }, { documento: "y", libro: "M" }];
+  ricordaDalKindle([{ documento: "x1", percentuale: 0.4, ora: 100, dispositivo: "Kindle" }, { documento: "y", percentuale: 2, ora: 50, dispositivo: "" }, { documento: "zz", percentuale: 0.1, ora: 999 }], dd, su);
+  ricordaDalKindle([{ documento: "x2", percentuale: 0.2, ora: 90, dispositivo: "Kindle" }, { documento: "x1", percentuale: 0.9, ora: 500, dispositivo: "Tab", dispositivo_id: `${PREFISSO_APP}tab` }], dd, su);
+  t.eq("il piu' nuovo del Kindle, su qualunque impronta del libro; l'app e i documenti di nessuno no", JSON.stringify(ultimiDalKindle(su)), JSON.stringify({ L: { percentuale: 0.4, ora: 100, dispositivo: "Kindle" }, M: { percentuale: 1, ora: 50, dispositivo: "" } }));
+  t.eq("il piu' recente, per le Impostazioni", ultimoDalKindle(ultimiDalKindle(su))?.[0], "L");
+  t.eq("…dovunque stia", ultimoDalKindle({ A: { ora: 1 }, B: { ora: 5 }, C: { ora: 3 } })?.[0], "B");
+  t.eq("…e niente senza punti", ultimoDalKindle({}), null);
+  const adesso = new Date(2026, 11, 6, 9, 30).getTime();
+  const sec = (...a) => new Date(...a).getTime() / 1000;
+  t.eq("quando: oggi, ieri, un giorno, un altro anno", [quandoDalKindle(sec(2026, 11, 6, 0, 49), adesso), quandoDalKindle(sec(2026, 11, 5, 23, 5), adesso), quandoDalKindle(sec(2026, 11, 4, 8, 0), adesso), quandoDalKindle(sec(2025, 10, 4, 8, 0), adesso)].join(" | "), "oggi\u00a000:49 | ieri\u00a023:05 | 4 dic | 4 nov 2025");
+  t.eq("la riga della scheda", fraseDalKindle({ percentuale: 0.5635, ora: sec(2026, 11, 5, 0, 49), dispositivo: "KindlePaperWhite5SE" }, adesso), "Sul Kindle: 56% · ieri\u00a000:49");
+  t.eq("…e senza punto niente", `${fraseDalKindle({ percentuale: 1, ora: sec(2026, 11, 6, 8, 0), dispositivo: "" }, adesso)}|${fraseDalKindle(undefined)}`, "Sul Kindle: 100% · oggi\u00a008:00|");
+  t.eq("e nelle Impostazioni, col nome del Kindle e il libro", [fraseUltimoDalKindle("A Thousand Sons", { percentuale: 0.5635, ora: sec(2026, 11, 6, 0, 49), dispositivo: "KindlePaperWhite5SE" }, adesso), fraseUltimoDalKindle("X", { percentuale: 0.1, ora: sec(2026, 11, 6, 1, 0), dispositivo: "" }, adesso), fraseUltimoDalKindle("", { ora: 1 })].join(" | "), "Ultimo punto arrivato da KindlePaperWhite5SE: «A Thousand Sons», 56% · oggi\u00a000:49 | Ultimo punto arrivato: «X», 10% · oggi\u00a001:00 | ");
+  // e il giro li ricorda
+  const sGiro = memoria();
+  await giroKoreader({
+    leggiProgressi: async () => [{ documento: "x2", progresso: "3", percentuale: 0.7, dispositivo: "KPW", dispositivo_id: "k", ora: 300 }],
+    documentiPer: async () => dd,
+    scrivi: async () => {},
+    qui: { letturaAt: () => 999999999, esiste: () => true, applica: () => {} },
+    dispositivo: "tab",
+    st: sGiro,
+  });
+  t.eq("il giro ricorda il punto del Kindle anche quando la lettura di qui e' piu' nuova", ultimiDalKindle(sGiro).L?.ora, 300);
+
+  // il punto applicato sul libro di qui, con la biblioteca finta
+  const finta = (stato) => {
+    const fatto = { stato, scritto: [] };
+    const lib = {
+      setCfi: (id, c) => fatto.scritto.push(`cfi:${c}`),
+      setProgress: (id, p) => fatto.scritto.push(`prog:${p}`),
+      getStatus: () => fatto.stato,
+      setStatus: (id, s) => ((fatto.stato = s), fatto.scritto.push(`stato:${s}`)),
+      setDates: (id, d) => fatto.scritto.push(`fine:${d.finished}`),
+      posaLettura: (id, t) => fatto.scritto.push(`let:${t}`),
+    };
+    return { fatto, lib };
+  };
+  const fine = finta("reading");
+  applicaDalKindle({ id: "b", fileType: "pdf" }, { documento: "d", progresso: "300", percentuale: 0.99, ora: 1796518179 }, fine.lib, memoria());
+  t.eq("un PDF finito sul Kindle: la pagina, letto, finito all'ora del Kindle", fine.fatto.scritto.join(" "), "cfi:300 prog:0.99 stato:read fine:1796518179000 let:1796518179000");
+  const meta = finta("unread");
+  const sm = memoria();
+  applicaDalKindle({ id: "a", fileType: "epub" }, rigaK, meta.lib, sm);
+  t.eq("un ePub a meta': in lettura, nessuna data di fine, l'xpointer aspetta l'apertura", `${meta.fatto.scritto.join(" ")} ${puntoKoreader("a", 0, sm)?.xp}`, `prog:0.5635 stato:reading let:1796518179000 ${xpVero}`);
 };

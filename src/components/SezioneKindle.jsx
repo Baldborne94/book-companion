@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { C, F, R } from "../data/constants.js";
 import { utenteKindle, salvaUtenteKindle } from "../lib/sync.js";
-import { PASSWORD_MIN } from "../lib/kosync.js";
+import { PASSWORD_MIN, ultimiDalKindle, ultimoDalKindle, fraseUltimoDalKindle } from "../lib/kosync.js";
+import { loadBooks } from "../lib/library.js";
 
 // IL PUNTO DI LETTURA CONDIVISO COL KINDLE (`lib/kosync.js`): l'utente con
 // cui KOReader entra nel NAS. La password si scrive qui e se ne va: il NAS
@@ -42,6 +43,14 @@ export default function SezioneKindle() {
     }
   }
 
+  // l'ultimo punto arrivato dal Kindle (`ricordaDalKindle`): si vede che il
+  // collegamento vive, e su che libro
+  const ultimo = (() => {
+    const u = ultimoDalKindle(ultimiDalKindle());
+    if (!u) return "";
+    const titolo = loadBooks().find((b) => b.id === u[0])?.title;
+    return fraseUltimoDalKindle(titolo, u[1]);
+  })();
   const testo = { fontSize: F.piccolo, color: C.muted, lineHeight: 1.45 };
   const campo = { minHeight: 44, padding: "0 12px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontSize: F.nota, flex: "1 1 180px", minWidth: 0 };
   if (!chi) return <p style={testo}>Chiedo al NAS…</p>;
@@ -69,6 +78,7 @@ export default function SezioneKindle() {
         </button>
       </div>
       {stato && <p style={{ ...testo, color: stato.ok ? C.text : C.muted }}>{stato.frase}</p>}
+      {ultimo && <p style={testo}>{ultimo}</p>}
       {chi.utente && (
         <p style={testo}>
           Sul Kindle, in KOReader con un libro aperto: menu in alto, la chiave inglese, «Sincronizzare la posizione di lettura». In «Server
