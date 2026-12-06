@@ -18,6 +18,7 @@ import { avviaNavidrome } from "./navidromeFinto.mjs";
 import { avviaSupabase, sessioneFinta } from "./supabaseFinto.mjs";
 import { fumetto, fumettoGrosso, fumettoLungo, epub, epubACapitoli, epubConContorno, epubConPagine, pdf, wav, FRASE, mondoDisco, png, pngRighe, pngFasce, pngTrasparente } from "./libri.mjs";
 import { rar4 } from "../test/rar-finto.mjs";
+import { epub as libroDelKindle } from "../test/kosync-libro.mjs";
 import catalogoMonster from "../test/monster-catalogo.mjs";
 import { perAutore as jojoPerAutore, giapponese1 as jojoGiapponese } from "../test/jojo-catalogo.mjs";
 import { lexicanumFinto, fandomFinto } from "./lexicanumFinto.mjs";
@@ -1930,6 +1931,74 @@ const SCENE = [
       const mossoP = await statoP();
       if (mossoP.kindle?.progresso !== "2" || !(mossoP.lettura > primaP.lettura)) throw new Error(`il PDF voltato non salva la pagina 2: ${JSON.stringify(mossoP)}`);
       return { guasti: d.guasti, nota: `ePub voltato: ${mosso.kindle.progresso}; PDF: pagina ${mossoP.kindle.progresso}` };
+    },
+  },
+  {
+    // LE EVIDENZIAZIONI E LE PAROLE DEL KINDLE (`noteKindle.js`, chiesto dal
+    // lettore): quel che il plugin di KOReader manda al NAS, con gli xpointer
+    // veri di KOReader sul libro delle prove (`kosync-evidenziazioni.tsv`).
+    // Il Kindle legge il file com'e', l'app l'ha ricucito all'import: la nota
+    // fuori linea passa dalle suture
+    nome: "le evidenziazioni e le parole del Kindle arrivano nel libro, tradotte all'apertura, e nel Quaderno",
+    async fai({ browser, db }) {
+      const d = await dispositivo(browser, { sessione: true, misura: TABLET });
+      await d.p.goto(URL_APP);
+      await importa(d.p, "Prova.epub", Buffer.from(await libroDelKindle()), "application/epub+zip");
+      const id = (await libriDi(d.p)).find((b) => b.title === "Prova").id;
+      // l'impronta che KOReader ha dato al file (partialMD5), mai quella del ricucito
+      const DOC = "d60fb5fd8ee18b83111b5621d96cc5a1";
+      const veri = readFileSync(new URL("../test/kosync-evidenziazioni.tsv", import.meta.url), "utf8").trim().split("\n").map((l) => l.split("\t"));
+      const riga = (testo) => veri.find((r) => r[2] === testo);
+      const [g0, g1] = riga("corsivo e grassetto annidato");
+      const [n0, n1] = riga("Nota fuori linea");
+      db.tabella("kosync_documenti", [{ user_id: "u1", documento: DOC, libro: id, peso: 1 }]);
+      db.tabella("kosync_note", [
+        {
+          user_id: "u1",
+          documento: DOC,
+          ora: 100,
+          note: [
+            { datetime: "2026-12-06 18:00:00", text: "corsivo e grassetto annidato", color: "green", drawer: "lighten", chapter: "Uno", xp0: g0, xp1: g1 },
+            { datetime: "2026-12-06 18:01:00", text: "Nota fuori linea", color: "red", drawer: "lighten", note: "da ricordare", xp0: n0, xp1: n1 },
+          ],
+        },
+      ]);
+      db.tabella("kosync_parole", [{ user_id: "u1", ora: 100, parole: [{ word: "grassetto", title: "Prova", time: 1765040400, prev: "Testo con corsivo e", next: "annidato in mezzo." }], titoli: { Prova: DOC } }]);
+      await d.p.goto(`${URL_APP}?apri=libreria`);
+      const evid = () => d.p.evaluate((id) => JSON.parse(localStorage.getItem(`bc_hl_${id}`) || "[]"), id);
+      await finche(async () => (await evid()).length === 2, 25000, "le evidenziazioni del Kindle non arrivano nel libro");
+      const prima = await evid();
+      if (prima.some((h) => h.cfi)) throw new Error(`un'evidenziazione del Kindle ha un CFI prima di aprire il libro: ${JSON.stringify(prima)}`);
+      if (prima.find((h) => h.text === "Nota fuori linea")?.note !== "da ricordare") throw new Error("la nota scritta sul Kindle non arriva");
+      const parola = await finche(
+        () => d.p.evaluate(() => JSON.parse(localStorage.getItem("bc_quaderno") || "[]").find((v) => v.id === "grassetto") || null),
+        15000,
+        "la parola cercata sul Kindle non arriva nel Quaderno"
+      );
+      if (parola.incontri?.[0]?.libroId !== id) throw new Error(`la parola del Kindle non sa di che libro e': ${JSON.stringify(parola.incontri)}`);
+      if (!/corsivo e grassetto annidato/.test(parola.incontri[0].frase)) throw new Error(`la parola del Kindle senza la sua frase: «${parola.incontri[0].frase}»`);
+      await d.p.getByText("Prova").first().tap();
+      await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().tap();
+      const dopo = await finche(async () => {
+        const v = await evid();
+        return v.every((h) => h.cfi) && v;
+      }, 25000, "le evidenziazioni del Kindle non si traducono aprendo il libro");
+      // nell'elenco del libro, con la nota del Kindle; un tocco porta alla pagina
+      await d.p.getByRole("button", { name: "Mostra le barre" }).tap();
+      await d.p.getByRole("button", { name: /Evidenziazioni/ }).first().tap();
+      await finche(() => d.p.getByText("da ricordare").count(), 8000, "la nota del Kindle non si vede fra le evidenziazioni del libro");
+      await d.p.getByText("corsivo e grassetto annidato").first().tap();
+      await finche(() => d.p.locator("g.bc-hl").count(), 10000, "l'evidenziazione del Kindle non si vede sulla pagina");
+      // il plugin si scarica dall'app
+      const zip = await d.p.evaluate(async () => {
+        const r = await fetch("kindle/bookcompanion.koplugin.zip");
+        const b = new Uint8Array(await r.arrayBuffer());
+        return { ok: r.ok, pk: b[0] === 0x50 && b[1] === 0x4b, nomi: new TextDecoder("latin1").decode(b) };
+      });
+      if (!zip.ok || !zip.pk) throw new Error("il plugin per KOReader non si scarica");
+      for (const f of ["bookcompanion.koplugin/main.lua", "bookcompanion.koplugin/_meta.lua", "bookcompanion.koplugin/bookcompanion_dati.lua"])
+        if (!zip.nomi.includes(f)) throw new Error(`nello zip del plugin manca ${f}`);
+      return { guasti: d.guasti, nota: `${dopo.length} evidenziazioni tradotte all'apertura, «${parola.parola}» nel Quaderno col suo libro` };
     },
   },
   {

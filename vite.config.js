@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { senzaUnload } from "./scripts/senzaUnload.mjs";
+import { pluginKindle } from "./scripts/pluginKindle.mjs";
 
 export default defineConfig({
   resolve: {
@@ -34,6 +35,7 @@ export default defineConfig({
   plugins: [
     react(),
     senzaUnload(),
+    pluginKindle(),
     VitePWA({
       registerType: "prompt",
       manifest: false,

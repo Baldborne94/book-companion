@@ -526,19 +526,32 @@ export const suturePer = (file, documento) => (file && file.impronta !== documen
 
 // l'xpointer del Kindle diventa un CFI: il capitolo si carica (il documento
 // XML, come lo legge crengine) e il punto si cerca li'
-export async function cfiDaXpointer(eb, xp, EpubCFI, mappa = null) {
+// il capitolo del Kindle (un frammento) nel file di qui: la sezione della
+// spina e, sul libro ricucito, la parte di documento che era quel capitolo
+const voceDi = (xp, mappa) => {
   const f = frammentoDi(xp);
-  const voce = mappa ? mappa[f - 1] : { sezione: f - 1, ancora: null };
+  return mappa ? mappa[f - 1] : { sezione: f - 1, ancora: null };
+};
+const vistaDi = (doc, mappa, voce) => {
+  if (!mappa) return {};
+  const suture = sutureDi(doc, mappa, voce.sezione);
+  if (voce.ancora && !suture.get(voce.ancora)) return null;
+  return { radice: voce.ancora ? suture.get(voce.ancora) : null, fuori: new Set(suture.values()) };
+};
+async function capitoloDi(eb, xp, mappa) {
+  const voce = voceDi(xp, mappa);
   const sezione = voce && eb?.spine?.get(voce.sezione);
   if (!sezione) return null;
   const radice = await sezione.load(eb.load.bind(eb));
   const doc = radice?.ownerDocument || radice;
-  let vista = {};
-  if (mappa) {
-    const suture = sutureDi(doc, mappa, voce.sezione);
-    if (voce.ancora && !suture.get(voce.ancora)) return null;
-    vista = { radice: voce.ancora ? suture.get(voce.ancora) : null, fuori: new Set(suture.values()) };
-  }
+  const vista = vistaDi(doc, mappa, voce);
+  return vista && { sezione, doc, vista };
+}
+
+export async function cfiDaXpointer(eb, xp, EpubCFI, mappa = null) {
+  const cap = await capitoloDi(eb, xp, mappa);
+  if (!cap) return null;
+  const { sezione, doc, vista } = cap;
   const punto = nodoDaXpointer(doc, xp, vista);
   if (!punto) return null;
   // davanti a un elemento (un'immagine) il CFI e' quello dell'elemento:
@@ -549,6 +562,33 @@ export async function cfiDaXpointer(eb, xp, EpubCFI, mappa = null) {
   r.setStart(punto.nodo, punto.offset);
   r.collapse(true);
   return { cfi: new EpubCFI(r, sezione.cfiBase).toString(), vicino: !!punto.vicino };
+}
+
+// UN'EVIDENZIAZIONE DEL KINDLE (`noteKindle.js`): due xpointer, un CFI con
+// i due capi nello stesso file della spina (l'app evidenzia dentro un
+// capitolo): una che finisce in un capitolo che qui sta in un altro file si
+// ferma in fondo al file (con le suture che il Kindle ha attraversato)
+export async function cfiDiUnPasso(eb, xp0, xp1, EpubCFI, mappa = null) {
+  const cap = await capitoloDi(eb, xp0, mappa);
+  if (!cap) return null;
+  const { sezione, doc, vista } = cap;
+  const da = nodoDaXpointer(doc, xp0, vista);
+  if (!da || da.vicino) return null;
+  // la fine nello stesso file (sul ricucito anche in un altro capitolo del
+  // Kindle, cucito qui), se no in fondo al capitolo di partenza
+  const voceFine = voceDi(xp1, mappa);
+  const vistaFine = voceFine?.sezione === sezione.index ? vistaDi(doc, mappa, voceFine) : null;
+  const a = vistaFine ? nodoDaXpointer(doc, xp1, vistaFine) : null;
+  if (a?.vicino) return null;
+  const r = doc.createRange();
+  r.setStart(da.nodo, da.offset);
+  if (a) r.setEnd(a.nodo, a.offset);
+  else {
+    const fondo = doc.body || doc.documentElement;
+    r.setEnd(fondo, fondo.childNodes.length);
+  }
+  if (r.collapsed) return null;
+  return new EpubCFI(r, sezione.cfiBase).toString();
 }
 
 // e il CFI dell'app diventa un xpointer, sul capitolo gia' caricato (quello

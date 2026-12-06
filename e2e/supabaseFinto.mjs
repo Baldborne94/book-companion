@@ -21,6 +21,10 @@ export function avviaSupabase(porta = 4599, { latenza = 0 } = {}) {
   let prefs = null;
   // una tabella che risponde male, come PostgREST col database che riparte
   const guasti = new Map();
+  // le altre tabelle che una scena riempie (il NAS del Kindle: `kosync_note`,
+  // `kosync_parole`, `kosync_documenti`, `kosync_utenti`): si leggono con i
+  // filtri che l'app usa (`in.(…)`, `eq.…`), le colonne scelte e le pagine
+  const tabelle = new Map();
   // i link per email chiesti (dove riportano), e le password scritte
   const link = [];
   const password = [];
@@ -83,6 +87,23 @@ export function avviaSupabase(porta = 4599, { latenza = 0 } = {}) {
         prefs = Array.isArray(arr) ? arr[0] : arr;
         return json([], 201);
       }
+      const tab = /^\/rest\/v1\/([a-z_]+)$/.exec(u.pathname);
+      if (tab && tabelle.has(tab[1]) && req.method === "GET") {
+        let righe = [...tabelle.get(tab[1])];
+        for (const [k, v] of u.searchParams) {
+          if (["select", "order", "offset", "limit"].includes(k)) continue;
+          if (v.startsWith("in.(")) {
+            const voluti = new Set(v.slice(4, -1).split(",").map((x) => x.replace(/"/g, "")));
+            righe = righe.filter((r) => voluti.has(String(r[k])));
+          } else if (v.startsWith("eq.")) righe = righe.filter((r) => String(r[k]) === v.slice(3));
+        }
+        const da = Number(u.searchParams.get("offset") || 0);
+        righe = righe.slice(da, da + Math.min(MAX_RIGHE, Number(u.searchParams.get("limit") || MAX_RIGHE)));
+        const colonne = (u.searchParams.get("select") || "*").split(",");
+        if (colonne[0] !== "*") righe = righe.map((r) => Object.fromEntries(colonne.map((k) => [k, r[k] ?? null])));
+        if (/vnd\.pgrst\.object/.test(String(req.headers.accept || ""))) return righe.length ? json(righe[0]) : json({ code: "PGRST116", message: "0 rows" }, 406);
+        return json(righe);
+      }
       // il secchio: elenco, caricamento, scaricamento, rimozione
       const lista = /^\/storage\/v1\/object\/list\/([^/]+)$/.exec(u.pathname);
       if (lista) {
@@ -140,6 +161,8 @@ export function avviaSupabase(porta = 4599, { latenza = 0 } = {}) {
           attesa = ms;
         },
         guasta: (percorso, corpo, stato) => guasti.set(percorso, [corpo, stato]),
+        // una tabella com'e' lassu' (tutte le righe, con `user_id`)
+        tabella: (nome, righe) => tabelle.set(nome, righe),
         // le copertine lassu', come le manda un altro dispositivo
         metti: (chiave, byte) => oggetti.set(chiave, byte),
         oggetti: () => [...oggetti.keys()],
