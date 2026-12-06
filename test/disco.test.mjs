@@ -1,7 +1,7 @@
 // IL DISCO DEI LIBRI, CONTROLLATO E RIORDINATO (chiesto dal lettore: «ora su
 // E:\book-companion abbiamo tutti i volumi? mi hai sistemato anche dentro le
 // cartelle i file nel modo giusto per saga?»).
-import { casaDi, elencaDisco, controllaDisco, riordinaDisco, fraseRiordino, rapportoDisco, vociDalDisco, schedeDalDisco, lavoriDalDisco, convertiSulDisco, fraseConvertitiDisco, CBR_CONVERTITI, cbrNeiConvertiti, svuotaConvertiti, DA_PARTE, daMettereDaParte, fraseDaParte, daRimettereAPosto, fraseRimessi } from "../src/lib/disco.js";
+import { casaDi, elencaDisco, controllaDisco, riordinaDisco, fraseRiordino, rapportoDisco, vociDalDisco, schedeDalDisco, lavoriDalDisco, convertiSulDisco, fraseConvertitiDisco, CBR_CONVERTITI, cbrNeiConvertiti, svuotaConvertiti, DA_PARTE, daMettereDaParte, fraseDaParte, daRimettereAPosto, fraseRimessi, conCopieIdentiche, nomeDalTitolo } from "../src/lib/disco.js";
 import { raccogliDallaCartella } from "../src/lib/raccolteDalDisco.js";
 import { importaDaFuori } from "../src/lib/importBook.js";
 
@@ -864,6 +864,79 @@ export default async (t) => {
     t.eq("…o fra i fumetti", altroTipo.daSpostare.length, 1);
     const aParte = controllaDisco([pariah], [fv("Libri/Warhammer 40K/_Vecchi/Bequin/Pariah.epub", 900)]);
     t.eq("…o in una cartella col «_» davanti, che non e' una serie", aParte.daSpostare.length, 1);
+  }
+  // IL RAPPORTO DEL 5 DICEMBRE, SISTEMATO (il lettore: «sistemiamo i messaggi
+  // del controllo»): l'abbinamento proposto, le schede da eliminare, le
+  // copie identiche con un altro nome
+  {
+    const elric = { id: "el", title: "La Saga di Elric Di Melniboné", author: "Michael Moorcock", fileType: "epub", fileTolto: true };
+    const kane = { id: "ka", title: "Kane. La saga", author: "Karl Edward Wagner", fileType: "epub", fileTolto: true };
+    const fe = fv("Libri/Elric. La saga (Michael Moorcock).epub", 2241901);
+    const r = controllaDisco([elric, kane], [fe, fv("Libri/Kane. La saga.epub", 5)]);
+    t.eq("Elric: la scheda e il file si propongono insieme, col nome dal titolo e la casa della scheda", r.daAbbinare.map((x) => `${x.libro.id}:${x.file.byte}:${x.nome}:${x.a.join("/")}`).join(), "el:2241901:La Saga di Elric Di Melniboné.epub:Libri");
+    t.c("…e non stanno piu' fra i mancanti e i file senza scheda", !r.mancano.nessuno.includes(elric) && !r.senzaScheda.includes(fe) && !r.daEliminare.includes(elric), rapportoDisco(r));
+    t.c("…e il rapporto lo dice", /Forse e' il suo file.*\n.*Elric\. La saga.*-> La Saga di Elric/.test(rapportoDisco(r)));
+    t.eq("senza autore sulla scheda niente", controllaDisco([{ ...elric, author: "" }], [fe]).daAbbinare.length, 0);
+    t.eq("le parole del titolo stanno nel nome, non nelle cartelle", controllaDisco([elric], [fv("Libri/Elric/La saga (Michael Moorcock).epub", 3)]).daAbbinare.length, 0);
+    t.eq("con un autore che il nome del file non dice, niente", controllaDisco([{ ...elric, author: "Neil Gaiman" }], [fe]).daAbbinare.length, 0);
+    t.eq("due file possibili: nel dubbio niente", controllaDisco([elric], [fe, fv("Libri/Elric, il negromante (Michael Moorcock).epub", 7)]).daAbbinare.length, 0);
+    t.eq("due schede per un file: nel dubbio niente", controllaDisco([elric, { ...elric, id: "el2", title: "Elric il ladro di anime" }], [fe]).daAbbinare.length, 0);
+    t.eq("un numero diverso e' un altro volume", controllaDisco([{ id: "k66", title: "La spada di Kagurabachi 066", author: "Takeru Hokazono", fileType: "cbz", fileTolto: true }], [fv("Manga/Kagurabachi/Kagurabachi v05 (Takeru Hokazono).cbz", 9)]).daAbbinare.length, 0);
+    t.eq("…e lo stesso numero si propone", controllaDisco([{ id: "k5", title: "La spada di Kagurabachi 5", author: "Takeru Hokazono", fileType: "cbz", fileTolto: true }], [fv("Manga/Kagurabachi/Kagurabachi v05 (Takeru Hokazono).cbz", 9)]).daAbbinare.length, 1);
+    t.eq("un autore di parole corte non basta", controllaDisco([{ id: "my", title: "Sorgo rosso", author: "Mo Yan", fileType: "epub", fileTolto: true }], [fv("Libri/Il sorgo di Mo.epub", 9)]).daAbbinare.length, 0);
+    t.eq("il nome dal titolo e' buono per Windows e tiene l'estensione", nomeDalTitolo("Batman: Year One", "x (2).CBZ"), "Batman_ Year One.CBZ");
+
+    const capitoli = ["066", "067"].map((n) => ({ id: `k${n}`, title: `Kagurabachi ${n}`, saga: "Kagurabachi", fileType: "cbz", fileTolto: true }));
+    const voluto = { id: "jj17", title: "Volume 17", saga: "JoJo's Bizarre Adventure", fileType: "nessuno", fileTolto: true };
+    const altrove = { id: "alt", title: "Mort", fileType: "epub", fileTolto: true };
+    const d = controllaDisco([...capitoli, voluto, altrove], [], { sullAltro: (id) => id === "alt" });
+    t.eq("da eliminare: le schede che un file l'avevano e non l'hanno piu' da nessuna parte", d.daEliminare.map((b) => b.id).join(), "k066,k067");
+    t.c("…mai un segnaposto fatto apposta, mai una che l'altro dispositivo ha", d.mancano.nessuno.includes(voluto) && d.mancano.nessuno.includes(altrove));
+
+    // le copie identiche con un altro nome: stesso peso e stessa impronta
+    const carpe = { id: "cj", title: "Carpe Jugulum", author: "Terry Pratchett", saga: "Discworld", fileType: "epub" };
+    // come nel rapporto: il suo file col nome della scheda, e due copie con altri nomi
+    const suo = fv("Libri/Discworld/Carpe Jugulum.epub", 400000);
+    const sciolto = fv("Libri/Discworld/Carpe Jugulum - Terry Pratchett.epub", 457494);
+    const corgi = fv("Libri/Discworld/Witches/Pratchett, Terry - [Discworld 23] - Carpe Jugulum (2010, Corgi, 9780613277617).epub", 457494);
+    const c = controllaDisco([carpe], [suo, sciolto, corgi]);
+    t.c("prima sono due altre edizioni", c.altreEdizioni.length === 2 && c.aPosto[0]?.file === suo, rapportoDisco(c));
+    const contenuto = new Map([[suo, "S"], [sciolto, "A"], [corgi, "A"]]);
+    const impronta = async (f) => {
+      if (f.rotto) throw new Error("non si legge");
+      return contenuto.get(f);
+    };
+    const ci = await conCopieIdentiche(c, { impronta });
+    const copia = ci.identiche[0];
+    t.c("stessa impronta: una e' la copia dell'altra, e l'altra resta un'altra edizione", ci.identiche.length === 1 && ci.altreEdizioni.length === 1 && copia.di === ci.altreEdizioni[0].file && copia.file !== copia.di);
+    t.c("…e va da parte con le sue cartelle", daMettereDaParte(ci).some((v) => v.file === copia.file && v.a.join("/") === [DA_PARTE, ...copia.file.cartelle].join("/")));
+    t.c("…e il rapporto la dice a parte", /Copie identiche con un altro nome, stesso peso e stesso contenuto \(1\)/.test(rapportoDisco(ci)) && /Altre edizioni di volumi che hanno gia' il loro file \(1\)/.test(rapportoDisco(ci)));
+    // il file della scheda, se pesa uguale, e' quello che resta
+    const suoUguale = fv("Libri/Discworld/Carpe Jugulum.epub", 457494);
+    const conSuo = await conCopieIdentiche({ aPosto: [{ libro: carpe, file: suoUguale }], daSpostare: [], doppioni: [], altreEdizioni: [{ file: sciolto, libro: carpe }] }, { impronta: async (f) => (f === suoUguale ? "A" : contenuto.get(f)) });
+    t.c("pesa come il file della scheda: va da parte la copia, mai il file della scheda", conSuo.identiche.length === 1 && conSuo.identiche[0].file === sciolto && conSuo.identiche[0].di === suoUguale);
+    contenuto.set(corgi, "B");
+    t.eq("un'altra impronta resta un'altra edizione", (await conCopieIdentiche(c, { impronta })).identiche.length, 0);
+    contenuto.set(corgi, "A");
+    corgi.rotto = true;
+    t.eq("un file che non si legge resta un'altra edizione", (await conCopieIdentiche(c, { impronta })).altreEdizioni.length, 2);
+    sciolto.rotto = true;
+    t.eq("…anche quando non si legge nessuno dei due", (await conCopieIdentiche(c, { impronta })).altreEdizioni.length, 2);
+    delete corgi.rotto;
+    delete sciolto.rotto;
+    const altroPeso = fv("Libri/Discworld/Witches/Pratchett, Terry - [Discworld 23] - Carpe Jugulum (2010, Corgi, 9780613277617).epub", 999);
+    const pesoDiverso = controllaDisco([carpe], [suo, sciolto, altroPeso]);
+    let lette = 0;
+    t.eq("un altro peso non si legge nemmeno", (await conCopieIdentiche(pesoDiverso, { impronta: async () => (lette++, "A") })).identiche.length + lette, 0);
+
+    // il tasto: rinomina il file col titolo della scheda (e lo porta nella sua casa)
+    const rd = cartella("book-companion");
+    await metti(rd, "Libri/Elric. La saga (Michael Moorcock).epub", 21);
+    const re = controllaDisco([elric], await elencaDisco(rd));
+    const fatto = await riordinaDisco(re.daAbbinare, { radice: rd });
+    t.c("il file prende il nome della scheda", fatto.spostati === 1 && (await tutto(rd)) === "Libri/La Saga di Elric Di Melniboné.epub:21", await tutto(rd));
+    const dopo = controllaDisco([elric], await elencaDisco(rd));
+    t.c("…e al controllo dopo scheda e file stanno insieme", dopo.aPosto.length === 1 && !dopo.daAbbinare.length && !dopo.senzaScheda.length);
   }
 };
 const e10ok = [];

@@ -80,7 +80,7 @@ export default async (t) => {
   try {
     const pacco = await esbuild.build({
       stdin: {
-        contents: `import ePub from "epubjs"; import * as K from "./src/lib/kosync.js"; import { unisciPezzi, cucitureDi } from "./src/lib/unisciEpub.js"; window.K = { ...K, ePub }; window.U = { unisciPezzi, cucitureDi };`,
+        contents: `import ePub from "epubjs"; import * as K from "./src/lib/kosync.js"; import { unisciPezzi, cucitureDi } from "./src/lib/unisciEpub.js"; import { xpointerDelFile } from "./src/lib/puntiInCorso.js"; window.K = { ...K, ePub }; window.U = { unisciPezzi, cucitureDi, xpointerDelFile };`,
         resolveDir: qui(".."),
         loader: "js",
       },
@@ -123,6 +123,36 @@ export default async (t) => {
     const cuc = await p.evaluate((a) => window.prova(a), { righe, capitoli, conEpub: true, byte, cucito: true });
     t.eq("ricucito, ogni xpointer del file di prima va alla sua parola e torna uguale", cuc.length, 0);
     for (const m of cuc.slice(0, 8)) t.c(m, false);
+
+    // I PUNTI GIA' IN CORSO (`xpointerDelFile` in `puntiInCorso.js`): dal CFI
+    // salvato e dal file, senza lettore aperto, lo stesso xpointer; e sul
+    // libro ricucito anche la forma del file di prima
+    const scelte = righe.filter(([, parola]) => parola).filter((_, i) => i % 97 === 0).map(([xp]) => xp);
+    const dalFile = await p.evaluate(async ({ byte, scelte }) => {
+      const fuori = [];
+      for (const cucito of [false, true]) {
+        let blob = new Blob([new Uint8Array(byte)]);
+        let mappa = null;
+        if (cucito) {
+          blob = (await U.unisciPezzi(blob)).blob;
+          mappa = await U.cucitureDi(blob);
+        }
+        const eb = K.ePub(await blob.arrayBuffer());
+        await eb.ready;
+        for (const xp of scelte) {
+          const r = await K.cfiDaXpointer(eb, xp, K.ePub.CFI, mappa);
+          const t = r && (await U.xpointerDelFile(blob, r.cfi));
+          const qui = cucito ? t?.originale : t?.xp;
+          if (qui !== xp) fuori.push(`${cucito ? "ricucito " : ""}${xp} -> ${qui}`);
+          if (t && t.impronta !== (await K.improntaDelFile(blob))) fuori.push(`${xp}: un'altra impronta`);
+          if (!cucito && t?.originale) fuori.push(`${xp}: una forma di prima senza ricucitura`);
+        }
+      }
+      return fuori;
+    }, { byte, scelte });
+    t.c("le posizioni scelte sono abbastanza", scelte.length >= 5, scelte.length);
+    t.eq("dal CFI salvato e dal file, senza lettore, lo stesso xpointer (e la forma di prima sul ricucito)", dalFile.length, 0);
+    for (const m of dalFile.slice(0, 8)) t.c(m, false);
   } finally {
     await browser.close();
   }

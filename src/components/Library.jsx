@@ -987,6 +987,8 @@ export default function Library({
   onTogliEbook,
   onRiordina,
   onMettiDaParte,
+  onAbbina,
+  onEliminaSchede,
   onRimettiAPosto,
   onImportaDalDisco,
   onConvertiDalDisco,
@@ -2026,7 +2028,7 @@ export default function Library({
     const t0 = performance.now();
     try {
       const { casaDelDisco } = await import("../lib/casa.js");
-      const { elencaDisco, controllaDisco, lavoriDalDisco, cbrNeiConvertiti, daRimettereAPosto } = await import("../lib/disco.js");
+      const { elencaDisco, controllaDisco, conCopieIdentiche, lavoriDalDisco, cbrNeiConvertiti, daRimettereAPosto } = await import("../lib/disco.js");
       const casa = await casaDelDisco(scelta);
       if (!casa) {
         setDisco(null);
@@ -2038,12 +2040,18 @@ export default function Library({
         onFile: (letti, totale) => (letti % 25 === 0 || letti === totale) && setDisco((d) => (d?.guardo ? { ...d, letti, totale } : d)),
       });
       const tElenco = performance.now();
-      const rapporto = controllaDisco(booksRef.current, file, {
-        tipoDi: (b) => tipoDi(b, tipi),
-        qui: (id) => !!localIds?.has(id),
-        sullAltro: (id) => altrove.has(id),
-        leggendo: (id) => getStatus(id) === "reading",
-      });
+      // le «altre edizioni» con lo stesso peso si guardano dentro: la stessa
+      // impronta e' una copia con un altro nome (`conCopieIdentiche`)
+      const { improntaDelFile } = await import("../lib/kosync.js");
+      const rapporto = await conCopieIdentiche(
+        controllaDisco(booksRef.current, file, {
+          tipoDi: (b) => tipoDi(b, tipi),
+          qui: (id) => !!localIds?.has(id),
+          sullAltro: (id) => altrove.has(id),
+          leggendo: (id) => getStatus(id) === "reading",
+        }),
+        { impronta: async (f) => improntaDelFile(await f.handle.getFile()) }
+      );
       // quel che il disco ha lo sanno anche gli altri dispositivi: e' la
       // copia che permette al tablet di togliere i suoi ebook letti
       scriviDispositivi(aggiornaDisco(leggiDispositivi(), [...rapporto.aPosto, ...rapporto.daSpostare].map((x) => x.libro.id), { dispositivo: dispositivo() }));
@@ -3416,7 +3424,7 @@ export default function Library({
                 return (
                   <div style={{ flexBasis: "100%", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: F.nota, color: C.muted, lineHeight: 1.45 }}>
                     <span style={{ flexBasis: "100%", color: C.text }}>
-                      {`Sul disco ci sono ${sulDisco} ${sulDisco === 1 ? "volume" : "volumi"} della biblioteca (${fmtGoogle(r.byte)})${r.daSpostare.length ? `, e ${r.daSpostare.length === 1 ? "uno non sta" : `${r.daSpostare.length} non stanno`} nella cartella della ${r.daSpostare.length === 1 ? "sua" : "loro"} saga` : ", ognuno nella cartella della sua saga"}.`}
+                      {`Sul disco ${sulDisco === 1 ? "c'è un volume" : `ci sono ${sulDisco} volumi`} della biblioteca (${fmtGoogle(r.byte)})${r.daSpostare.length ? `, e ${r.daSpostare.length === 1 ? "uno non sta" : `${r.daSpostare.length} non stanno`} nella cartella della ${r.daSpostare.length === 1 ? "sua" : "loro"} saga` : ", ognuno nella cartella della sua saga"}.`}
                     </span>
                     {disco.copia && (
                       <span style={{ flexBasis: "100%", color: disco.copia.guaio ? C.accent : C.muted }}>
@@ -3492,6 +3500,75 @@ export default function Library({
                         {bs.length > 12 ? ` e altri ${bs.length - 12}` : ""}
                       </span>
                     ))}
+                    {/* LE SCHEDE SENZA FILE DA NESSUNA PARTE (`daEliminare`):
+                        prima l'elenco intero, poi la conferma; mai un
+                        segnaposto fatto apposta, mai una che l'altro
+                        dispositivo ha */}
+                    {onEliminaSchede && r.daEliminare?.length > 0 && !disco.eliminate && (
+                      <span style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                        {disco.eliminare ? (
+                          <>
+                            <span style={{ flexBasis: "100%", color: C.text }}>{`Elimino ${r.daEliminare.length === 1 ? "questa scheda" : `queste ${r.daEliminare.length} schede`}, come «Elimina» nella scheda: se ne vanno anche segni e lettura.`}</span>
+                            <ul style={lista}>
+                              {r.daEliminare.map((b) => (
+                                <li key={b.id} style={voce}>
+                                  <span style={{ color: C.text }}>{b.title}</span>
+                                  {b.saga ? ` · ${b.saga}` : ""}
+                                </li>
+                              ))}
+                            </ul>
+                            <button
+                              onClick={() => {
+                                const ids = r.daEliminare.map((b) => b.id);
+                                setDisco((d) => ({ ...d, eliminare: false, eliminate: true }));
+                                onEliminaSchede(ids);
+                              }}
+                              style={{ minHeight: 44, padding: "7px 16px", borderRadius: R.piccolo, border: `1px solid ${C.accent}88`, color: C.accent, fontSize: F.nota }}
+                            >
+                              {`🗑 Sì, elimina ${r.daEliminare.length === 1 ? "la scheda" : `le ${r.daEliminare.length} schede`}`}
+                            </button>
+                            <button onClick={() => setDisco((d) => ({ ...d, eliminare: false }))} style={{ minHeight: 44, padding: "7px 16px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, color: C.text, fontSize: F.nota }}>
+                              Annulla
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            onClick={() => setDisco((d) => ({ ...d, eliminare: true }))}
+                            style={{ minHeight: 44, padding: "7px 16px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, color: C.text, fontSize: F.nota }}
+                          >
+                            {`🗑 Elimina ${r.daEliminare.length === 1 ? "la scheda" : `le ${r.daEliminare.length} schede`} senza file da nessuna parte…`}
+                          </button>
+                        )}
+                      </span>
+                    )}
+                    {/* FORSE E' IL SUO FILE (`daAbbinare`): il tasto rinomina
+                        il file col titolo della scheda, nella sua casa */}
+                    {r.daAbbinare?.length > 0 && (
+                      <span style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                        <span style={{ flexBasis: "100%" }}>{`${r.daAbbinare.length === 1 ? "Una scheda senza file e un file senza scheda sembrano" : `${r.daAbbinare.length} schede senza file e altrettanti file senza scheda sembrano`} lo stesso libro (stesso autore, una parola del titolo):`}</span>
+                        <ul style={lista}>
+                          {r.daAbbinare.map((x) => (
+                            <li key={`${x.file.cartelle.join("/")}/${x.file.nome}`} style={voce}>
+                              <span style={{ color: C.text }}>{x.libro.title}</span>
+                              {` ← ${[...x.file.cartelle, x.file.nome].join(" / ")} · diventa «${[...x.a, x.nome].join(" / ")}»`}
+                            </li>
+                          ))}
+                        </ul>
+                        {onAbbina && (
+                          <button
+                            onClick={() => {
+                              const voci = r.daAbbinare;
+                              const casa = disco.casa;
+                              setDisco(null);
+                              onAbbina(voci, casa);
+                            }}
+                            style={{ minHeight: 44, padding: "7px 16px", borderRadius: R.piccolo, border: `1px solid ${C.accent}88`, color: C.accent, fontSize: F.nota }}
+                          >
+                            {`✏ Rinomina ${r.daAbbinare.length === 1 ? "il file" : `i ${r.daAbbinare.length} file`} col titolo della scheda`}
+                          </button>
+                        )}
+                      </span>
+                    )}
                     {r.senzaScheda.length > 0 && (
                       <span style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, overflowWrap: "anywhere" }}>
                         <span style={{ flexBasis: "100%" }}>
@@ -3556,12 +3633,20 @@ export default function Library({
                     )}
                     {r.doppioni.length > 0 && (
                       <span style={{ flexBasis: "100%", overflowWrap: "anywhere" }}>
-                        {`${r.doppioni.length === 1 ? "Una copia in più" : `${r.doppioni.length} copie in più`} (stesso nome e stesso peso) di volumi che sono già sul disco: `}
+                        {`${r.doppioni.length === 1 ? "Una copia in più" : `${r.doppioni.length} copie in più`} (lo stesso peso di un file già preso) di volumi che sono già sul disco: `}
                         <span style={{ color: C.text }}>{r.doppioni.slice(0, 12).map((f) => [...f.cartelle, f.nome].join(" / ")).join(" · ")}</span>
+                        {r.doppioni.length > 12 ? ` e altre ${r.doppioni.length - 12}` : ""}
+                      </span>
+                    )}
+                    {r.identiche?.length > 0 && (
+                      <span style={{ flexBasis: "100%", overflowWrap: "anywhere" }}>
+                        {`${r.identiche.length === 1 ? "Una copia identica" : `${r.identiche.length} copie identiche`} con un altro nome (stesso peso e stesso contenuto): `}
+                        <span style={{ color: C.text }}>{r.identiche.slice(0, 12).map((x) => `${[...x.file.cartelle, x.file.nome].join(" / ")} = ${x.di.nome}`).join(" · ")}</span>
+                        {r.identiche.length > 12 ? ` e altre ${r.identiche.length - 12}` : ""}
                       </span>
                     )}
                     {/* METTERE DA PARTE, mai cancellare (`daMettereDaParte`) */}
-                    {onMettiDaParte && r.doppioni.length > 0 && (
+                    {onMettiDaParte && r.doppioni.length + (r.identiche?.length || 0) > 0 && (
                       <span style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                         <button
                           onClick={async () => {
@@ -3573,10 +3658,13 @@ export default function Library({
                           }}
                           style={{ minHeight: 44, padding: "7px 16px", borderRadius: R.piccolo, border: `1px solid ${C.accent}88`, color: C.accent, fontSize: F.nota }}
                         >
-                          {`🗃 Metti da parte ${r.doppioni.length === 1 ? "la copia in più" : `le ${r.doppioni.length} copie in più`} (${fmtGoogle(r.doppioni.reduce((t, f) => t + f.byte, 0))})`}
+                          {(() => {
+                            const copie = [...r.doppioni, ...(r.identiche || []).map((x) => x.file)];
+                            return `🗃 Metti da parte ${copie.length === 1 ? "la copia in più" : `le ${copie.length} copie in più`} (${fmtGoogle(copie.reduce((t, f) => t + f.byte, 0))})`;
+                          })()}
                         </button>
                         <span style={{ flexBasis: "100%", fontSize: F.piccolo }}>
-                          Solo le copie identiche (stesso nome, stesso peso) vanno in «book-companion / _Doppioni», con le loro cartelle: non si cancella niente. Le altre edizioni restano dove sono: possono essere libri diversi, e decidi tu.
+                          Solo le copie (stesso peso; con un altro nome, anche lo stesso contenuto) vanno in «book-companion / _Doppioni», con le loro cartelle: non si cancella niente. Le altre edizioni restano dove sono: possono essere libri diversi, e decidi tu.
                         </span>
                       </span>
                     )}

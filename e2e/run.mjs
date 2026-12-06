@@ -2576,50 +2576,53 @@ const SCENE = [
   },
   {
     // chiesto dal lettore: «vorrei novità di tutto il mondo 40k… lo vedo
-    // quando apro l'applicazione». Le pagine nuove di Lexicanum, solo i libri
-    nome: "le uscite del 40K da Lexicanum stanno nell'Ingresso, si mettono in Da prendere e, viste, se ne vanno",
+    // quando apro l'applicazione». Lexicanum e' passato dietro Cloudflare:
+    // le edizioni della Black Library su Hardcover
+    nome: "le uscite della Black Library da Hardcover stanno nell'Ingresso, si mettono in Da prendere e, viste, se ne vanno; senza chiave nessuna domanda",
     async fai({ browser }) {
       const libri = [{ id: "w1", title: "Horus Rising", author: "Dan Abnett", saga: "Warhammer 40K", fileType: "epub", addedAt: 1 }];
       const chieste = [];
-      const lexicanum = async (route) => {
-        const u = new URL(route.request().url());
-        const q = Object.fromEntries(u.searchParams);
-        const headers = { "access-control-allow-origin": "*" };
-        if (u.pathname !== "/mediawiki/api.php") return route.fulfill({ status: 404, headers, body: "non qui" });
-        if (q.meta === "siteinfo") return route.fulfill({ headers, json: { query: { general: { sitename: "Lexicanum" }, statistics: { articles: 1 } } } });
-        chieste.push(q.list);
-        return route.fulfill({ headers, json: { query: { recentchanges: [
-          { title: "Hive (Novel)", timestamp: "2026-11-07T10:00:00Z" },
-          { title: "Ordo Minoris", timestamp: "2026-11-06T10:00:00Z" },
-          { title: "Sons of the Emperor (Anthology)", timestamp: "2026-11-05T10:00:00Z" },
-        ] } } });
+      const lexicanum = [];
+      const hardcover = async ({ query, variables }) => {
+        if (!/editions\(where: \{publisher/.test(query)) return { data: {} };
+        chieste.push(variables.dal);
+        const libro = (id, title, autori, slug) => ({ id, title, slug, contributions: autori.map((name) => ({ contribution: "Author", author: { name } })), book_series: [] });
+        return { data: { editions: [
+          { release_date: "2026-12-05", book: libro(1, "Throne Questoris", ["Victoria Hayward"], "throne-questoris") },
+          { release_date: "2026-11-21", book: { ...libro(2, "Cold Covenant: Warhammer 40,000", ["Peter Fehervari"], "cold-covenant"), book_series: [{ position: null, series: { name: "Warhammer 40,000" } }] } },
+          { release_date: "2026-11-14", book: libro(2, "Cold Covenant: Warhammer 40,000", ["Peter Fehervari"], "cold-covenant") },
+        ] } };
       };
       const d = await dispositivo(browser, {
         misura: TABLET,
-        lexicanum,
-        prima: `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});`,
+        hardcover,
+        lexicanum: (route) => (lexicanum.push(route.request().url()), route.abort()),
+        prima: `localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_hardcover_key", "chiave-finta"));`,
       });
       const { p } = d;
       await p.goto(URL_APP);
       await finche(() => p.getByText("Uscite del 40K").count(), 10000, "nell'Ingresso non ci sono le uscite del 40K");
-      await finche(() => p.getByText(/^2 libri nuovi su Lexicanum/).count(), 5000, "non dice quanti libri nuovi");
-      if (await p.getByText("Ordo Minoris").count()) throw new Error("fra le uscite c'e' una pagina che non e' un libro");
-      const link = await p.getByRole("link", { name: "Lexicanum ↗" }).first().getAttribute("href");
-      if (link !== "https://wh40k.lexicanum.com/wiki/Hive_(Novel)") throw new Error(`il collegamento porta a ${link}`);
-      await p.getByRole("button", { name: "Metti «Hive» in Da prendere" }).click();
+      await finche(() => p.getByText(/^2 libri nuovi della Black Library/).count(), 5000, "non dice quanti libri nuovi");
+      if (!(await p.getByText("Cold Covenant", { exact: true }).count())) throw new Error("il titolo non e' ripulito dalla collana, o un libro a due edizioni non e' uno");
+      const link = await p.getByRole("link", { name: "Hardcover ↗" }).first().getAttribute("href");
+      if (link !== "https://hardcover.app/books/throne-questoris") throw new Error(`il collegamento porta a ${link}`);
+      await p.getByRole("button", { name: "Metti «Throne Questoris» in Da prendere" }).click();
       await finche(() => p.getByText("✓ in Da prendere").count(), 3000, "il tocco non dice che il libro e' in Da prendere");
       await p.getByRole("button", { name: "✓ Viste" }).click();
       await finche(async () => !(await p.getByText("Uscite del 40K").count()), 3000, "viste, le uscite restano nell'Ingresso");
       await p.reload();
       await aspetta(2500);
       if (await p.getByText("Uscite del 40K").count()) throw new Error("riaperta l'app, le uscite viste tornano");
-      if (chieste.length !== 1) throw new Error(`Lexicanum e' stato chiesto ${chieste.length} volte in sei ore`);
-      // chi non legge il 40K non chiede niente
-      const altro = await dispositivo(browser, { misura: TABLET, lexicanum, prima: `localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify([{ id: "m1", title: "Mort", author: "Terry Pratchett", fileType: "epub", addedAt: 1 }]))});` });
+      if (chieste.length !== 1) throw new Error(`Hardcover e' stato chiesto ${chieste.length} volte in sei ore`);
+      if (lexicanum.length) throw new Error(`l'Ingresso ha chiesto a Lexicanum: ${lexicanum[0]}`);
+      // chi legge il 40K senza la chiave di Hardcover, e chi non lo legge, non chiedono niente
+      const senza = await dispositivo(browser, { misura: TABLET, hardcover, prima: `localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});` });
+      await senza.p.goto(URL_APP);
+      const altro = await dispositivo(browser, { misura: TABLET, hardcover, prima: `localStorage.setItem("bc_hardcover_key", "chiave-finta"); localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify([{ id: "m1", title: "Mort", author: "Terry Pratchett", fileType: "epub", addedAt: 1 }]))});` });
       await altro.p.goto(URL_APP);
       await aspetta(2500);
-      if (chieste.length !== 1 || (await altro.p.getByText("Uscite del 40K").count())) throw new Error("chi non legge il 40K ha chiesto a Lexicanum");
-      return { guasti: [...d.guasti, ...altro.guasti], nota: "2 libri nuovi, «Hive» in Da prendere, viste e sparite, una domanda in sei ore" };
+      if (chieste.length !== 1 || (await altro.p.getByText("Uscite del 40K").count()) || (await senza.p.getByText("Uscite del 40K").count())) throw new Error("senza chiave, o senza il 40K, si e' chiesto a Hardcover");
+      return { guasti: [...d.guasti, ...senza.guasti, ...altro.guasti], nota: "2 libri nuovi, «Throne Questoris» in Da prendere, viste e sparite, una domanda in sei ore, Lexicanum mai" };
     },
   },
   {
@@ -4174,6 +4177,86 @@ const SCENE = [
       const chiesto = await finche(() => d.p.evaluate(() => window.__chiesto?.id), 5000, "«Apri» su un libro senza ebook non apre il selettore");
       if (chiesto !== "bc-hdd") throw new Error(`il selettore non parte dal disco: ${chiesto}`);
       return { guasti: d.guasti, nota: `${frase.slice(0, 50)}… · JoJo nella sua saga, Kagurabachi tolto e fermo, Mort fermo` };
+    },
+  },
+  {
+    // dal rapporto del 5 dicembre, con le scelte del lettore: i capitoli di
+    // Kagurabachi senza file da nessuna parte «Tasto per eliminarle», le
+    // copie identiche con un altro nome «Metterle da parte», Elric «Rinomina
+    // il file»
+    nome: "il controllo del disco elimina le schede senza file, rinomina il file di Elric, mette da parte la copia con un altro nome",
+    async fai({ browser }) {
+      const libri = [
+        { id: "k66", title: "Kagurabachi Chapter 66", saga: "Kagurabachi", fileType: "cbz", tipo: "manga", fileTolto: true, addedAt: 1 },
+        { id: "k67", title: "Kagurabachi Chapter 67", saga: "Kagurabachi", fileType: "cbz", tipo: "manga", fileTolto: true, addedAt: 2 },
+        { id: "seg", title: "Il libro che verrà", fileType: "nessuno", fileTolto: true, addedAt: 3 },
+        { id: "cj", title: "Carpe Jugulum", author: "Terry Pratchett", saga: "Discworld", fileType: "epub", fileTolto: true, addedAt: 4 },
+        // senza accento: l'OPFS del Chromium delle prove non lo scrive
+        { id: "el", title: "La Saga di Elric Di Melnibone", author: "Michael Moorcock", fileType: "epub", fileTolto: true, addedAt: 5 },
+      ];
+      const prima = `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});
+        window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("HDD", { create: true });`;
+      const d = await dispositivo(browser, { prima });
+      await d.p.goto(`${URL_APP}?apri=libreria`);
+      await d.p.evaluate(async () => {
+        const r = await (await navigator.storage.getDirectory()).getDirectoryHandle("HDD", { create: true });
+        const metti = async (via, peso, byte) => {
+          const pezzi = via.split("/");
+          let c = r;
+          for (const n of pezzi.slice(0, -1)) c = await c.getDirectoryHandle(n, { create: true });
+          const w = await (await c.getFileHandle(pezzi.at(-1), { create: true })).createWritable();
+          await w.write(new Uint8Array(peso).fill(byte));
+          await w.close();
+        };
+        await metti("book-companion/Libri/Discworld/Carpe Jugulum.epub", 400, 1);
+        await metti("book-companion/Libri/Discworld/Carpe Jugulum - Terry Pratchett.epub", 457, 2);
+        await metti("book-companion/Libri/Discworld/Pratchett, Terry - [Discworld 23] - Carpe Jugulum (2010, Corgi).epub", 457, 2);
+        await metti("book-companion/Libri/Elric. La saga (Michael Moorcock).epub", 300, 3);
+      });
+      const disco = () =>
+        d.p.evaluate(async () => {
+          const out = [];
+          const giu = async (dir, via) => {
+            for await (const [n, h] of dir.entries()) {
+              if (h.kind === "directory") await giu(h, `${via}${n}/`);
+              else out.push(`${via}${n}`);
+            }
+          };
+          await giu(await (await (await navigator.storage.getDirectory()).getDirectoryHandle("HDD")).getDirectoryHandle("book-companion"), "");
+          return out.filter((f) => !f.startsWith("_Copie/")).sort();
+        });
+      await d.p.getByRole("button", { name: /Manutenzione/ }).first().click();
+      await d.p.getByRole("button", { name: "🔍 Controlla il disco" }).click();
+      await finche(() => d.p.getByText(/Sul disco c'è un volume della biblioteca/).count(), 10000, "il rapporto del disco non si vede");
+      const testo = await d.p.locator("body").innerText();
+      for (const atteso of ["Una copia identica con un altro nome (stesso peso e stesso contenuto)", "La Saga di Elric Di Melnibone ← Libri / Elric. La saga (Michael Moorcock).epub · diventa «Libri / La Saga di Elric Di Melnibone.epub»"])
+        if (!testo.includes(atteso)) throw new Error(`nel rapporto manca «${atteso}»`);
+      // prima l'elenco, poi la conferma: il segnaposto fatto apposta resta
+      await d.p.getByRole("button", { name: "🗑 Elimina le 2 schede senza file da nessuna parte…" }).click();
+      const elenco = await d.p.locator("li", { hasText: /^Kagurabachi Chapter 6[67]/ }).count();
+      if (elenco !== 2) throw new Error(`l'elenco prima della conferma: ${elenco}`);
+      await d.p.getByRole("button", { name: "🗑 Sì, elimina le 2 schede" }).click();
+      await finche(() => testoAvviso(d.p, /2 schede eliminate/), 10000, "l'eliminazione non si dice");
+      const rimasti = (await libriDi(d.p)).map((b) => b.id).sort().join();
+      if (rimasti !== "cj,el,seg") throw new Error(`le schede rimaste: ${rimasti}`);
+      // Elric: il file prende il titolo della scheda
+      await d.p.getByRole("button", { name: "✏ Rinomina il file col titolo della scheda" }).click();
+      await finche(() => testoAvviso(d.p, /Un file rinominato col titolo della scheda/), 10000, "il rinomina non si dice");
+      const dopoNome = await disco();
+      if (!dopoNome.includes("Libri/La Saga di Elric Di Melnibone.epub") || dopoNome.some((f) => /Elric\. La saga/.test(f))) throw new Error(`sul disco: ${dopoNome.join(" ")}`);
+      // la copia con un altro nome va da parte, una delle due resta
+      await d.p.getByRole("button", { name: "🔍 Controlla il disco" }).click();
+      await d.p.getByRole("button", { name: /🗃 Metti da parte la copia in più/ }).click();
+      await finche(() => testoAvviso(d.p, /Un file messo da parte in «_Doppioni»/), 10000, "la copia non va da parte");
+      const fine = await disco();
+      const parte = fine.filter((f) => f.startsWith("_Doppioni/Libri/Discworld/") && /Carpe Jugulum/.test(f));
+      const restano = fine.filter((f) => f.startsWith("Libri/Discworld/") && /Carpe Jugulum/.test(f));
+      if (parte.length !== 1 || restano.length !== 2 || !restano.includes("Libri/Discworld/Carpe Jugulum.epub")) throw new Error(`sul disco: ${fine.join(" ")}`);
+      // e al controllo dopo Elric ha il suo file
+      await d.p.getByRole("button", { name: "🔍 Controlla il disco" }).click();
+      await finche(() => d.p.getByText(/Sul disco ci sono 2 volumi della biblioteca/).count(), 10000, "Elric non ha il suo file");
+      if (await d.p.getByRole("button", { name: /Rinomina/ }).count()) throw new Error("il rinomina si propone ancora");
+      return { guasti: d.guasti, nota: `${parte[0]} · Elric rinominato · due schede eliminate` };
     },
   },
   {

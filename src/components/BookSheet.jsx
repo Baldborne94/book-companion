@@ -24,6 +24,7 @@ import { caricaCopertina } from "../lib/sync.js";
 import { chiaveGlossario, vociDi, salvaVoci, togli } from "../lib/glossarioMio.js";
 import { statoLexicanum, del40k, loreAMano, scriviLoreAMano, FANDOM } from "../lib/lexicanum.js";
 import { getCfi } from "../lib/annotations.js";
+import { fraseDalKindle, ultimiDalKindle } from "../lib/kosync.js";
 import { frontiera } from "../lib/frontiera.js";
 import { soloDellaSerie, perchePrimaTace, fraseTace } from "../lib/trama.js";
 import { scritturaSaga, riconosci, capitoloDi } from "../lib/sagaBooks.js";
@@ -339,6 +340,7 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
   }
 
   const pct = Math.round(getProgress(book.id) * 100);
+  const dalKindle = fraseDalKindle(ultimiDalKindle()[book.id]);
 
   // «PRIMA DI COMINCIARE»: c'è solo se davvero c'è un prima, cioè se di
   // questa saga hai già letto (o stai leggendo) qualche volume che viene
@@ -631,6 +633,9 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
                 <div style={{ marginTop: 4, fontSize: F.minuscolo, color: C.muted, textAlign: "center" }}>{pct}%</div>
               </div>
             )}
+            {/* l'ultimo punto del Kindle (`ricordaDalKindle`), anche quando
+                la lettura di qui e' piu' nuova */}
+            {dalKindle && <div style={{ marginTop: 4, fontSize: F.minuscolo, color: C.muted, textAlign: "center", overflowWrap: "anywhere" }}>{dalKindle}</div>}
           </div>
 
           <div style={{ flex: 1, minWidth: 220 }}>

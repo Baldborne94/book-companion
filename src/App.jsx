@@ -26,7 +26,7 @@ import SezioneDizionario from "./components/SezioneDizionario.jsx";
 import SezioneLexicanum from "./components/SezioneLexicanum.jsx";
 
 import { loadReaderSettings, saveReaderSettings } from "./lib/readerSettings.js";
-import { loadBooks, saveBooks, removeBookMeta, setLastOpened, getLastOpened, getStatus, setStatus, timbraScheda, getSchedaAt, getProgress, touchBook, versoDelLibro, tipiDi, tipoDi } from "./lib/library.js";
+import { loadBooks, saveBooks, removeBookMeta, setLastOpened, getLastOpened, getStatus, setStatus, timbraScheda, getSchedaAt, getLetturaAt, getProgress, touchBook, versoDelLibro, tipiDi, tipoDi } from "./lib/library.js";
 import { segnaposto } from "./lib/segnaposto.js";
 import { libroDellaScheda } from "./lib/schedaMusica.js";
 import { leggiSalvaschermo, fase, prossimoCambio } from "./lib/salvaschermo.js";
@@ -39,7 +39,7 @@ import Guasto from "./components/Guasto.jsx";
 import Home from "./components/Home.jsx";
 import MusicPlayer from "./components/MusicPlayer.jsx";
 import { getBookMusic, setBookMusic, legameMusica, comeRiprendere } from "./lib/music.js";
-import { getJump, clearJump, getMarks } from "./lib/annotations.js";
+import { getJump, clearJump, getMarks, getCfi } from "./lib/annotations.js";
 import { doppioniInBiblioteca } from "./lib/doppioni.js";
 import { aRiposo } from "./lib/riposo.js";
 import { daAvvisare } from "./lib/oracle.js";
@@ -58,7 +58,7 @@ import { getSession, syncNow, localFileIds, onAuthChange, togliFileDalCloud, con
 import { schedaSenzaFile, giaSulloScaffale, copertinaDalCatalogo, fraseAggiunte } from "./lib/senzaFile.js";
 import { preparaCopertina } from "./lib/copertina.js";
 import { rifaiCammino } from "./lib/cammino.js";
-import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, vociDalDisco, schedeDalDisco, controllaDisco } from "./lib/disco.js";
+import { riordinaDisco, fraseRiordino, fraseDaParte, fraseRimessi, fraseAbbinati, vociDalDisco, schedeDalDisco, controllaDisco } from "./lib/disco.js";
 import { conICambi, senzaINuovi, fraseAllineamento, nelCestino } from "./lib/allineaNas.js";
 import { importaDaFuori, resoconto, importFiles } from "./lib/importBook.js";
 import SezioneNas from "./components/SezioneNas.jsx";
@@ -1960,8 +1960,15 @@ export default function App() {
     // e le impronte con cui KOReader riconosce i libri, per il punto di
     // lettura condiviso (`kosync.js`): i punti che aspettavano un'impronta
     // nuova partono subito, non alla prossima sincronizzazione
+    // i libri gia' in lettura prima del Kindle, in fila una volta
+    // (`puntiInCorso.js`): partono col giro qui sotto
+    const messi = await (async () => {
+      const { mandaIPuntiInCorso } = await import("./lib/puntiInCorso.js");
+      const qui = await localFileIds();
+      return mandaIPuntiInCorso({ libri: loadBooks(), stato: getStatus, cfi: getCfi, progresso: getProgress, letturaAt: getLetturaAt, file: getFile, qui: (id) => !!qui?.has(id) });
+    })().catch(() => 0);
     try {
-      if (await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi))) runSync.current(true);
+      if ((await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi))) || messi) runSync.current(true);
     } catch {
       /* il giro dopo riprova */
     }
@@ -2089,6 +2096,25 @@ export default function App() {
     setSpazioCambiato((n) => n + 1);
     const lassu = await nelCestinoDelNas(ids);
     notify(`«${r.nome}» eliminata: ${ids.length === 1 ? "un volume" : `${ids.length} volumi`} tornati alla polvere 🕯️${lassu ? ` · sul NAS in _Eliminati` : ""}`);
+    runSync.current(true);
+  }
+
+  // LE SCHEDE SENZA FILE DA NESSUNA PARTE (`daEliminare` del controllo del
+  // disco, chiesto dal lettore per i 55 capitoli di Kagurabachi): come
+  // «Elimina» nella scheda, tutte insieme, dopo l'elenco e la conferma
+  async function eliminaSchede(ids) {
+    if (!ids.length) return;
+    if (filoLavoro.current || filoImport.current) {
+      notify("Prima ferma il lavoro in corso, poi elimina le schede.");
+      return;
+    }
+    for (const id of ids) {
+      removeBookMeta(id);
+      await removeBookData(id).catch(() => {});
+    }
+    setBooks(loadBooks());
+    setSpazioCambiato((n) => n + 1);
+    notify(`🗑 ${ids.length === 1 ? "Una scheda eliminata" : `${ids.length} schede eliminate`}: non avevano il file da nessuna parte`);
     runSync.current(true);
   }
 
@@ -2577,6 +2603,8 @@ export default function App() {
             onFermaImport={fermaImport}
             onRiordina={riordinaQui}
             onMettiDaParte={(voci, casa) => riordinaQui(voci, casa, { cosa: "🗃 Metto da parte le copie", frase: fraseDaParte })}
+            onAbbina={(voci, casa) => riordinaQui(voci, casa, { cosa: "✏ Rinomino i file", frase: fraseAbbinati })}
+            onEliminaSchede={eliminaSchede}
             onRimettiAPosto={(voci, casa) => riordinaQui(voci, casa, { cosa: "↩ Rimetto a posto", frase: fraseRimessi })}
             onImportaDalDisco={importaDalDiscoQui}
             onConvertiDalDisco={convertiDalDiscoQui}

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { senzaUnload } from "./scripts/senzaUnload.mjs";
 
 export default defineConfig({
   resolve: {
@@ -32,6 +33,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    senzaUnload(),
     VitePWA({
       registerType: "prompt",
       manifest: false,
