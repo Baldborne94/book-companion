@@ -7,7 +7,7 @@ import {
   md5, campioniDi, improntaDai, improntaDelFile, suturePer, improntaSulNas, partiDelMultipart, impronteDaFare, fattaDi, IMPRONTE_PER_GIRO, unaPerDocumento,
   aCrengine, daCrengine, frammentoDi, paginaDa, controllaUtenteKindle, chiaveKindle,
   segnaPerKoreader, daMandare, mandati, righeDaMandare, puntiDaPrendere, giroKoreader,
-  posaPuntoKoreader, puntoKoreader, fattiKoreader, ATTESA_MAX, PREFISSO_APP, DISPOSITIVO,
+  posaPuntoKoreader, puntoKoreader, fattiKoreader, puntoDalKindle, ATTESA_MAX, PREFISSO_APP, DISPOSITIVO,
 } from "../src/lib/kosync.js";
 
 // i file delle prove: gli stessi byte dati a KOReader per le impronte qui sotto
@@ -239,4 +239,23 @@ export default async (t0) => {
   lassu = [...lassu, { documento: "d1", progresso: "/body", percentuale: 0.1, dispositivo_id: "k1", ora: 70 }];
   await giro();
   t.eq("niente di nuovo, nessuna domanda", chieste, 0);
+
+  // COSA SI FA DEL PUNTO, sul formato scritto nella scheda (`fileType`, come
+  // la scrive l'importazione): «A Thousand Sons» col punto del Kindle del
+  // 6 dicembre cadeva fra le pagine, perche' si leggeva `format`
+  const xpVero = "/body/DocFragment[12]/body/div/p[5]/text().0";
+  const rigaK = { documento: "db44", progresso: xpVero, percentuale: 0.5635, dispositivo: "KindlePaperWhite5SE", ora: 1796518179 };
+  const dalK = puntoDalKindle({ id: "a", fileType: "epub" }, rigaK);
+  t.eq("un ePub tiene l'xpointer del Kindle per l'apertura", dalK.xp?.xp, xpVero);
+  t.eq("con l'ora e il nome del Kindle", `${dalK.xp?.ora} ${dalK.xp?.dispositivo}`, "1796518179 KindlePaperWhite5SE");
+  t.eq("e la percentuale", dalK.percentuale, 0.5635);
+  t.eq("un PDF prende la pagina", puntoDalKindle({ id: "b", fileType: "pdf" }, { ...rigaK, progresso: "42" }).pagina, 42);
+  t.eq("un fumetto prende la pagina", puntoDalKindle({ id: "c", fileType: "cbz" }, { ...rigaK, progresso: "7" }).pagina, 7);
+  let rifiuto = null;
+  try {
+    puntoDalKindle({ id: "a", fileType: "epub" }, { ...rigaK, progresso: "42" });
+  } catch (e) {
+    rifiuto = e.message;
+  }
+  t.eq("un ePub con una pagina al posto dell'xpointer non si applica", rifiuto, "xpointer");
 };
