@@ -41,6 +41,7 @@ import Disposizione from "./Disposizione.jsx";
 import EmptyState from "./EmptyState.jsx";
 import { partenza, dopoIlDisegno, segnaTempo, vocePerTempo } from "../lib/tempi.js";
 import { leggiVoti, scriviVoti, segnaVoto, votoMio, votoDaMostrare, mediaDeiVolumi, dettoVoto, puoEssereVotata, daSegnare } from "../lib/votiRaccolte.js";
+import { leggiFuori, scriviFuori, segnaFuori, raccolteFuori, eFuori } from "../lib/fuoriDalKindle.js";
 import Stars from "./Stelle.jsx";
 import { leggiDispositivi, scriviDispositivi, altroveDa, sulDispositivo, aggiornaDisco, sulDiscoDa } from "../lib/dispositivi.js";
 import { daLiberare, senzaCopiaNota, pesoTotale } from "../lib/liberaSpazio.js";
@@ -500,7 +501,7 @@ function Ripiano({ nome, sotto, quanti, spento, azione = null, children }) {
   );
 }
 
-function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, altrove = null, coverV = 0, conCopertina = null, riconosciuti, onCammino, raccolte = false, aperta = null, onApri, preferite = new Set(), onCuore, voti = [], onVoto, onTutti, notify, onSciogli, onElimina, onRinomina, onRinominaRaccolta }) {
+function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, altrove = null, coverV = 0, conCopertina = null, riconosciuti, onCammino, raccolte = false, aperta = null, onApri, preferite = new Set(), onCuore, fuoriKindle = null, onFuoriKindle, voti = [], onVoto, onTutti, notify, onSciogli, onElimina, onRinomina, onRinominaRaccolta }) {
   // LO SCAFFALE VERO: saghe e autori, ognuno sul suo ripiano. I libri
   // arrivano già ordinati dalla Libreria e `disponi` non li rimescola
   // (l'ordinamento è stabile): dentro un ripiano comanda solo il numero
@@ -649,6 +650,28 @@ function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, alt
               }}
             >
               {amata ? "♥ Fra i preferiti" : "♡ Metti fra i preferiti"}
+            </button>
+          )}
+          {/* fuori dal catalogo del Kindle (`fuoriDalKindle.js`): solo dove
+              il catalogo c'e' (col NAS), solo saghe e autori come il cuore */}
+          {fuoriKindle && puoEssereFavorita(dentro.id) && (
+            <button
+              onClick={() => onFuoriKindle?.(dentro, !eFuori(fuoriKindle, dentro.id, group === "autore"), { tutti: group === "autore" })}
+              aria-pressed={eFuori(fuoriKindle, dentro.id, group === "autore")}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                minHeight: 44,
+                padding: "0 14px",
+                borderRadius: R.tondo,
+                border: `1px solid ${eFuori(fuoriKindle, dentro.id, group === "autore") ? C.accent : C.border}`,
+                background: eFuori(fuoriKindle, dentro.id, group === "autore") ? `${C.accent}1f` : "transparent",
+                color: eFuori(fuoriKindle, dentro.id, group === "autore") ? C.accent : C.muted,
+                fontSize: F.nota,
+              }}
+            >
+              {eFuori(fuoriKindle, dentro.id, group === "autore") ? "⊘ Non va sul Kindle" : "Togli dal Kindle"}
             </button>
           )}
         </div>
@@ -984,6 +1007,8 @@ export default function Library({
   // un cambio che non tocca le schede (il cuore, il voto di una raccolta)
   // parte lo stesso verso gli altri dispositivi
   onCambiate,
+  // il catalogo del Kindle si rifa' (`rifaiIlKindle` in App); solo col NAS
+  onKindle = null,
   onTogliEbook,
   onRiordina,
   onMettiDaParte,
@@ -1045,6 +1070,16 @@ export default function Library({
     setCuori((n) => n + 1);
     onCambiate?.();
     notify?.(si ? `♥ «${r.nome}» fra i preferiti` : `«${r.nome}» non è più fra i preferiti`);
+  };
+  // FUORI DAL KINDLE si rilegge a ogni disegno, come il cuore; il catalogo
+  // del NAS si rifa' subito (`onKindle`), e la scelta viaggia
+  const fuoriKindle = onKindle ? raccolteFuori(leggiFuori()) : null;
+  const kindle = (r, fuori, { tutti = false } = {}) => {
+    scriviFuori(segnaFuori(leggiFuori(), r.id, fuori, { nome: r.nome, tutti }));
+    setCuori((n) => n + 1);
+    onCambiate?.();
+    onKindle?.();
+    notify?.(fuori ? `«${r.nome}» esce dal catalogo del Kindle` : `«${r.nome}» torna nel catalogo del Kindle`);
   };
   // IL VOTO DELLE RACCOLTE si rilegge a ogni disegno, come il cuore
   const voti = leggiVoti();
@@ -2454,6 +2489,8 @@ export default function Library({
         onApri={onRaccolta}
         preferite={preferite}
         onCuore={cuore}
+        fuoriKindle={fuoriKindle}
+        onFuoriKindle={kindle}
         voti={voti}
         onVoto={vota}
         onTutti={tuttiQuanti}

@@ -71,10 +71,13 @@ const numero = (n) => {
 };
 
 // QUALI LIBRI STANNO NEL CATALOGO: quelli col file sul NAS, in un formato
-// che il Kindle apre. Una scheda senza file lassu' sul Kindle non si scarica.
-export function libriPerKindle(libri, sulNas) {
+// che il Kindle apre. Una scheda senza file lassu' sul Kindle non si scarica,
+// e un libro di una raccolta segnata «Non sul Kindle» (`fuori`, gli id che
+// dice `libriFuori`) non c'e' da nessuna parte del catalogo.
+export function libriPerKindle(libri, sulNas, fuori = new Set()) {
   const out = [];
   for (const b of libri || []) {
+    if (fuori.has(b?.id)) continue;
     const v = b?.id && sulNas?.[b.id];
     if (!FORMATI_KINDLE[estensione(v?.pezzi?.at(-1))]) continue;
     out.push(b);
@@ -128,8 +131,8 @@ const STATI = { reading: "In lettura", read: "Letto", abandoned: "Abbandonato" }
 // «Stai leggendo» e agli ultimi arrivati; ogni tipo alle sue raccolte (come
 // lo scaffale), una raccolta divisa in serie alle sue serie, una serie divisa
 // in parti alle sue parti; in fondo i volumi, in ordine di lettura.
-export function pagineDelCatalogo(libri, sulNas, { base, casa = [], copertine = new Map(), stato = () => "unread", progresso = () => 0 } = {}) {
-  const dentro = libriPerKindle(libri, sulNas);
+export function pagineDelCatalogo(libri, sulNas, { base, casa = [], copertine = new Map(), stato = () => "unread", progresso = () => 0, fuori } = {}) {
+  const dentro = libriPerKindle(libri, sulNas, fuori);
   const tipi = tipiDi(libri || []);
   const cartella = [...casa, CARTELLA_KINDLE];
   const via = (pezzi) => new URL(urlNas(base, pezzi)).pathname;
@@ -265,9 +268,9 @@ export function pagineDaScrivere(pagine, fatte = {}) {
 // dal browser); un intoppo e' di quella copertina o di quella pagina, un NAS
 // che non lascia scrivere ferma il giro. Torna le impronte delle pagine
 // scritte, da ricordare.
-export async function scriviIlCatalogo(base, casa, libri, sulNas, { elenca, carica, pesi = new Map(), miniatura, fatte = {}, stato, progresso, max = COPERTINE_PER_GIRO } = {}) {
+export async function scriviIlCatalogo(base, casa, libri, sulNas, { elenca, carica, pesi = new Map(), miniatura, fatte = {}, stato, progresso, fuori, max = COPERTINE_PER_GIRO } = {}) {
   const cartella = [...casa, CARTELLA_KINDLE];
-  const dentro = libriPerKindle(libri, sulNas);
+  const dentro = libriPerKindle(libri, sulNas, fuori);
   const esito = { copertine: 0, pagine: 0, mancate: 0, chiuso: false, fatte: { ...fatte } };
   let lassu = new Map();
   try {
@@ -288,7 +291,7 @@ export async function scriviIlCatalogo(base, casa, libri, sulNas, { elenca, cari
       if (e?.motivo === "solaLettura") return { ...esito, chiuso: true };
     }
   }
-  const pagine = pagineDelCatalogo(libri, sulNas, { base, casa, copertine: copertinePerLePagine(dentro, pesi, lassu), stato, progresso });
+  const pagine = pagineDelCatalogo(libri, sulNas, { base, casa, copertine: copertinePerLePagine(dentro, pesi, lassu), stato, progresso, fuori });
   for (const nome of pagineDaScrivere(pagine, fatte)) {
     const corpo = pagine.get(nome);
     try {

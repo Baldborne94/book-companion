@@ -44,10 +44,12 @@ export function copieLassu(elenco = []) {
 
 // i fumetti del NAS senza la copia del loro peso: prima quelli letti da poco
 // (`letto`: l'ora della lettura), poi nell'ordine delle cartelle, cosi' una
-// serie si prepara un volume dopo l'altro
-export function fumettiDaCopiare(sulNas = {}, lassu = new Map(), { letto = () => 0 } = {}) {
+// serie si prepara un volume dopo l'altro. Una raccolta «Non sul Kindle»
+// (`tolti`, gli id di `libriFuori`) non si copia.
+export function fumettiDaCopiare(sulNas = {}, lassu = new Map(), { letto = () => 0, tolti = new Set() } = {}) {
   const fuori = [];
   for (const [id, v] of Object.entries(sulNas)) {
+    if (tolti.has(id)) continue;
     if (!v?.pezzi?.length || !(v.byte > 0) || !DA_COPIARE.test(v.pezzi.at(-1))) continue;
     if (lassu.has(chiave(id, v.byte))) continue;
     fuori.push({ id, pezzi: v.pezzi, byte: v.byte, letto: letto(id) || 0 });
