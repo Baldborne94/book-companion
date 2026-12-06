@@ -12,9 +12,10 @@ const leggiTutti = (key) => {
 const touch = (id) => localStorage.setItem(`bc_upd_${id}`, String(Date.now()));
 
 export const getCfi = (id) => localStorage.getItem(`bc_cfi_${id}`) || null;
-export const setCfi = (id, cfi) => {
+// `timbra` falso: il punto arriva da fuori con la sua ora (il Kindle)
+export const setCfi = (id, cfi, timbra = true) => {
   localStorage.setItem(`bc_cfi_${id}`, cfi);
-  timbraLettura(id);
+  if (timbra) timbraLettura(id);
 };
 
 // LE CANCELLAZIONI SI SEGNANO, O QUELLO CHE CANCELLI TORNA.

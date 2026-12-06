@@ -4,6 +4,7 @@ import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, MusicaInBarra } from "./TastoBarra.jsx";
 import { IconaCerca, IconaIndice, IconaSegnalibri, IconaEvidenzia, IconaBussola, IconaAscolta, IconaSchermo } from "./IconeBarra.jsx";
 import { getAux, putAux, getFile } from "../lib/bookStore.js";
+import { fermoAl } from "../lib/puntoFermo.js";
 import {
   getCfi, setCfi, getMarks, getHighlights, cambiaSegnalibri, cambiaEvidenziazioni, aggiungi, togli, aggiorna,
 } from "../lib/annotations.js";
@@ -200,6 +201,16 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   const saveTimer = useRef(null);
   const turnRef = useRef(() => {});
   const moved = useRef(false);
+  // le mosse del lettore (voltata, indice, segnalibro, cursore, scorrimento):
+  // il punto si salva solo se ce n'e' una dopo l'ultimo salvataggio
+  // (`puntoFermo.js`). Un libro aperto su un punto chiesto e' gia' una mossa
+  const mosse = useRef(startCfi ? 1 : 0);
+  const fermo = useRef(null);
+  if (!fermo.current) fermo.current = fermoAl(0);
+  const muovi = () => {
+    moved.current = true;
+    mosse.current++;
+  };
   // IL SEGNO NON SI PERDE PER UN'APERTURA ANDATA STORTA.
   //
   // `display(cfi)` puo' fallire — un CFI che parla di una struttura che il
@@ -551,6 +562,10 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     // il ritorno al punto e' fallito: la posizione di ripiego non deve
     // scrivere sopra il segno buono (vedi `segnoDaTenere`)
     if (segnoDaTenere.current) return;
+    // aprire e chiudere senza spostarsi non e' una lettura: niente timbro,
+    // niente punto per il Kindle, che altrimenti batteva il suo piu' nuovo
+    if (!fermo.current.mosso(mosse.current)) return;
+    fermo.current.salvato(mosse.current);
     if (s.cfi) setCfi(book.id, s.cfi);
     setProgress(book.id, s.progress || 0);
     // e per il Kindle, nella sua lingua (`kosync.js`): parte col giro della
@@ -1012,7 +1027,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             "wheel",
             (e) => {
               segnoRef.current?.();
-              if (live.current.settings.flow === "scrolled") return;
+              if (live.current.settings.flow === "scrolled") return muovi();
               if (Math.abs(e.deltaY) < 4) return;
               const ora = Date.now();
               if (ora - ultimo < 300) return;
@@ -1035,6 +1050,14 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           { passive: true }
         );
         doc.addEventListener("touchcancel", () => { sw = null; }, { passive: true });
+        // a scorrimento il dito che scorre e' la voltata
+        doc.addEventListener(
+          "touchmove",
+          () => {
+            if (live.current.settings.flow === "scrolled") muovi();
+          },
+          { passive: true }
+        );
         doc.addEventListener(
           "touchend",
           (e) => {
@@ -1204,6 +1227,10 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           const da = dalKindle.dispositivo || "Kindle";
           if (t?.cfi && cfiLeggibile(ePub.CFI, t.cfi)) {
             live.current.cfi = t.cfi;
+            // il punto e' del Kindle, e la sua ora e' gia' quella della
+            // lettura (`applicaDalKindle`): si tiene senza timbrare, o si
+            // rimanderebbe indietro come piu' nuovo
+            setCfi(book.id, t.cfi, false);
             notify?.(t.vicino ? `Riprendo vicino al punto raggiunto su ${da}` : `Riprendo dal punto raggiunto su ${da}`);
           } else notify?.(`Il punto raggiunto su ${da} non si ritrova in questo libro: riprendo da quello di qui`);
         }
@@ -1858,7 +1885,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   function turn(dir) {
     const r = rendRef.current;
     if (!r || status !== "ready") return;
-    moved.current = true;
+    muovi();
     segnoDaTenere.current = null;
     step(r, dir);
   }
@@ -2456,7 +2483,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   function goTo(target, flash) {
     const r = rendRef.current;
     if (!r) return;
-    moved.current = true;
+    muovi();
     segnoDaTenere.current = null;
     assestamento.current++;
     setVelo(false);
@@ -3112,7 +3139,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               onChange={(e) => {
                 if (!locReady) return;
                 const cfi = epubRef.current.locations.cfiFromPercentage(parseInt(e.target.value, 10) / 1000);
-                moved.current = true;
+                muovi();
                 segnoDaTenere.current = null;
                 assestamento.current++;
                 setVelo(false);
