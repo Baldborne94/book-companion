@@ -54,6 +54,10 @@ export const CBR_CONVERTITI = "CBR convertiti";
 export const DA_PARTE = "_Doppioni";
 // i volumi tolti dall'app finiscono qui sul NAS (`nelCestino`): non si guardano
 export const ELIMINATI = "_Eliminati";
+// il catalogo del Kindle e le copie dei fumetti per lui (`catalogoKindle.js`,
+// `fumettiKindle.js`): non sono volumi, e una copia presa per un fumetto
+// nuovo entrerebbe in biblioteca accanto al suo originale
+export const KINDLE = "_Kindle";
 
 // IL CESTINO DEL NAS NON E' LA BIBLIOTECA (segnalato col rapporto del primo
 // dicembre: Kagurabachi 066–120 in «#recycle / Manga / Kagurabachi» detti
@@ -79,7 +83,7 @@ export async function elencaDisco(dir, via = [], { onFile, onCartella, insieme =
   let cartelle = 0;
   const giu = async (d, v) => {
     for await (const [nome, h] of d.entries()) {
-      if (h.kind === "directory" && !v.length && (nome === CBR_CONVERTITI || nome === DA_PARTE || nome === ELIMINATI)) continue;
+      if (h.kind === "directory" && !v.length && (nome === CBR_CONVERTITI || nome === DA_PARTE || nome === ELIMINATI || nome === KINDLE)) continue;
       if (h.kind === "directory" && DI_SISTEMA.test(nome)) continue;
       if (h.kind === "directory") await giu(h, [...v, nome]);
       else if (EST_DISCO.test(nome)) voci.push({ cartelle: v, nome, byte: 0, handle: h, dir: d, ...(d.quando ? { quando: d.quando } : {}) });

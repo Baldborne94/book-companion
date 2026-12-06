@@ -3,16 +3,39 @@ import { C, F, R } from "../data/constants.js";
 import { utenteKindle, salvaUtenteKindle } from "../lib/sync.js";
 import { PASSWORD_MIN, ultimiDalKindle, ultimoDalKindle, fraseUltimoDalKindle } from "../lib/kosync.js";
 import { loadBooks } from "../lib/library.js";
+import { fraseDaCopiare } from "../lib/fumettiKindle.js";
 
 // IL PUNTO DI LETTURA CONDIVISO COL KINDLE (`lib/kosync.js`): l'utente con
 // cui KOReader entra nel NAS. La password si scrive qui e se ne va: il NAS
 // tiene la sua impronta, che e' quel che KOReader manda
-export default function SezioneKindle() {
+export default function SezioneKindle({ onCopie, contaCopie }) {
   const [chi, setChi] = useState(null); // { utente } o { senza }
   const [utente, setUtente] = useState("");
   const [password, setPassword] = useState("");
   const [stato, setStato] = useState(null); // { ok, frase }
   const [salvo, setSalvo] = useState(false);
+
+  // i fumetti del NAS senza la loro copia per il Kindle (`fumettiKindle.js`)
+  const [daCopiare, setDaCopiare] = useState(null);
+  const [copio, setCopio] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    contaCopie?.()
+      .then((n) => vivo && setDaCopiare(n))
+      .catch(() => vivo && setDaCopiare(null));
+    return () => {
+      vivo = false;
+    };
+  }, [contaCopie, copio]);
+  async function copia() {
+    if (copio) return;
+    setCopio(true);
+    try {
+      await onCopie?.();
+    } finally {
+      setCopio(false);
+    }
+  }
 
   useEffect(() => {
     let vivo = true;
@@ -53,10 +76,29 @@ export default function SezioneKindle() {
   })();
   const testo = { fontSize: F.piccolo, color: C.muted, lineHeight: 1.45 };
   const campo = { minHeight: 44, padding: "0 12px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontSize: F.nota, flex: "1 1 180px", minWidth: 0 };
-  if (!chi) return <p style={testo}>Chiedo al NAS…</p>;
-  if (chi.senza) return <p style={testo}>{chi.senza}</p>;
+  // I FUMETTI ADATTI: la copia per il Kindle di ogni fumetto del NAS. Il tasto
+  // c'e' solo se ce n'e' da fare; il lavoro va nella barra in basso
+  const fumetti = daCopiare > 0 && (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <p style={testo}>
+        {fraseDaCopiare(daCopiare)} La copia ha le tavole senza i bordi bianchi, alla misura del Paperwhite e in grigio: si sfoglia più svelta, e anche i
+        CBR arrivano sul Kindle. Il catalogo offre la copia, l'originale resta dov'è.
+      </p>
+      <button onClick={copia} disabled={copio} style={{ alignSelf: "flex-start", minHeight: 44, padding: "0 14px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, color: C.text, fontSize: F.nota }}>
+        {copio ? "Preparo i fumetti…" : daCopiare === 1 ? "📚 Prepara il fumetto per il Kindle" : `📚 Prepara i ${daCopiare} fumetti per il Kindle`}
+      </button>
+    </div>
+  );
+  const colonna = { marginTop: 6, display: "flex", flexDirection: "column", gap: 10 };
+  if (!chi || chi.senza)
+    return (
+      <div style={colonna}>
+        <p style={testo}>{chi ? chi.senza : "Chiedo al NAS…"}</p>
+        {fumetti}
+      </div>
+    );
   return (
-    <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={colonna}>
       <p style={testo}>
         KOReader sul Kindle manda al NAS dove sei arrivato, e l'app riprende da lì (e il contrario). Vale per i libri che il Kindle ha preso dal catalogo
         del NAS: l'app li riconosce quando guarda il NAS. I segnalibri e le evidenziazioni restano dove li fai. La password viaggia in chiaro sulla
@@ -87,6 +129,7 @@ export default function SezioneKindle() {
           Il NAS dimentica la password: se la perdi, scegline un'altra qui.
         </p>
       )}
+      {fumetti}
     </div>
   );
 }
