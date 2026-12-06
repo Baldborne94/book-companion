@@ -281,6 +281,26 @@ const SCENE = [
     },
   },
   {
+    // la candela spenta del lettore, aprendo le Impostazioni col NAS che
+    // ripartiva: PostgREST rispondeva male su `kosync_utenti`, e la sezione
+    // del Kindle metteva a schermo la risposta di `spiegaSync` (un oggetto,
+    // `{ frase, dettaglio }`) al posto della sua frase: React #31
+    nome: "la sezione del Kindle con il NAS che risponde male dice la frase e non spegne la candela",
+    async fai({ browser, db }) {
+      // 502: nginx davanti a PostgREST che riparte (un 503 supabase-js lo riprova da solo)
+      db.guasta("/rest/v1/kosync_utenti", { message: "Bad Gateway" }, 502);
+      const { p, guasti } = await dispositivo(browser, { sessione: true, misura: TABLET });
+      await p.goto(URL_APP);
+      await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+      await finche(async () => (await p.getByText("La candela si è spenta").count()) || (await p.getByText(/Chiedo al NAS|NAS|rete/).count()), 8000, "le Impostazioni non si aprono");
+      await p.waitForTimeout(1500);
+      if (await p.getByText("La candela si è spenta").count()) throw new Error("la candela si spegne aprendo la sezione del Kindle");
+      const frase = await p.getByRole("heading", { name: "Il Kindle" }).locator("xpath=following::p[1]").innerText();
+      if (!/non ha risposto bene/.test(frase)) throw new Error(`la sezione del Kindle non dice cosa non va: «${frase}»`);
+      return { guasti, nota: `«${frase}»` };
+    },
+  },
+  {
     // chiesto dal lettore: «le immagini che carico nelle stanze sono
     // allineate poi su tutti i dispositivi?», e «falle viaggiare». Un poster
     // scelto sul PC prima di questo giro (una chiave numerata, senza voce)

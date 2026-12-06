@@ -287,7 +287,8 @@ export async function salvaUtenteKindle(utente, password) {
 function fraseKindle(e) {
   if (e?.code === "23505") return "Questo nome è già preso: scegline un altro.";
   if (e?.code === "42P01" || e?.code === "PGRST205" || /kosync_/.test(e?.message || "")) return "Il NAS non ha ancora il punto di lettura condiviso: aggiorna il NAS (si aggiorna da solo ogni ora).";
-  return spiegaSync(e);
+  // la frase, mai l'oggetto: `{ frase, dettaglio }` a schermo spegneva la candela
+  return spiegaSync(e).frase;
 }
 
 // LE IMPRONTE DEI FILE DEL NAS, dal giro del NAS: KOReader riconosce un

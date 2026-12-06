@@ -19,6 +19,8 @@ export function avviaSupabase(porta = 4599, { latenza = 0 } = {}) {
   const viste = new Map();
   const oggetti = new Map();
   let prefs = null;
+  // una tabella che risponde male, come PostgREST col database che riparte
+  const guasti = new Map();
   // i link per email chiesti (dove riportano), e le password scritte
   const link = [];
   const password = [];
@@ -48,6 +50,7 @@ export function avviaSupabase(porta = 4599, { latenza = 0 } = {}) {
       }
       if (u.pathname === "/auth/v1/user" && req.method === "PUT") password.push(JSON.parse(corpo.toString() || "{}").password);
       if (u.pathname === "/auth/v1/user") return json(UTENTE);
+      if (guasti.has(u.pathname)) return json(...guasti.get(u.pathname));
       if (u.pathname === "/rest/v1/books") {
         if (req.method === "GET") {
           const colonne = (u.searchParams.get("select") || "*").split(",");
@@ -136,6 +139,7 @@ export function avviaSupabase(porta = 4599, { latenza = 0 } = {}) {
         rallenta: (ms) => {
           attesa = ms;
         },
+        guasta: (percorso, corpo, stato) => guasti.set(percorso, [corpo, stato]),
         // le copertine lassu', come le manda un altro dispositivo
         metti: (chiave, byte) => oggetti.set(chiave, byte),
         oggetti: () => [...oggetti.keys()],
