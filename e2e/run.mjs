@@ -3720,9 +3720,18 @@ const SCENE = [
         25000,
         "il testo del libro non compare"
       );
-      await d.p.keyboard.press("ArrowRight");
       const segno = () => d.p.evaluate((id) => localStorage.getItem(`bc_cfi_${id}`), id);
-      await finche(segno, 8000, "la voltata non scrive il segno");
+      // il segno lo scrive solo una voltata (`puntoFermo.js`), e prima che il
+      // libro sia pronto la voltata non c'e': si riprova finche' non volta
+      await finche(
+        async () => {
+          await d.p.keyboard.press("ArrowRight");
+          await aspetta(1800);
+          return segno();
+        },
+        15000,
+        "la voltata non scrive il segno"
+      );
       await aspetta(2500);
       const prima = await segno();
       const quadro = d.p.getByRole("button", { name: /^Salvaschermo: La nebbia/ });
