@@ -63,6 +63,7 @@ import { conICambi, senzaINuovi, fraseAllineamento, nelCestino } from "./lib/all
 import { importaDaFuori, resoconto, importFiles } from "./lib/importBook.js";
 import SezioneNas from "./components/SezioneNas.jsx";
 import SezioneKindle from "./components/SezioneKindle.jsx";
+import { leggiFuori, raccolteFuori, libriFuori } from "./lib/fuoriDalKindle.js";
 import { copieLassu, conLeCopie, copieVecchie, fumettiDaCopiare, copiaTutti, fraseCopie, serieInLettura, CARTELLA_COPIE } from "./lib/fumettiKindle.js";
 // quanto aspetta un libro preso dal NAS di essere entrato, prima di non aprirsi piu' da solo
 const APRI_DAL_NAS_ENTRO = 120_000;
@@ -1980,6 +1981,7 @@ export default function App() {
         fatte: leggiFatte(),
         stato: getStatus,
         progresso: getProgress,
+        fuori: libriFuori(libri, raccolteFuori(leggiFuori())),
       });
       salvaFatte(esito.fatte);
     } catch {
@@ -1999,6 +2001,22 @@ export default function App() {
       if ((await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi))) || messi) runSync.current(true);
     } catch {
       /* il giro dopo riprova */
+    }
+  }
+  // UNA RACCOLTA ENTRA O ESCE DAL KINDLE (`fuoriDalKindle.js`): il catalogo
+  // si rifa' subito, senza aspettare il prossimo sguardo al NAS. Se il NAS
+  // sta gia' girando, il catalogo lo rifa' lui alla fine del giro.
+  async function rifaiIlKindle() {
+    const base = indirizzoNas();
+    if (!base || nasInGiro.current) return;
+    nasInGiro.current = true;
+    try {
+      const casa = (await casaSulNas(base)).pezzi;
+      await aggiornaIlKindle(base, casa, leggiLibriSulNas().libri);
+    } catch {
+      /* il prossimo giro del NAS lo rifa' */
+    } finally {
+      nasInGiro.current = false;
     }
   }
   // RIORDINARE IL NAS DAL TABLET (`riordinaSulNas`): le voci spuntate nelle
@@ -2055,7 +2073,9 @@ export default function App() {
     });
     const sulNas = leggiLibriSulNas().libri;
     const lassu = copieLassu(elenco);
-    const daFare = fumettiDaCopiare(sulNas, lassu, { letto: getLetturaAt });
+    // le raccolte «Non sul Kindle» non si copiano (`fuoriDalKindle.js`)
+    const tolti = libriFuori(loadBooks(), raccolteFuori(leggiFuori()));
+    const daFare = fumettiDaCopiare(sulNas, lassu, { letto: getLetturaAt, tolti });
     // le serie che stai leggendo, ognuna coi volumi che le mancano
     const gruppi = serieInLettura(loadBooks(), getStatus)
       .map((g) => ({ nome: g.nome, ids: g.ids, n: daFare.filter((f) => g.ids.has(f.id)).length }))
@@ -2686,6 +2706,7 @@ export default function App() {
           <Suspense fallback={null}>
           <Library
             onCambiate={() => presto.current?.()}
+            onKindle={indirizzoNas() ? rifaiIlKindle : null}
             onTogliEbook={togliEbook}
             books={books}
             updateBooks={updateBooks}

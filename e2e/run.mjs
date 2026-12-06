@@ -1324,6 +1324,80 @@ const SCENE = [
     },
   },
   {
+    // chiesto dal lettore davanti alle graphic novel a colori, che sul
+    // Paperwhite si vedono in grigio: una raccolta «Non sul Kindle» esce dal
+    // catalogo del NAS (anche da «Stai leggendo»), la scelta viaggia, e il
+    // tablet che riscrive il catalogo non la rimette
+    nome: "una raccolta tolta dal Kindle esce dal catalogo sul NAS, e l'altro dispositivo non la rimette",
+    async fai({ browser, db }) {
+      const file = { "book-companion/Fumetti/Racconti/Racconti 01.cbz": Buffer.from("cbz"), "book-companion/Libri/Storie/Storie 01.epub": Buffer.from("epub") };
+      const nas = await avviaNas(PORTA_NAS, { file });
+      try {
+        const libri = [
+          { id: "r1", title: "Racconti 01", saga: "Racconti", sagaOrder: 1, fileType: "cbz", fileTolto: true, addedAt: 1 },
+          { id: "s1", title: "Storie 01", saga: "Storie", sagaOrder: 1, fileType: "epub", fileTolto: true, addedAt: 2 },
+        ];
+        const raccolte = `localStorage.setItem("bc_vista", JSON.stringify({ aspetto: "raccolte" }));`;
+        const semina = `${raccolte} localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_status_r1", "reading"));`;
+        // le pagine che KOReader raggiunge dall'indice: una pagina che non
+        // serve piu' resta lassu' (il NAS non cancella), ma nessuno ci porta
+        const catalogo = () => {
+          const viste = new Set();
+          const giro = (nome) => {
+            const xml = file[`book-companion/_Kindle/${nome}`]?.toString();
+            if (!xml || viste.has(nome)) return "";
+            viste.add(nome);
+            const sotto = [...xml.matchAll(/rel="subsection" href="[^"]*\/([^/"]+\.xml)"/g)].map((m) => giro(m[1]));
+            return [xml, ...sotto].join("\n");
+          };
+          return giro("index.xml");
+        };
+        const colNas = async (p) => {
+          await p.goto(URL_APP);
+          await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+          await p.getByRole("textbox", { name: "Indirizzo del NAS" }).fill(`http://localhost:${PORTA_NAS}/libri`);
+          await p.getByRole("button", { name: "Salva e prova" }).click();
+          await finche(() => testoAvviso(p, /^Il NAS risponde/), 8000, "il NAS non risponde dalle Impostazioni");
+        };
+        const pc = await dispositivo(browser, { sessione: true, misura: TABLET, prima: semina });
+        await colNas(pc.p);
+        await pc.p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        await finche(() => catalogo().includes("Racconti%2001.cbz") && catalogo().includes("Stai leggendo"), 10000, "il catalogo non offre Racconti");
+        await pc.p.keyboard.press("Escape");
+        await pc.p.goto(`${URL_APP}?apri=libreria`);
+        await pc.p.getByRole("button", { name: /^Racconti/ }).first().click();
+        await pc.p.getByRole("button", { name: "Togli dal Kindle" }).click();
+        await finche(() => testoAvviso(pc.p, /^«Racconti» esce dal catalogo del Kindle$/), 5000, "non dice che la raccolta esce dal Kindle");
+        await finche(() => !catalogo().includes("Racconti"), 10000, `il catalogo dice ancora Racconti: ${catalogo().match(/[^\n]*Racconti[^\n]*/)?.[0]}`);
+        if (!catalogo().includes("Storie%2001.epub")) throw new Error("con Racconti se ne va anche Storie");
+        if (catalogo().includes("Stai leggendo")) throw new Error("il volume in lettura di una raccolta fuori resta in «Stai leggendo»");
+        await pc.p.getByRole("button", { name: "⊘ Non va sul Kindle", pressed: true }).waitFor({ timeout: 3000 });
+        const lassu = () => (db.prefs()?.raccolte_fav || []).find((v) => v?.id === "kindle|saga:racconti");
+        await finche(() => lassu() && !lassu().deleted, 15000, `la scelta non sale (${JSON.stringify(db.prefs()?.raccolte_fav)})`);
+        // il tablet: riceve la scelta e, guardando il NAS, riscrive il catalogo senza Racconti
+        const tab = await dispositivo(browser, { sessione: true, misura: TABLET, prima: raccolte });
+        await tab.p.goto(URL_APP);
+        await finche(async () => (await libriDi(tab.p)).length === 2, 20000, "le schede non arrivano sul tablet");
+        await finche(() => tab.p.evaluate(() => (localStorage.getItem("bc_fuori_kindle") || "").includes("saga:racconti")), 10000, "la scelta non arriva sul tablet");
+        await colNas(tab.p);
+        const scritte = nas.viste.length;
+        await tab.p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        await finche(() => nas.viste.slice(scritte).some((v) => /^(PUT|MOVE) .*_Kindle\/index\.xml/.test(v)), 10000, `il tablet non riscrive il catalogo (${nas.viste.slice(scritte).join(" | ")})`);
+        await tab.p.waitForTimeout(500);
+        if (catalogo().includes("Racconti")) throw new Error("il tablet rimette Racconti nel catalogo");
+        // rimessa dal tablet, torna
+        await tab.p.keyboard.press("Escape");
+        await tab.p.goto(`${URL_APP}?apri=libreria`);
+        await tab.p.getByRole("button", { name: /^Racconti/ }).first().click();
+        await tab.p.getByRole("button", { name: "⊘ Non va sul Kindle" }).click();
+        await finche(() => catalogo().includes("Racconti%2001.cbz"), 10000, "rimessa, Racconti non torna nel catalogo");
+        return { guasti: [...pc.guasti, ...tab.guasti], nota: "Racconti fuori dal PC, il tablet non la rimette, rimessa dal tablet torna" };
+      } finally {
+        await nas.chiudi();
+      }
+    },
+  },
+  {
     // il lettore, su un telefono nuovo con l'app servita dal NAS: «qui io li
     // vedo vuoti». Il NAS del posto (`libri` in /config.js) e' gia'
     // l'indirizzo, e ci si guarda da soli: «Apri dal NAS» senza passare

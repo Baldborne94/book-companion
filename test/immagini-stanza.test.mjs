@@ -147,5 +147,5 @@ export default async (t) => {
   );
   t.eq("il nome nel secchio torna la chiave", chiaveDalFile(fileNelSecchio(chiaveImmagine("pfan", "0mabc12340abc"))), chiaveImmagine("pfan", "0mabc12340abc"));
   t.eq("e un file che non è un'immagine della stanza non è una chiave", chiaveDalFile("altro.cover"), null);
-  t.eq("in viaggio con le raccolte, e ognuna al suo posto", JSON.stringify(dalViaggio(inViaggio([{ id: "saga|x" }], [], [], [], [v("k")]))), JSON.stringify({ preferite: [{ id: "saga|x" }], voti: [], dispositivi: [], chiavi: [], stanza: [v("k")] }));
+  t.eq("in viaggio con le raccolte, e ognuna al suo posto", JSON.stringify(dalViaggio(inViaggio([{ id: "saga|x" }], [], [], [], [v("k")]))), JSON.stringify({ preferite: [{ id: "saga|x" }], voti: [], dispositivi: [], chiavi: [], stanza: [v("k")], kindle: [] }));
 };

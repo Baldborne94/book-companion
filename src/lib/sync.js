@@ -25,6 +25,7 @@ import { tuttiIGlossari, scriviGlossari } from "./glossarioMio.js";
 import { raccontiLetti, scriviRacconti } from "./racconti.js";
 import { leggiPreferite, scriviPreferite, fondiPreferite } from "./raccoltePreferite.js";
 import { leggiVoti, scriviVoti, fondiVoti, inViaggio, dalViaggio } from "./votiRaccolte.js";
+import { leggiFuori, scriviFuori, fondiFuori } from "./fuoriDalKindle.js";
 import { leggiChiavi, scriviChiavi } from "./chiaviInViaggio.js";
 import { leggiVociStanza, scriviVociStanza, adottaImmagini, giroImmagini } from "./immaginiStanza.js";
 import { leggiDispositivi, scriviDispositivi, fondiDispositivi, aggiornaQui, nomeDispositivo } from "./dispositivi.js";
@@ -223,7 +224,7 @@ function localPrefs() {
     quaderno: leggiQuaderno(),
     da_prendere: leggiDaPrendere(),
     // il cuore e i voti delle raccolte nella stessa colonna (`inViaggio`)
-    raccolte_fav: inViaggio(leggiPreferite(), leggiVoti(), leggiDispositivi(), leggiChiavi(), leggiVociStanza()),
+    raccolte_fav: inViaggio(leggiPreferite(), leggiVoti(), leggiDispositivi(), leggiChiavi(), leggiVociStanza(), leggiFuori()),
     last_opened: getLastOpened(),
     updated_at: parseInt(localStorage.getItem(PREFS_UPD_KEY), 10) || 0,
   };
@@ -683,6 +684,7 @@ export async function syncNow({ onProgress, onLibri } = {}) {
     const arrivati = dalViaggio(merged.raccolte_fav);
     scriviPreferite(fondiPreferite(leggiPreferite(), arrivati.preferite));
     scriviVoti(fondiVoti(leggiVoti(), arrivati.voti));
+    scriviFuori(fondiFuori(leggiFuori(), arrivati.kindle));
     scriviDispositivi(fondiDispositivi(leggiDispositivi(), arrivati.dispositivi));
     // le chiavi di Hardcover e dell'Oracolo, messe al loro posto (`chiaviInViaggio.js`)
     scriviChiavi(arrivati.chiavi);
