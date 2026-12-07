@@ -34,6 +34,7 @@ local Notification = require("ui/widget/notification")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local ffiutil = require("ffi/util")
+local T = ffiutil.template
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local md5 = require("ffi/sha2").md5
@@ -430,7 +431,7 @@ function BookCompanion:scarica(lista, cred)
     local dove = cartellaDiArrivo()
     local lavori = {}
     for _, v in ipairs(lista) do
-        local finale = dove .. "/" .. util.getSafeFilename(v.file, dove)
+        local finale = dove .. "/" .. util.getSafeFilename(Scaffale.nomeDelFile(v), dove)
         if lfs.attributes(finale, "mode") ~= "file" then
             lavori[#lavori + 1] = { url = cred.server .. v.percorso, file = finale, peso = tonumber(v.peso) or 0, id = v.id, titolo = v.titolo or v.file }
         end
@@ -684,6 +685,26 @@ function BookCompanion:segnaFinito(sicuro)
     self.memoria:flush()
 end
 
+-- a che punto e' lo scaricamento: quanti libri sono arrivati e quale scende
+function BookCompanion:aCheePunto()
+    local arrivati, adesso = 0, nil
+    for _, l in ipairs(scaricamento and scaricamento.lavori or {}) do
+        if lfs.attributes(l.file, "mode") == "file" then
+            arrivati = arrivati + 1
+        elseif not adesso and lfs.attributes(l.file .. ".part", "mode") == "file" then
+            adesso = l
+        end
+    end
+    local totale = #(scaricamento and scaricamento.lavori or {})
+    local riga = T(_("Sto gia' scaricando: %1 di %2 libri arrivati."), arrivati, totale)
+    if adesso then
+        local mb = math.floor((lfs.attributes(adesso.file .. ".part", "size") or 0) / 1048576)
+        local di = adesso.peso > 0 and T(_(" di %1"), math.floor(adesso.peso / 1048576)) or ""
+        riga = riga .. "\n" .. T(_("Adesso: %1 (%2%3 MB)."), adesso.titolo, mb, di)
+    end
+    return riga
+end
+
 function BookCompanion:scaricaAMano()
     NetworkMgr:runWhenConnected(function()
         local esito = self:giroDelloScaffale()
@@ -693,7 +714,7 @@ function BookCompanion:scaricaAMano()
             righe[1] = self:credenziali() and _("Lo scaffale non arriva dal NAS: apri l'app col NAS acceso, poi riprova.") or _("Manca il server: imposta prima la sincronizzazione della posizione (Strumenti → Sincronizzare la posizione di lettura).")
         else
             if esito.scarico > 0 then righe[#righe + 1] = esito.scarico == 1 and _("Un libro in arrivo.") or (esito.scarico .. _(" libri in arrivo.")) end
-            if scaricamento and esito.scarico == 0 then righe[#righe + 1] = _("Sto gia' scaricando.") end
+            if scaricamento and esito.scarico == 0 then righe[#righe + 1] = self:aCheePunto() end
             if #righe == 0 and diz.scarico == 0 then righe[1] = _("Niente da scaricare: hai gia' tutto.") end
         end
         if diz.scarico > 0 then righe[#righe + 1] = _("I dizionari del 40K in arrivo.") end

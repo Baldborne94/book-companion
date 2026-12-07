@@ -1959,6 +1959,9 @@ export default function App() {
     return conLeCopie(sulNas, copieLassu(elenco), casa, CARTELLA_KINDLE);
   }
   async function aggiornaIlKindle(base, casa, sulNas) {
+    // i file del NAS come sono, prima delle copie per il Kindle: lo scaffale
+    // riconosce anche l'originale preso dal catalogo prima della copia
+    const originali = sulNas;
     try {
       const { scriviIlCatalogo, leggiFatte, salvaFatte } = await import("./lib/catalogoKindle.js");
       const libri = loadBooks();
@@ -2019,6 +2022,7 @@ export default function App() {
         letto: getLetturaAt,
         fuori: libriFuori(libri, raccolteFuori(leggiFuori())),
         documenti,
+        originali,
       });
       const fatte = leggiFatte();
       const esito = await scriviLoScaffale(casa, s, { carica: (pezzi, blob) => caricaSulNas(base, pezzi, blob), fatta: fatte[STATO_KINDLE] });
