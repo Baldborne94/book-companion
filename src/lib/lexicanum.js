@@ -1209,7 +1209,7 @@ export function nomeSottoIlDito(testo, offset, ix, minuscole, segnati) {
 // dalla tavola dell'Eresia, che sa riconoscere i suoi volumi anche con la
 // saga vuota. Il lettore puo' accenderlo o spegnerlo a mano, libro per
 // libro (`bc_lore_<id>`, di questo dispositivo).
-const QUARANTAK =
+export const QUARANTAK =
   /\b(?:warhammer|40\s?k|40[.,]?000|horus heresy|siege of terra|eisenhorn|ravenor|bequin|gaunt'?s ghosts|ciaphas cain|night lords|space marine battles|black library|the primarchs|beast arises|dark imperium|dawn of fire|word bearers|soul drinkers|ultramarines|grey knights|blood angels|space wolf|dark angels|inquisition war|imperial guard|astra militarum|necromunda)\b/i;
 
 const chiaveAMano = (id) => `bc_lore_${id}`;
@@ -1256,7 +1256,7 @@ export const loreAttivo = (book, aMano = loreAMano) => {
 // ---------------------------------------------------------------------------
 // IL VELO SUGLI SPOILER
 
-const stessoTitolo = (a, b) => {
+export const stessoTitolo = (a, b) => {
   const x = chiave(a);
   const y = chiave(b);
   if (!x || !y) return false;

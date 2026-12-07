@@ -12,6 +12,7 @@
 // Senza Playwright o senza un browser le scene si dichiarano SALTATE, come
 // `test/tema.test.mjs`; nella CI (`CI=true`) saltare e' un fallimento.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { build, preview } from "vite";
 import { avviaNas } from "./nasFinto.mjs";
 import { avviaNavidrome } from "./navidromeFinto.mjs";
@@ -1399,6 +1400,106 @@ const SCENE = [
     },
   },
   {
+    // chiesto dal lettore: Lexicanum «e anche il fandom 40K» come dizionari di
+    // KOReader. I wiki scesi nell'app (qui seminati nel suo IndexedDB, piu'
+    // di una pagina di voci) vanno sul NAS come StarDict alla fine del giro,
+    // coi veli di quel che hai letto, e si rifanno quando finisci un libro
+    nome: "Lexicanum e Fandom vanno sul NAS come dizionari del Kindle, coi veli, e si rifanno a libro finito",
+    async fai({ browser }) {
+      const file = { "book-companion/Libri/Warhammer 40K/Horus Rising.epub": Buffer.from("epub") };
+      const nas = await avviaNas(PORTA_NAS, { file });
+      try {
+        const libri = [
+          { id: "hr", title: "Horus Rising", author: "Dan Abnett", saga: "Warhammer 40K", fileType: "epub", fileTolto: true, addedAt: 1 },
+          { id: "fg", title: "False Gods", author: "Graham McNeill", saga: "Warhammer 40K", fileType: "epub", fileTolto: true, addedAt: 2 },
+        ];
+        const semina = `localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_status_hr", "read"), localStorage.setItem("bc_status_fg", "reading"));`;
+        const d = await dispositivo(browser, { misura: TABLET, prima: semina });
+        const { p } = d;
+        await p.goto(URL_APP);
+        const horus = { t: "Horus Lupercal", ib: [["Allegiance", "Chaos"]], f: { 1: { t: "Horus Rising" }, 2: { t: "False Gods" } }, p: [{ x: "Primarca dei [[Luna Wolves]].", f: ["1"] }, { x: "Su Davin cadde nel Caos.", f: ["2"] }] };
+        const record = [
+          ["lex:horus lupercal", horus],
+          ["lex:horus", { t: "Horus", r: "Horus Lupercal" }],
+          ...Array.from({ length: 700 }, (_, i) => [`lex:voce ${String(i).padStart(3, "0")}`, { t: `Voce ${i}`, p: [{ x: `Testo della voce ${i}.` }] }]),
+          ["lex_meta", { voci: 702, rinvii: 1, quando: 1 }],
+          ["fan:horus lupercal", { ...horus, fv: [{ t: "Horus Rising" }, { t: "False Gods" }] }],
+          ["fan:garviel loken", { t: "Garviel Loken", fv: [{ t: "Horus Rising" }], p: [{ x: "Capitano della Decima." }] }],
+          ["fan_meta", { voci: 2, rinvii: 0, quando: 1 }],
+        ];
+        await p.evaluate(
+          (record) =>
+            new Promise((ok, no) => {
+              const r = indexedDB.open("bc_library", 3);
+              r.onsuccess = () => {
+                const tx = r.result.transaction("aux", "readwrite");
+                for (const [k, v] of record) tx.objectStore("aux").put(v, k);
+                tx.oncomplete = () => ok();
+                tx.onerror = () => no(tx.error);
+              };
+              r.onerror = () => no(r.error);
+            }),
+          record
+        );
+        await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+        await p.getByRole("textbox", { name: "Indirizzo del NAS" }).fill(`http://localhost:${PORTA_NAS}/libri`);
+        await p.getByRole("button", { name: "Salva e prova" }).click();
+        await finche(() => testoAvviso(p, /^Il NAS risponde/), 8000, "il NAS non risponde dalle Impostazioni");
+        const dove = (c) => `book-companion/_Kindle/dizionari/bookcompanion-${c}/`;
+        const manifesto = (c) => (file[`${dove(c)}versione.json`] ? JSON.parse(file[`${dove(c)}versione.json`].toString()) : null);
+        // il dizionario come lo legge sdcv: indice, definizioni, altri nomi
+        const leggi = (c) => {
+          const b = `${dove(c)}bookcompanion-${c}`;
+          const idx = file[`${b}.idx`];
+          const dict = gunzipSync(file[`${b}.dict.dz`]);
+          const voci = [];
+          for (let i = 0; i < idx.length; ) {
+            const f = idx.indexOf(0, i);
+            voci.push([idx.subarray(i, f).toString(), dict.subarray(idx.readUInt32BE(f + 1), idx.readUInt32BE(f + 1) + idx.readUInt32BE(f + 5)).toString()]);
+            i = f + 9;
+          }
+          const altri = {};
+          const syn = file[`${b}.syn`];
+          for (let i = 0; syn && i < syn.length; ) {
+            const f = syn.indexOf(0, i);
+            altri[syn.subarray(i, f).toString()] = voci[syn.readUInt32BE(f + 1)][0];
+            i = f + 5;
+          }
+          return { voci: Object.fromEntries(voci), altri, quante: voci.length };
+        };
+        let scritte = nas.viste.length;
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        await finche(() => manifesto("lexicanum") && manifesto("fandom"), 20000, `i dizionari non arrivano sul NAS (${nas.viste.slice(scritte).filter((v) => v.includes("dizionari")).join(" | ")})`);
+        const messi = nas.viste.slice(scritte).filter((v) => v.startsWith("PUT") && v.includes("bookcompanion-lexicanum"));
+        if (!messi.at(-1)?.endsWith("versione.json")) throw new Error(`il manifesto non e' l'ultimo: ${messi.join(" | ")}`);
+        for (const f of manifesto("lexicanum").file) if (file[dove("lexicanum") + f.nome]?.length !== f.peso) throw new Error(`${f.nome} non pesa quel che dice il manifesto`);
+        const lex = leggi("lexicanum");
+        if (lex.quante !== 701) throw new Error(`Lexicanum ha ${lex.quante} voci, e ne aspettavo 701: le pagine del deposito non sono arrivate tutte`);
+        if (lex.voci["Voce 699"] !== "<p>Testo della voce 699.</p>") throw new Error(`l'ultima voce: ${lex.voci["Voce 699"]}`);
+        if (lex.altri.Horus !== "Horus Lupercal") throw new Error("il rinvio non e' un altro nome");
+        if (!lex.voci["Horus Lupercal"].includes("Primarca dei") || lex.voci["Horus Lupercal"].includes("Davin") || !lex.voci["Horus Lupercal"].includes("nascosto: da «False Gods», che non hai letto")) throw new Error(`Lexicanum senza i veli: ${lex.voci["Horus Lupercal"]}`);
+        const fan = leggi("fandom");
+        if (!fan.voci["Horus Lupercal"].startsWith("<p><i>Voce nascosta") || !fan.voci["Garviel Loken"].includes("Decima")) throw new Error(`Fandom senza l'avviso: ${JSON.stringify(fan.voci)}`);
+        // un giro senza niente di nuovo non li riscrive
+        const prima = manifesto("lexicanum").versione;
+        scritte = nas.viste.length;
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        await finche(() => nas.viste.slice(scritte).some((v) => v.includes("_Kindle/bookcompanion.json") || v.includes("_Kindle/index.xml")) || nas.viste.length > scritte + 3, 10000, "il NAS non si riguarda");
+        await p.waitForTimeout(1500);
+        if (nas.viste.slice(scritte).some((v) => v.startsWith("PUT") && v.includes("/dizionari/"))) throw new Error("un giro senza niente di nuovo riscrive i dizionari");
+        // False Gods finito: al giro dopo i dizionari si rifanno, senza veli
+        await p.evaluate(() => localStorage.setItem("bc_status_fg", "read"));
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        await finche(() => manifesto("lexicanum")?.versione !== prima, 20000, "finito un libro, i dizionari non si rifanno");
+        await finche(() => manifesto("fandom") && leggi("fandom").voci["Horus Lupercal"]?.includes("Davin"), 10000, "Fandom resta velato");
+        if (!leggi("lexicanum").voci["Horus Lupercal"].includes("Su Davin cadde nel Caos.")) throw new Error("Lexicanum resta velato");
+        return { guasti: d.guasti, nota: `701 voci e 1 rinvio in Lexicanum, ${(file[dove("lexicanum") + "bookcompanion-lexicanum.dict.dz"].length / 1024).toFixed(1)} KB compressi` };
+      } finally {
+        await nas.chiudi();
+      }
+    },
+  },
+  {
     // il lettore, su un telefono nuovo con l'app servita dal NAS: «qui io li
     // vedo vuoti». Il NAS del posto (`libri` in /config.js) e' gia'
     // l'indirizzo, e ci si guarda da soli: «Apri dal NAS» senza passare
@@ -1939,7 +2040,7 @@ const SCENE = [
     // veri di KOReader sul libro delle prove (`kosync-evidenziazioni.tsv`).
     // Il Kindle legge il file com'e', l'app l'ha ricucito all'import: la nota
     // fuori linea passa dalle suture
-    nome: "le evidenziazioni e le parole del Kindle arrivano nel libro, tradotte all'apertura, e nel Quaderno",
+    nome: "le evidenziazioni e le parole del Kindle arrivano nel libro, tradotte all'apertura, e nel Quaderno, e il tempo letto nel registro",
     async fai({ browser, db }) {
       const d = await dispositivo(browser, { sessione: true, misura: TABLET });
       await d.p.goto(URL_APP);
@@ -1964,6 +2065,9 @@ const SCENE = [
         },
       ]);
       db.tabella("kosync_parole", [{ user_id: "u1", ora: 100, parole: [{ word: "grassetto", title: "Prova", time: 1765040400, prev: "Testo con corsivo e", next: "annidato in mezzo." }], titoli: { Prova: DOC } }]);
+      // il tempo letto sul Kindle in quest'ora, dalla statistica di KOReader
+      const oraDiAdesso = Math.floor(Date.now() / 3600000) * 3600;
+      db.tabella("kosync_tempo", [{ user_id: "u1", dispositivo: "KINDLEPROVA", nome: "Kindle", ora: 100, ore: { [oraDiAdesso]: 1800 } }]);
       await d.p.goto(`${URL_APP}?apri=libreria`);
       const evid = () => d.p.evaluate((id) => JSON.parse(localStorage.getItem(`bc_hl_${id}`) || "[]"), id);
       await finche(async () => (await evid()).length === 2, 25000, "le evidenziazioni del Kindle non arrivano nel libro");
@@ -1977,6 +2081,12 @@ const SCENE = [
       );
       if (parola.incontri?.[0]?.libroId !== id) throw new Error(`la parola del Kindle non sa di che libro e': ${JSON.stringify(parola.incontri)}`);
       if (!/corsivo e grassetto annidato/.test(parola.incontri[0].frase)) throw new Error(`la parola del Kindle senza la sua frase: «${parola.incontri[0].frase}»`);
+      const tempo = await finche(
+        () => d.p.evaluate(() => JSON.parse(localStorage.getItem("bc_tempo") || "{}")["kindle:KINDLEPROVA"] || null),
+        15000,
+        "il tempo letto sul Kindle non entra nel registro del tempo"
+      );
+      if (Object.values(tempo).reduce((a, b) => a + b, 0) !== 1800) throw new Error(`il tempo del Kindle non e' quello della statistica: ${JSON.stringify(tempo)}`);
       await d.p.getByText("Prova").first().tap();
       await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().tap();
       const dopo = await finche(async () => {
@@ -1996,9 +2106,9 @@ const SCENE = [
         return { ok: r.ok, pk: b[0] === 0x50 && b[1] === 0x4b, nomi: new TextDecoder("latin1").decode(b) };
       });
       if (!zip.ok || !zip.pk) throw new Error("il plugin per KOReader non si scarica");
-      for (const f of ["bookcompanion.koplugin/main.lua", "bookcompanion.koplugin/_meta.lua", "bookcompanion.koplugin/bookcompanion_dati.lua"])
+      for (const f of ["bookcompanion.koplugin/main.lua", "bookcompanion.koplugin/_meta.lua", "bookcompanion.koplugin/bookcompanion_dati.lua", "bookcompanion.koplugin/bookcompanion_scaffale.lua", "bookcompanion.koplugin/bookcompanion_dizionari.lua"])
         if (!zip.nomi.includes(f)) throw new Error(`nello zip del plugin manca ${f}`);
-      return { guasti: d.guasti, nota: `${dopo.length} evidenziazioni tradotte all'apertura, «${parola.parola}» nel Quaderno col suo libro` };
+      return { guasti: d.guasti, nota: `${dopo.length} evidenziazioni tradotte all'apertura, «${parola.parola}» nel Quaderno col suo libro, mezz'ora letta sul Kindle nel registro` };
     },
   },
   {

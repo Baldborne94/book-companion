@@ -98,16 +98,35 @@ KOReader e l'app si passano il punto di lettura attraverso il NAS, sulla stessa 
 - Vale per i libri che il Kindle ha preso dal catalogo: l'app li riconosce dall'impronta del file, che calcola quando guarda il NAS. Il punto viaggia quando l'app sincronizza.
 - Le tabelle (`kosync_*`) le mette `supabase/schema.sql`, che il NAS riapplica a ogni avvio: dopo l'aggiornamento non c'è niente da fare a mano.
 
-### Evidenziazioni e parole dal Kindle
+### Evidenziazioni, parole e tempo letto dal Kindle
 
-Le evidenziazioni che fai sul Kindle e le parole che ci cerchi nel dizionario arrivano nell'app: le evidenziazioni nel libro (con la loro nota e il colore), le parole nel **Quaderno**, con la frase in cui le hai trovate. Una strada sola: dal Kindle all'app.
+Le evidenziazioni che fai sul Kindle, le parole che ci cerchi nel dizionario e il tempo che ci passi a leggere arrivano nell'app: le evidenziazioni nel libro (con la loro nota e il colore), le parole nel **Quaderno**, con la frase in cui le hai trovate. Una strada sola: dal Kindle all'app.
 
 - Serve il plugin dell'app per KOReader. Nell'app: **Impostazioni → Il Kindle → ⬇ Scarica il plugin per KOReader**. Collega il Kindle al computer e copia la cartella `bookcompanion.koplugin` (quella dentro lo zip) in `koreader/plugins/`, poi riavvia KOReader.
 - Usa il server, il nome e la password del punto di lettura: se il punto viaggia, non c'è altro da scrivere.
 - Le parole: su KOReader accendi il **Vocabolario** (menu in alto → 🔧 → **Vocabolario**), che tiene le parole cercate.
-- Il plugin manda tutto quando chiudi un libro, poco dopo un'evidenziazione o una parola nuova, e quando torna la rete. A mano: menu in alto → 🔧 → **Book Companion: manda evidenziazioni e parole**.
+- Il plugin manda tutto quando chiudi un libro, poco dopo un'evidenziazione o una parola nuova, e quando torna la rete. A mano: menu in alto → 🔧 → **Book Companion** → **Manda evidenziazioni, parole e tempo letto**.
 - Un'evidenziazione tolta sul Kindle se ne va anche dall'app; una tolta nell'app resta tolta.
-- Le tabelle (`kosync_note`, `kosync_parole`) le mette `supabase/schema.sql` come le altre: dopo l'aggiornamento del NAS non c'è niente da fare a mano.
+- **Il tempo di lettura**: il plugin manda anche le ore lette secondo le statistiche di KOReader (accese di serie), e l'app le conta nel diario e nella riga di oggi come quelle lette sul tablet. Nell'app, **Impostazioni → Il Kindle** dice quanto hai letto sul Kindle quest'anno.
+- Le tabelle (`kosync_note`, `kosync_parole`, `kosync_tempo`) le mette `supabase/schema.sql` come le altre: dopo l'aggiornamento del NAS non c'è niente da fare a mano.
+
+### Il seguito e le raccolte sul Kindle
+
+Col plugin, il Kindle tiene da solo quel che leggi e lo mette in ordine:
+
+- **I libri che stai leggendo e il seguito delle tue saghe** si scaricano da soli dal NAS (al più 20), e **quando finisci un volume sul Kindle** arriva subito quello dopo, anche ad app spenta: l'app scrive sul NAS a ogni giro cosa tenere e il volume dopo ogni libro (`_Kindle/bookcompanion.json`, che la porta 8099 dà al plugin). Dei fumetti si prende solo la copia per il Kindle.
+- Un libro che il plugin ha scaricato e che tu togli dal Kindle non torna.
+- **Ogni libro sul Kindle sta nella collezione della sua raccolta** (il ripiano della Libreria), coi volumi nell'ordine di lettura. Il plugin toglie e rinomina solo le collezioni che ha fatto lui: un libro che hai tolto a mano da una collezione resta fuori, e le tue collezioni non si toccano.
+- Si fa all'avvio di KOReader, quando torna la rete e quando finisci un libro. A mano: menu in alto → 🔧 → **Book Companion** → **Prendi adesso il seguito, i libri in lettura e i dizionari**. Le due cose si spengono dallo stesso menu.
+- Per i libri già sul Kindle serve che l'app abbia guardato il NAS (riconosce i file dall'impronta, come il punto di lettura).
+
+### Lexicanum e Fandom come dizionari del Kindle
+
+Se nell'app hai scaricato Lexicanum o Fandom (**Impostazioni → I wiki del 40K**), il plugin li porta sul Kindle come dizionari di KOReader, «Lexicanum (Book Companion)» e «Fandom 40K (Book Companion)»: tieni il dito su un nome del 40K e c'è la voce, coi suoi link.
+
+- **Gli spoiler come nell'app**: su Lexicanum un paragrafo che viene da un libro del 40K che non hai finito non c'è, e una riga dice da quale; su Fandom, che non dice le fonti paragrafo per paragrafo, la voce intera c'è solo se hai finito tutti i libri delle sue fonti, se no una riga dice quali mancano. Il riquadro dei dati di Lexicanum non c'è (non cita fonti).
+- Sul Kindle il dizionario è uno per tutti i libri: decide cosa hai **finito** (non il libro che hai in mano). Quando ne finisci uno, l'app rifà i dizionari al giro dopo del NAS, e il plugin li riprende.
+- L'app li scrive in `_Kindle/dizionari/` sul NAS (la porta 8099 li dà al plugin da `/bookcompanion/dizionari/`); il plugin li mette fra i dizionari di KOReader, e la prima volta si vedono dal libro aperto dopo. Si spengono dal menu **Book Companion**.
 
 ## Password dimenticata
 

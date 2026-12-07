@@ -1,0 +1,49 @@
+{
+ "nota": "quel che il NAS ha ricevuto dal plugin dopo una lettura in KOReader vero (v2026.07.1, statistica accesa, orologio finto: dieci pagine a cavallo di un ora, una da 500 s e una da 3 s), e le pagine della statistica di KOReader (inizio, durata)",
+ "riga": {
+  "dispositivo": "KINDLEPROVA",
+  "nome": "Emulator",
+  "ore": {
+   "1796598000": 120,
+   "1796601600": 320
+  }
+ },
+ "pagine": [
+  [
+   1796601500,
+   40
+  ],
+  [
+   1796601540,
+   40
+  ],
+  [
+   1796601580,
+   40
+  ],
+  [
+   1796601620,
+   40
+  ],
+  [
+   1796601660,
+   120
+  ],
+  [
+   1796602160,
+   40
+  ],
+  [
+   1796602200,
+   40
+  ],
+  [
+   1796602243,
+   40
+  ],
+  [
+   1796602283,
+   40
+  ]
+ ]
+}

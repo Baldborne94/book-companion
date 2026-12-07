@@ -30,6 +30,7 @@ import { leggiChiavi, scriviChiavi } from "./chiaviInViaggio.js";
 import { leggiVociStanza, scriviVociStanza, adottaImmagini, giroImmagini } from "./immaginiStanza.js";
 import { leggiDispositivi, scriviDispositivi, fondiDispositivi, aggiornaQui, nomeDispositivo } from "./dispositivi.js";
 import { leggiTempo, scriviTempo, fondiTempo, dispositivo } from "./tempo.js";
+import { giroTempoKindle } from "./tempoKindle.js";
 import { leggiObiettivi, scriviObiettivi, fondiObiettivi } from "./obiettivo.js";
 import { leggiQuaderno, scriviQuaderno, fondiQuaderno } from "./quaderno.js";
 import { leggiDaPrendere, scriviDaPrendere, fondiDaPrendere } from "./daPrendere.js";
@@ -37,7 +38,7 @@ import { aGruppi } from "./aGruppi.js";
 import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
 import { giroNoteKindle, completaParoleDelKindle } from "./noteKindle.js";
-import { giroKoreader, applicaDalKindle, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
+import { giroKoreader, applicaDalKindle, documentiPerLibro, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
 // `contaSpazio` viveva qui ed e' passata in `syncCore` con le altre
@@ -287,6 +288,18 @@ async function giroDelKindle(sb, uid) {
   } catch {
     /* il giro dopo riprova */
   }
+  // IL TEMPO LETTO SUL KINDLE (`tempoKindle.js`): un cassetto del registro
+  // del tempo, che poi viaggia col resto; un NAS senza la tabella tace
+  try {
+    await giroTempoKindle({
+      leggiOre: async () => errore(await sb.from("kosync_tempo").select("dispositivo,ora").eq("user_id", uid)),
+      leggiRighe: async (dispositivi) => errore(await sb.from("kosync_tempo").select("dispositivo,ore").eq("user_id", uid).in("dispositivo", dispositivi)),
+      leggiTempo,
+      scriviTempo,
+    });
+  } catch {
+    /* il giro dopo riprova */
+  }
   // le parole senza definizione si chiedono al dizionario dopo, senza
   // tenere ferma la sincronizzazione
   completaParoleDelKindle({ cerca: cercaNelDizionario, leggiQuaderno, scriviQuaderno }).catch(() => {});
@@ -334,15 +347,18 @@ function fraseKindle(e) {
 // LE IMPRONTE DEI FILE DEL NAS, dal giro del NAS: KOReader riconosce un
 // libro dall'md5 dei suoi campioni, e l'app la scrive accanto al libro. Si
 // decide sulla tabella (due dispositivi non rifanno lo stesso lavoro), un
-// file che non risponde e' di quel file
+// file che non risponde e' di quel file. Torna quante ne ha scritte e le
+// impronte di ogni libro (`documenti`, `documentiPerLibro`), che lo
+// scaffale del Kindle usa per riconoscere i file (`scaffaleKindle.js`).
 export async function impronteDelNas(sulNas, urlDi) {
-  if (!isSyncConfigured()) return 0;
+  const niente = { scritte: 0, documenti: new Map() };
+  if (!isSyncConfigured()) return niente;
   const session = await getSession();
-  if (!session) return 0;
+  if (!session) return niente;
   const sb = await getClient();
   const uid = session.user.id;
   const lette = await aPagine((da, a) => sb.from("kosync_documenti").select("libro,peso,documento").eq("user_id", uid).order("documento").range(da, a));
-  if (lette.error) return 0;
+  if (lette.error) return niente;
   const fatte = new Set(lette.data.map((d) => fattaDi(d.libro, d.peso)));
   const calcolate = [];
   for (const f of impronteDaFare(sulNas, fatte, IMPRONTE_PER_GIRO, getLetturaAt)) {
@@ -356,9 +372,11 @@ export async function impronteDelNas(sulNas, urlDi) {
   let scritte = 0;
   for (let i = 0; i < nuove.length; i += LOTTO_KOSYNC) {
     const lotto = nuove.slice(i, i + LOTTO_KOSYNC);
-    if (!(await sb.from("kosync_documenti").upsert(lotto, { onConflict: "user_id,documento" })).error) scritte += lotto.length;
+    if ((await sb.from("kosync_documenti").upsert(lotto, { onConflict: "user_id,documento" })).error) continue;
+    scritte += lotto.length;
+    lette.data.push(...lotto);
   }
-  return scritte;
+  return { scritte, documenti: documentiPerLibro(lette.data) };
 }
 
 export async function syncNow({ onProgress, onLibri } = {}) {

@@ -33,7 +33,7 @@ import { leggiSalvaschermo, fase, prossimoCambio } from "./lib/salvaschermo.js";
 import Salvaschermo, { SezioneSalvaschermo } from "./components/Salvaschermo.jsx";
 import { ascoltaCopertine, chiaveMin, minBuona, LATO_MIN } from "./lib/miniature.js";
 import { dimenticaGrande } from "./lib/copertinaGrande.js";
-import { removeBookData, removeFileOnly, requestPersistence, listCoverIds, putCover, getFile, getCover, getAux, misureCopertine } from "./lib/bookStore.js";
+import { removeBookData, removeFileOnly, requestPersistence, listCoverIds, putCover, getFile, getCover, getAux, vociAuxPrefisso, misureCopertine } from "./lib/bookStore.js";
 import { cercaNuovaVersione, cercaInSilenzio, siAggiornaNascosta, siAggiornaAllAvvio, attesaPrimaDiRicaricare } from "./lib/aggiornamenti.js";
 import Guasto from "./components/Guasto.jsx";
 import Home from "./components/Home.jsx";
@@ -1997,10 +1997,53 @@ export default function App() {
       const qui = await localFileIds();
       return mandaIPuntiInCorso({ libri: loadBooks(), stato: getStatus, cfi: getCfi, progresso: getProgress, letturaAt: getLetturaAt, file: getFile, qui: (id) => !!qui?.has(id) });
     })().catch(() => 0);
+    let documenti = new Map();
     try {
-      if ((await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi))) || messi) runSync.current(true);
+      const impronte = await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi));
+      documenti = impronte.documenti;
+      if (impronte.scritte || messi) runSync.current(true);
     } catch {
       /* il giro dopo riprova */
+    }
+    // e lo scaffale per il plugin di KOReader (`scaffaleKindle.js`): cosa
+    // scaricare da solo, il volume dopo, le collezioni. Dopo le impronte, che
+    // gli servono per riconoscere i file del Kindle
+    try {
+      const { scaffaleDelKindle, scriviLoScaffale, STATO_KINDLE } = await import("./lib/scaffaleKindle.js");
+      const { leggiFatte, salvaFatte } = await import("./lib/catalogoKindle.js");
+      const libri = loadBooks();
+      const s = scaffaleDelKindle(libri, sulNas, {
+        base,
+        stato: getStatus,
+        progresso: getProgress,
+        letto: getLetturaAt,
+        fuori: libriFuori(libri, raccolteFuori(leggiFuori())),
+        documenti,
+      });
+      const fatte = leggiFatte();
+      const esito = await scriviLoScaffale(casa, s, { carica: (pezzi, blob) => caricaSulNas(base, pezzi, blob), fatta: fatte[STATO_KINDLE] });
+      if (esito.scritto) salvaFatte({ ...leggiFatte(), [STATO_KINDLE]: esito.fatta });
+    } catch {
+      /* il plugin trova lo scaffale di prima */
+    }
+    // e i dizionari del 40K (`dizionariKindle.js`): Lexicanum e Fandom scesi
+    // qui, coi veli di quel che hai letto, rifatti solo quando cambia
+    try {
+      const { scriviIDizionari } = await import("./lib/dizionariKindle.js");
+      await scriviIDizionari(casa, {
+        libri: loadBooks(),
+        statusOf: getStatus,
+        leggiAux: (k) => getAux(k).catch(() => null),
+        leggiPagina: vociAuxPrefisso,
+        carica: (pezzi, blob) => caricaSulNas(base, pezzi, blob),
+        leggiLassu: async (pezzi) => {
+          const r = await fetch(urlNas(base, pezzi), { cache: "no-store" });
+          return r.ok ? r.json() : null;
+        },
+        data: new Date().toISOString().slice(0, 10),
+      });
+    } catch {
+      /* il Kindle tiene i dizionari di prima */
     }
   }
   // UNA RACCOLTA ENTRA O ESCE DAL KINDLE (`fuoriDalKindle.js`): il catalogo

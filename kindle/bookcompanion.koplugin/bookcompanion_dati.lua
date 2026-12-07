@@ -100,7 +100,7 @@ end
 function M.leggiParole(percorso)
     local ok, SQ3 = pcall(require, "lua-ljsqlite3/init")
     if not ok then return {} end
-    local aperto, conn = pcall(SQ3.open, percorso)
+    local aperto, conn = pcall(SQ3.open, percorso, "ro")
     if not aperto or not conn then return {} end
     local letto, risultati = pcall(conn.exec, conn, [[SELECT vocabulary.word, title.name, vocabulary.create_time,
         vocabulary.prev_context, vocabulary.next_context, vocabulary.highlight
@@ -115,6 +115,39 @@ function M.corpoParole(parole, titoli)
     local t = {}
     for k, v in pairs(titoli or {}) do t[k] = v end
     return rapidjson.encode({ words = rapidjson.array(parole or {}), titles = rapidjson.object(t) })
+end
+
+-- IL TEMPO LETTO (statistics.sqlite3 di KOReader): le pagine della sua
+-- statistica, ognuna col suo inizio e quanto ci sei stato, sommate ora per
+-- ora ({ "<inizio dell'ora>": secondi }). L'app ne fa i giorni nella sua ora.
+-- Le basi di KOReader si aprono in sola lettura: il plugin le legge e basta,
+-- e una base che non c'e' resta da fare a KOReader (aperta come di serie
+-- nascerebbe vuota)
+M.ORA = 3600
+
+function M.righeOre(risultati)
+    local fuori = {}
+    if not risultati or not risultati.ora then return fuori end
+    for i = 1, #risultati.ora do
+        fuori[tostring(tonumber(risultati.ora[i]))] = tonumber(risultati.secondi[i])
+    end
+    return fuori
+end
+
+function M.leggiOre(percorso)
+    local ok, SQ3 = pcall(require, "lua-ljsqlite3/init")
+    if not ok then return {} end
+    local aperto, conn = pcall(SQ3.open, percorso, "ro")
+    if not aperto or not conn then return {} end
+    local letto, risultati = pcall(conn.exec, conn, [[SELECT start_time - start_time % ]] .. M.ORA .. [[ AS ora,
+        sum(duration) AS secondi FROM page_stat_data GROUP BY ora]])
+    conn:close()
+    if not letto then return {} end
+    return M.righeOre(risultati)
+end
+
+function M.corpoTempo(ore, dispositivo, nome)
+    return rapidjson.encode({ device_id = dispositivo, device = nome or "", hours = rapidjson.object(ore or {}) })
 end
 
 return M
