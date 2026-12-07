@@ -157,7 +157,9 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
           Le evidenziazioni e le parole cercate nel dizionario del Kindle arrivano qui col plugin «Book Companion» per KOReader: le evidenziazioni
           nel loro libro, le parole nel Quaderno. Sul computer, col Kindle attaccato, apri lo zip e copia la cartella «bookcompanion.koplugin» dentro
           «koreader/plugins» del Kindle, poi riavvia KOReader. Usa il server e l'utente del punto; per le parole, in KOReader accendi il
-          Vocabolario. Si mandano da sole alla chiusura del libro, e a mano dalla chiave inglese, «Book Companion».
+          Vocabolario. Si mandano da sole alla chiusura del libro, e a mano dalla chiave inglese, «Book Companion». Il plugin scarica anche da solo
+          i libri che stai leggendo e il seguito delle tue saghe (il volume dopo appena ne finisci uno, anche ad app spenta), e mette ogni libro
+          nella collezione della sua raccolta, in ordine di lettura.
         </p>
       )}
       {chi.utente && (

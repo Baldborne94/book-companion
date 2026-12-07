@@ -11,20 +11,47 @@ l'ultimo, e cio' che e' gia' partito uguale non riparte.
 Quando: alla chiusura del libro, poco dopo un'evidenziazione cambiata, poco
 dopo una parola cercata, quando torna la rete; e dal menu, a mano. Senza rete
 il libro resta in coda (in bookcompanion.lua) e parte al prossimo giro.
+
+E LO SCAFFALE (src/lib/scaffaleKindle.js, bookcompanion_scaffale.lua): l'app
+scrive sul NAS cosa tenere sul Kindle e la raccolta di ogni libro. Il plugin
+scarica da solo i libri in lettura e il seguito delle saghe, e il volume dopo
+appena finisci quello che hai in mano (senza aspettare l'app); e mette ogni
+libro nella collezione della sua raccolta. Non cancella mai niente.
 ]]
 local DataStorage = require("datastorage")
+local Device = require("device")
 local InfoMessage = require("ui/widget/infomessage")
 local LuaSettings = require("luasettings")
 local NetworkMgr = require("ui/network/manager")
+local Notification = require("ui/widget/notification")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local ffiutil = require("ffi/util")
+local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local md5 = require("ffi/sha2").md5
+local util = require("util")
 local Dati = require("bookcompanion_dati")
+local Scaffale = require("bookcompanion_scaffale")
 local _ = require("gettext")
 
 local ATTESA_NOTE = 10
 local ATTESA_PAROLE = 20
+local ATTESA_SCAFFALE = 6
+
+local MEMORIA = DataStorage:getSettingsDir() .. "/bookcompanion.lua"
+local FILE_SCAFFALE = DataStorage:getSettingsDir() .. "/bookcompanion_scaffale.json"
+
+-- lo scaricamento in corso, uno solo per tutto KOReader: il plugin del libro
+-- e quello della biblioteca sono due, e il libro si chiude mentre scarica
+local scaricamento = nil
+-- e la memoria e' una per tutti: due copie dello stesso file, scritte a
+-- turno, si cancellavano a vicenda quel che l'altra aveva appena scritto
+local memoria = nil
+local function laMemoria()
+    memoria = memoria or LuaSettings:open(MEMORIA)
+    return memoria
+end
 
 local BookCompanion = WidgetContainer:extend{
     name = "bookcompanion",
@@ -32,10 +59,14 @@ local BookCompanion = WidgetContainer:extend{
 }
 
 function BookCompanion:init()
-    self.memoria = LuaSettings:open(DataStorage:getSettingsDir() .. "/bookcompanion.lua")
+    self.memoria = laMemoria()
     self.manda_note = function() self:preparaNote() self:mandaTutto() end
     self.manda_parole = function() self:mandaTutto() end
+    self.giro_scaffale = function() self:giroDelloScaffale() end
     if self.ui and self.ui.menu then self.ui.menu:registerToMainMenu(self) end
+    -- nella biblioteca (anche appena chiuso un libro) lo scaffale si guarda:
+    -- il seguito di un volume appena finito parte da qui
+    if self.ui and not self.ui.document then self:pianifica(self.giro_scaffale, ATTESA_SCAFFALE) end
 end
 
 -- il server, l'utente e la chiave della sincronizzazione della posizione:
@@ -177,6 +208,305 @@ function BookCompanion:fraseErrore(codice, testo)
     return _("Il NAS ha risposto male: ") .. tostring(codice)
 end
 
+-- ---------------------------------------------------------------------------
+-- LO SCAFFALE
+
+-- acceso salvo che tu l'abbia spento dal menu
+function BookCompanion:attivo(chiave)
+    return self.memoria:readSetting(chiave) ~= false
+end
+
+-- lo scaffale dal NAS, se e' cambiato; senza rete quello dell'ultima volta
+function BookCompanion:prendiLoScaffale(cred)
+    if cred and NetworkMgr:isConnected() then
+        local http = require("socket.http")
+        local ltn12 = require("ltn12")
+        local socketutil = require("socketutil")
+        local corpo = {}
+        local intestazioni = { ["Accept"] = "application/json" }
+        local quando = self.memoria:readSetting("scaffale_quando")
+        if quando and lfs.attributes(FILE_SCAFFALE, "mode") == "file" then intestazioni["If-Modified-Since"] = quando end
+        socketutil:set_timeout(socketutil.LARGE_BLOCK_TIMEOUT, socketutil.LARGE_TOTAL_TIMEOUT)
+        local ok, codice, risposta = pcall(function()
+            local _, c, h = http.request{ url = cred.server .. "/bookcompanion/scaffale", method = "GET", headers = intestazioni, sink = ltn12.sink.table(corpo) }
+            return c, h
+        end)
+        socketutil:reset_timeout()
+        if ok and codice == 200 then
+            local testo = table.concat(corpo)
+            if Scaffale.leggi(testo) then
+                local f = io.open(FILE_SCAFFALE, "wb")
+                if f then
+                    f:write(testo)
+                    f:close()
+                    self.memoria:saveSetting("scaffale_quando", risposta and risposta["last-modified"] or nil)
+                end
+            end
+        elseif not (ok and codice == 304) then
+            logger.warn("Book Companion: lo scaffale non arriva", codice)
+        end
+    end
+    return Scaffale.leggi(util.readFromFile(FILE_SCAFFALE, "rb"))
+end
+
+-- dove stanno i libri del Kindle: la cartella dei libri e quella degli
+-- scaricamenti, se e' fuori dalla prima
+local function radici()
+    local fuori = {}
+    local casa = G_reader_settings:readSetting("home_dir") or Device.home_dir
+    local scarica = G_reader_settings:readSetting("download_dir")
+    casa = casa and ffiutil.realpath(casa)
+    scarica = scarica and ffiutil.realpath(scarica)
+    if casa then fuori[#fuori + 1] = casa end
+    if scarica and not (casa and (scarica == casa or scarica:sub(1, #casa + 1) == casa .. "/")) then fuori[#fuori + 1] = scarica end
+    return fuori
+end
+
+local function cartellaDiArrivo()
+    local d = G_reader_settings:readSetting("download_dir") or G_reader_settings:readSetting("home_dir") or Device.home_dir or DataStorage:getDataDir()
+    return ffiutil.realpath(d) or d
+end
+
+-- i libri che ci sono: file -> { md5, peso }. L'impronta di KOReader si
+-- ricorda per file, peso e data: non si rifa' a ogni giro
+function BookCompanion:fileDelKindle()
+    local prima = self.memoria:readSetting("impronte") or {}
+    local adesso, fuori = {}, {}
+    local function giro(dir, livello)
+        if livello > 8 then return end
+        local ok, iter, stato = pcall(lfs.dir, dir)
+        if not ok or not iter then return end
+        for nome in iter, stato do
+            if nome ~= "." and nome ~= ".." and nome:sub(1, 1) ~= "." then
+                local percorso = dir .. "/" .. nome
+                local a = lfs.attributes(percorso)
+                if a and a.mode == "directory" then
+                    if not nome:match("%.sdr$") then giro(percorso, livello + 1) end
+                elseif a and a.mode == "file" then
+                    local est = (nome:match("%.([^.]+)$") or ""):lower()
+                    if Scaffale.ESTENSIONI[est] then
+                        local c = prima[percorso]
+                        local impronta = (c and c.s == a.size and c.m == a.modification) and c.d or util.partialMD5(percorso)
+                        adesso[percorso] = { s = a.size, m = a.modification, d = impronta }
+                        fuori[percorso] = { md5 = impronta, peso = a.size }
+                    end
+                end
+            end
+        end
+    end
+    for _, r in ipairs(radici()) do giro(r, 0) end
+    self.memoria:saveSetting("impronte", adesso)
+    return fuori
+end
+
+function BookCompanion:mettiNelleCollezioni(trovati, ind)
+    local ok, ReadCollection = pcall(require, "readcollection")
+    if not ok or not ReadCollection.coll then return 0 end
+    ReadCollection:_read()
+    local metti, togli, nuove = Scaffale.collezioni(trovati, self.memoria:readSetting("collezioni"))
+    local toccate = {}
+    for _, t in ipairs(togli) do
+        local coll = ReadCollection.coll[t.nome]
+        if coll and coll[t.file] then
+            coll[t.file] = nil
+            toccate[t.nome] = true
+        end
+    end
+    -- le collezioni nate dal plugin: vuote, se ne vanno (una tua resta)
+    local nate = self.memoria:readSetting("collezioni_nate") or {}
+    for _, m in ipairs(metti) do
+        if not ReadCollection.coll[m.nome] then
+            ReadCollection:addCollection(m.nome)
+            nate[m.nome] = true
+        end
+        if not ReadCollection.coll[m.nome][m.file] then
+            ReadCollection:addItem(m.file, m.nome)
+            toccate[m.nome] = true
+        end
+    end
+    -- l'ordine di lettura della raccolta, dove la collezione e' in ordine a mano
+    local postoDi = function(item)
+        local v = trovati[item.file]
+        return v and v.raccolta and tonumber(v.posto) or nil
+    end
+    for nome in pairs(toccate) do
+        if ReadCollection.coll[nome] and not ReadCollection.coll_settings[nome].collate then
+            ReadCollection:updateCollectionOrder(nome, Scaffale.ordina(ReadCollection:getOrderedCollection(nome), postoDi))
+        end
+    end
+    for nome in pairs(nate) do
+        local coll = ReadCollection.coll[nome]
+        if not coll then
+            nate[nome] = nil
+        elseif next(coll) == nil then
+            ReadCollection:removeCollection(nome)
+            nate[nome] = nil
+            toccate[nome] = true
+        end
+    end
+    if next(toccate) then ReadCollection:write(toccate) end
+    self.memoria:saveSetting("collezioni", nuove)
+    self.memoria:saveSetting("collezioni_nate", nate)
+    local n = 0
+    for _ in pairs(toccate) do n = n + 1 end
+    return n
+end
+
+-- IL GIRO: lo scaffale, i libri che ci sono, le collezioni, e cosa scaricare.
+-- `soloCollezioni` dopo uno scaricamento: chi non e' arrivato aspetta il
+-- prossimo giro, non riparte subito.
+function BookCompanion:giroDelloScaffale(soloCollezioni)
+    local esito = { scaffale = false, scarico = 0, collezioni = 0 }
+    local scarica, colle = self:attivo("scarica_da_solo"), self:attivo("collezioni")
+    if not (scarica or colle) then return esito end
+    local cred = self:credenziali()
+    local s = self:prendiLoScaffale(cred)
+    if not s then
+        self.memoria:flush()
+        return esito
+    end
+    esito.scaffale = true
+    local ind = Scaffale.indice(s)
+    local trovati, presenti = {}, {}
+    for file, info in pairs(self:fileDelKindle()) do
+        local v = Scaffale.riconosci(info, ind)
+        if v then
+            trovati[file] = v
+            presenti[v.id] = true
+        end
+    end
+    if colle then
+        local ok, n = pcall(self.mettiNelleCollezioni, self, trovati, ind)
+        if ok then esito.collezioni = n else logger.warn("Book Companion: le collezioni", n) end
+    end
+    local scaricati = self.memoria:readSetting("scaricati") or {}
+    local finiti = Scaffale.finitiRimasti(s, self.memoria:readSetting("finiti") or {}, presenti, scaricati, os.time())
+    self.memoria:saveSetting("finiti", finiti)
+    self.memoria:flush()
+    if soloCollezioni or not scarica or scaricamento or not cred or not NetworkMgr:isConnected() then return esito end
+    local lista = Scaffale.daScaricare(s, ind, presenti, scaricati, finiti)
+    esito.scarico = self:scarica(lista, cred)
+    return esito
+end
+
+-- Lo scaricamento in un processo a parte: KOReader resta libero (un fumetto
+-- sono decine di mega). Ogni file arriva come «.part» e prende il suo nome
+-- solo intero; uno che c'e' gia' con quel nome non si copre.
+function BookCompanion:scarica(lista, cred)
+    local dove = cartellaDiArrivo()
+    local lavori = {}
+    for _, v in ipairs(lista) do
+        local finale = dove .. "/" .. util.getSafeFilename(v.file, dove)
+        if lfs.attributes(finale, "mode") ~= "file" then
+            lavori[#lavori + 1] = { url = cred.server .. v.percorso, file = finale, peso = tonumber(v.peso) or 0, id = v.id, titolo = v.titolo or v.file }
+        end
+    end
+    if #lavori == 0 then return 0 end
+    local pid = ffiutil.runInSubProcess(function()
+        local http = require("socket.http")
+        local ltn12 = require("ltn12")
+        local socket = require("socket")
+        local socketutil = require("socketutil")
+        for _, l in ipairs(lavori) do
+            local parte = l.file .. ".part"
+            local f = io.open(parte, "wb")
+            if f then
+                socketutil:set_timeout(socketutil.FILE_BLOCK_TIMEOUT, socketutil.FILE_TOTAL_TIMEOUT)
+                local ok, codice = pcall(function()
+                    return socket.skip(1, http.request{ url = l.url, headers = { ["Accept-Encoding"] = "identity" }, sink = ltn12.sink.file(f) })
+                end)
+                socketutil:reset_timeout()
+                local peso = lfs.attributes(parte, "size")
+                if ok and codice == 200 and peso and (l.peso == 0 or peso == l.peso) then
+                    os.rename(parte, l.file)
+                else
+                    os.remove(parte)
+                end
+            end
+        end
+    end)
+    if not pid then return 0 end
+    scaricamento = { pid = pid, lavori = lavori }
+    UIManager:preventStandby()
+    local controlla
+    controlla = function()
+        if not ffiutil.isSubProcessDone(scaricamento.pid) then
+            UIManager:scheduleIn(2, controlla)
+            return
+        end
+        local fatto = scaricamento
+        scaricamento = nil
+        UIManager:allowStandby()
+        local mem = laMemoria()
+        local scaricati = mem:readSetting("scaricati") or {}
+        local arrivati = {}
+        for _, l in ipairs(fatto.lavori) do
+            if lfs.attributes(l.file, "mode") == "file" then
+                scaricati[l.id] = os.time()
+                arrivati[#arrivati + 1] = l.titolo
+            end
+        end
+        mem:saveSetting("scaricati", scaricati)
+        mem:flush()
+        if #arrivati == 0 then return end
+        UIManager:show(Notification:new{
+            text = #arrivati == 1 and (_("Sul Kindle: ") .. arrivati[1]) or (#arrivati .. _(" libri arrivati sul Kindle")),
+        })
+        local FileManager = require("apps/filemanager/filemanager")
+        local ReaderUI = require("apps/reader/readerui")
+        if FileManager.instance then pcall(FileManager.instance.onRefresh, FileManager.instance) end
+        -- le collezioni dei nuovi, col plugin che c'e' adesso (quello che ha
+        -- cominciato puo' essersi chiuso col suo libro)
+        local ui = ReaderUI.instance or FileManager.instance
+        local vivo = ui and ui.bookcompanion
+        if vivo then pcall(vivo.giroDelloScaffale, vivo, true) end
+    end
+    UIManager:scheduleIn(2, controlla)
+    return #lavori
+end
+
+-- IL VOLUME FINITO QUI: il suo seguito si scarica al prossimo giro, anche se
+-- l'app non ha ancora saputo niente
+function BookCompanion:segnaFinito(sicuro)
+    local ds = self.ui and self.ui.doc_settings
+    local doc = self.ui and self.ui.document
+    if not (ds and doc) then return end
+    if not sicuro then
+        local summary = ds:readSetting("summary")
+        local p = ds:readSetting("percent_finished")
+        local ok, pagine = pcall(doc.getPageCount, doc)
+        if ok and pagine and pagine > 0 and self.ui.getCurrentPage then
+            local ok2, ora = pcall(self.ui.getCurrentPage, self.ui)
+            if ok2 and ora then p = math.max(tonumber(p) or 0, ora / pagine) end
+        end
+        if not Scaffale.finito(p, summary and summary.status) then return end
+    end
+    local s = Scaffale.leggi(util.readFromFile(FILE_SCAFFALE, "rb"))
+    if not s then return end
+    local v = Scaffale.riconosci({ md5 = self:documento(), peso = doc.file and lfs.attributes(doc.file, "size") }, Scaffale.indice(s))
+    if not v then return end
+    local finiti = self.memoria:readSetting("finiti") or {}
+    if finiti[v.id] then return end
+    finiti[v.id] = os.time()
+    self.memoria:saveSetting("finiti", finiti)
+    self.memoria:flush()
+end
+
+function BookCompanion:scaricaAMano()
+    NetworkMgr:runWhenConnected(function()
+        local esito = self:giroDelloScaffale()
+        local righe = {}
+        if not esito.scaffale then
+            righe[1] = self:credenziali() and _("Lo scaffale non arriva dal NAS: apri l'app col NAS acceso, poi riprova.") or _("Manca il server: imposta prima la sincronizzazione della posizione (Strumenti → Sincronizzare la posizione di lettura).")
+        else
+            if esito.scarico > 0 then righe[#righe + 1] = esito.scarico == 1 and _("Un libro in arrivo.") or (esito.scarico .. _(" libri in arrivo.")) end
+            if scaricamento and esito.scarico == 0 then righe[#righe + 1] = _("Sto gia' scaricando.") end
+            if #righe == 0 then righe[1] = _("Niente da scaricare: hai gia' tutto.") end
+        end
+        UIManager:show(InfoMessage:new{ text = table.concat(righe, "\n") })
+    end)
+end
+
 function BookCompanion:pianifica(cosa, secondi)
     UIManager:unschedule(cosa)
     UIManager:scheduleIn(secondi, cosa)
@@ -200,15 +530,23 @@ function BookCompanion:onCloseDocument()
     UIManager:unschedule(self.manda_note)
     self:preparaNote()
     self:mandaTutto()
+    self:segnaFinito()
+end
+
+function BookCompanion:onEndOfBook()
+    self:segnaFinito(true)
+    self:pianifica(self.giro_scaffale, ATTESA_SCAFFALE)
 end
 
 function BookCompanion:onNetworkConnected()
     self:pianifica(self.manda_parole, 2)
+    self:pianifica(self.giro_scaffale, ATTESA_SCAFFALE)
 end
 
 function BookCompanion:onCloseWidget()
     UIManager:unschedule(self.manda_note)
     UIManager:unschedule(self.manda_parole)
+    UIManager:unschedule(self.giro_scaffale)
 end
 
 function BookCompanion:mandaAMano()
@@ -225,10 +563,29 @@ function BookCompanion:mandaAMano()
 end
 
 function BookCompanion:addToMainMenu(menu_items)
+    local leva = function(chiave)
+        return {
+            checked_func = function() return self:attivo(chiave) end,
+            callback = function()
+                self.memoria:saveSetting(chiave, not self:attivo(chiave))
+                self.memoria:flush()
+                if self:attivo(chiave) then self:pianifica(self.giro_scaffale, 1) end
+            end,
+        }
+    end
+    local scarica = leva("scarica_da_solo")
+    scarica.text = _("Scarica da solo il seguito e i libri in lettura")
+    local colle = leva("collezioni")
+    colle.text = _("Metti i libri nelle collezioni delle raccolte")
     menu_items.book_companion = {
-        text = _("Book Companion: manda evidenziazioni e parole"),
+        text = _("Book Companion"),
         sorting_hint = "tools",
-        callback = function() self:mandaAMano() end,
+        sub_item_table = {
+            { text = _("Manda evidenziazioni e parole"), callback = function() self:mandaAMano() end },
+            { text = _("Prendi adesso il seguito e i libri in lettura"), callback = function() self:scaricaAMano() end, separator = true },
+            scarica,
+            colle,
+        },
     }
 end
 

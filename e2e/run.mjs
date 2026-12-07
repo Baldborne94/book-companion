@@ -1996,7 +1996,7 @@ const SCENE = [
         return { ok: r.ok, pk: b[0] === 0x50 && b[1] === 0x4b, nomi: new TextDecoder("latin1").decode(b) };
       });
       if (!zip.ok || !zip.pk) throw new Error("il plugin per KOReader non si scarica");
-      for (const f of ["bookcompanion.koplugin/main.lua", "bookcompanion.koplugin/_meta.lua", "bookcompanion.koplugin/bookcompanion_dati.lua"])
+      for (const f of ["bookcompanion.koplugin/main.lua", "bookcompanion.koplugin/_meta.lua", "bookcompanion.koplugin/bookcompanion_dati.lua", "bookcompanion.koplugin/bookcompanion_scaffale.lua"])
         if (!zip.nomi.includes(f)) throw new Error(`nello zip del plugin manca ${f}`);
       return { guasti: d.guasti, nota: `${dopo.length} evidenziazioni tradotte all'apertura, «${parola.parola}» nel Quaderno col suo libro` };
     },

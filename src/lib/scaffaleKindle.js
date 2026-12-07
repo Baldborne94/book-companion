@@ -1,0 +1,116 @@
+// LO SCAFFALE DEL KINDLE (chiesto dal lettore: «il prossimo volume già sul
+// Kindle», e «le raccolte dell'app come collezioni di KOReader»). Il plugin
+// dell'app per KOReader (`kindle/bookcompanion.koplugin`) legge dal NAS un
+// file solo, scritto qui a ogni giro del NAS accanto al catalogo
+// (`_Kindle/bookcompanion.json`), e da solo:
+// - scarica sul Kindle i libri che stai leggendo e il seguito delle tue saghe
+//   (`tenere`), quelli che non ci sono gia';
+// - quando finisci un volume sul Kindle scarica subito quello dopo
+//   (`seguito`), senza aspettare che l'app giri: l'app puo' stare spenta;
+// - mette ogni libro che ha sul Kindle nella collezione della sua raccolta
+//   (`raccolta`, il nome del ripiano della Libreria).
+// Un libro si riconosce dall'impronta di KOReader (`documento`, la stessa del
+// punto di lettura) e, finche' l'impronta non c'e', dal peso.
+//
+// Si decide sullo STATO della biblioteca, come il catalogo: il tablet e il
+// computer scrivono lo stesso file, e lo scrivono uguale.
+import { disponi, SOLI } from "./ripiani.js";
+import { nextInSaga, prossimiPassi } from "./saga.js";
+import { libriPerKindle, impronta } from "./catalogoKindle.js";
+import { CARTELLA_COPIE } from "./fumettiKindle.js";
+import { KINDLE } from "./disco.js";
+import { urlNas } from "./nas.js";
+
+export const STATO_KINDLE = "bookcompanion.json";
+export const VERSIONE_SCAFFALE = 1;
+// quanti libri al piu' il plugin tiene scaricati da solo: i fumetti pesano
+export const TENERE_MAX = 20;
+
+const estensione = (nome) => (/\.([a-z0-9]+)$/i.exec(String(nome || ""))?.[1] || "").toLowerCase();
+const testo = (v) => String(v ?? "").trim();
+
+// UN LIBRO CHE IL PLUGIN PUO' SCARICARE DA SOLO: ePub e PDF sempre; un
+// fumetto solo nella sua copia per il Kindle (`fumettiKindle.js`): l'originale
+// pesa dieci volte tanto e sul Paperwhite si vede peggio
+export function daScaricareDaSolo(v) {
+  const est = estensione(v?.pezzi?.at(-1));
+  if (est === "epub" || est === "pdf") return true;
+  if (est !== "cbz") return false;
+  const p = v.pezzi;
+  return p.length >= 3 && p.at(-3) === KINDLE && p.at(-2) === CARTELLA_COPIE;
+}
+
+// LA RACCOLTA DI OGNI LIBRO: il ripiano della Libreria (saga, se no autore),
+// mai i «volumi a se'», che una raccolta non sono; e il suo posto nel
+// ripiano, che e' l'ordine di lettura (la collezione si ordina cosi')
+export function raccolteDei(libri) {
+  const m = new Map();
+  for (const r of disponi(libri, null, "auto")) {
+    if (r.id === SOLI) continue;
+    r.libri.forEach((b, i) => m.set(b.id, { nome: r.nome, posto: i + 1 }));
+  }
+  return m;
+}
+
+// IL FILE PER IL PLUGIN. `documenti`: id -> (peso -> impronta), dalla tabella
+// delle impronte (`documentiPerLibro`); un'impronta di un altro peso e' di un
+// altro file e non vale. `letto(id)`: l'ora dell'ultima lettura, per scegliere quali tenere.
+export function scaffaleDelKindle(libri, sulNas, { base, stato = () => "unread", progresso = () => 0, letto = () => 0, tocco = letto, fuori, documenti = new Map(), max = TENERE_MAX } = {}) {
+  const dentro = libriPerKindle(libri, sulNas, fuori);
+  const perId = new Map(dentro.map((b) => [b.id, b]));
+  const via = (pezzi) => new URL(urlNas(base, pezzi)).pathname;
+  const raccolte = raccolteDei(dentro);
+  const scaricabile = (b) => !!b && perId.has(b.id) && daScaricareDaSolo(sulNas[b.id]);
+
+  const voci = dentro.map((b) => {
+    const v = sulNas[b.id];
+    return {
+      id: b.id,
+      titolo: testo(b.title) || v.pezzi.at(-1),
+      raccolta: raccolte.get(b.id)?.nome || null,
+      posto: raccolte.get(b.id)?.posto || null,
+      percorso: via(v.pezzi),
+      file: v.pezzi.at(-1),
+      peso: Number(v.byte) || 0,
+      documento: documenti.get(b.id)?.get(String(v.byte)) || null,
+    };
+  });
+
+  // da tenere: quelli in lettura, i piu' recenti prima, poi il seguito delle
+  // saghe (un passo non e' mai un libro letto ne' in lettura)
+  const leggendo = dentro.filter((b) => stato(b.id) === "reading").sort((a, b) => (letto(b.id) || 0) - (letto(a.id) || 0));
+  const passi = prossimiPassi(libri, { statusOf: stato, progressoOf: progresso, tocco }).map((p) => p.libro);
+  const tenere = [];
+  for (const b of [...leggendo, ...passi]) {
+    if (tenere.length >= max) break;
+    if (scaricabile(b)) tenere.push(b.id);
+  }
+
+  // il volume dopo quello che hai in mano (`nextInSaga` non guarda lo stato
+  // del volume che gli si da'): di chi stai leggendo e di chi stai per
+  // leggere, cosi' anche il secondo seguito arriva senza l'app. Un volume
+  // dopo gia' letto non si scarica.
+  const seguito = {};
+  const daGuardare = [...new Set([...leggendo.map((b) => b.id), ...tenere])];
+  for (const id of daGuardare) {
+    const b = perId.get(id);
+    if (!b) continue;
+    const dopo = nextInSaga(b, libri, stato, progresso);
+    if (dopo && dopo.id !== id && scaricabile(dopo) && stato(dopo.id) !== "read") seguito[id] = dopo.id;
+  }
+
+  return { versione: VERSIONE_SCAFFALE, libri: voci, tenere, seguito };
+}
+
+// il file come si scrive: lo stesso stato da' gli stessi byte
+export const corpoScaffale = (s) => JSON.stringify(s);
+
+// LA SCRITTURA: solo se cambiato da quel che questo dispositivo ha scritto
+// l'ultima volta (`fatta`: l'impronta), come le pagine del catalogo
+export async function scriviLoScaffale(casa, s, { carica, fatta = null } = {}) {
+  const corpo = corpoScaffale(s);
+  const nuova = impronta(corpo);
+  if (nuova === fatta) return { scritto: false, fatta };
+  await carica([...casa, KINDLE, STATO_KINDLE], new Blob([corpo], { type: "application/json" }));
+  return { scritto: true, fatta: nuova };
+}

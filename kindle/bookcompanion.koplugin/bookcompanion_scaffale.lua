@@ -1,0 +1,157 @@
+-- Lo scaffale del Kindle: quel che l'app scrive sul NAS
+-- (src/lib/scaffaleKindle.js, `/bookcompanion/scaffale` sulla 8099) e cosa
+-- farne qui. Senza rete e senza schermo: le decisioni, che si provano.
+local rapidjson = require("rapidjson")
+
+local M = {}
+
+-- i file che il plugin guarda: quelli che il catalogo offre
+M.ESTENSIONI = { epub = true, pdf = true, cbz = true }
+-- un volume e' finito da qui, come nell'app (`statoDalKindle`)
+M.FINITO = 0.97
+-- un volume finito aspetta il suo seguito al piu' tanto (secondi): l'app
+-- puo' non sapere ancora quale sia
+M.ATTESA_SEGUITO = 60 * 24 * 3600
+
+local function stringa(v)
+    return type(v) == "string" and v ~= "" and v or nil
+end
+
+function M.leggi(corpo)
+    if type(corpo) ~= "string" or corpo == "" then return nil end
+    local ok, s = pcall(rapidjson.decode, corpo)
+    if not ok or type(s) ~= "table" or type(s.libri) ~= "table" then return nil end
+    return s
+end
+
+-- Gli indici dello scaffale: per id, per impronta, per peso. Un'impronta o
+-- un peso valgono solo se sono di un libro solo: due file con gli stessi
+-- primi kilobyte hanno la stessa impronta di KOReader.
+function M.indice(s)
+    local perId, perDocumento, perPeso, doppiD, doppiP = {}, {}, {}, {}, {}
+    for _, v in ipairs(s and s.libri or {}) do
+        if stringa(v.id) then
+            perId[v.id] = v
+            local d = stringa(v.documento)
+            if d then
+                if perDocumento[d] then doppiD[d] = true else perDocumento[d] = v end
+            end
+            local p = tonumber(v.peso)
+            if p and p > 0 then
+                if perPeso[p] then doppiP[p] = true else perPeso[p] = v end
+            end
+        end
+    end
+    for d in pairs(doppiD) do perDocumento[d] = nil end
+    for p in pairs(doppiP) do perPeso[p] = nil end
+    return { perId = perId, perDocumento = perDocumento, perPeso = perPeso, doppi = doppiD }
+end
+
+-- Un file del Kindle ({ md5, peso }) -> la sua voce. Prima l'impronta di
+-- KOReader; il peso solo per un libro di cui l'app non sa ancora l'impronta,
+-- o la cui impronta e' anche di un altro (se la sa ed e' un'altra, e' un altro
+-- file).
+function M.riconosci(f, ind)
+    if not (f and ind) then return nil end
+    local md5 = stringa(f.md5)
+    local v = md5 and ind.perDocumento[md5]
+    if v then return v end
+    v = ind.perPeso[tonumber(f.peso) or -1]
+    if v and (not stringa(v.documento) or ind.doppi[v.documento]) then return v end
+    return nil
+end
+
+function M.finito(percentuale, stato)
+    return stato == "complete" or (tonumber(percentuale) or 0) >= M.FINITO
+end
+
+local function ordinati(t)
+    local k = {}
+    for id in pairs(t or {}) do k[#k + 1] = id end
+    table.sort(k, function(a, b)
+        local x, y = tonumber(t[a]) or 0, tonumber(t[b]) or 0
+        if x ~= y then return x < y end
+        return a < b
+    end)
+    return k
+end
+
+-- COSA SCARICARE: prima il seguito dei volumi finiti qui (`finiti`: id -> ora),
+-- poi i libri da tenere. Mai un libro che c'e' gia' (`presenti`), mai uno che
+-- il plugin ha gia' scaricato una volta (`scaricati`): se non c'e' piu',
+-- l'hai tolto tu.
+function M.daScaricare(s, ind, presenti, scaricati, finiti)
+    local fuori, visti = {}, {}
+    local function metti(id)
+        local v = stringa(id) and ind.perId[id]
+        if not v or presenti[id] or scaricati[id] or visti[id] then return end
+        if not (stringa(v.percorso) and stringa(v.file)) then return end
+        visti[id] = true
+        fuori[#fuori + 1] = v
+    end
+    local seguito = type(s and s.seguito) == "table" and s.seguito or {}
+    for _, id in ipairs(ordinati(finiti)) do metti(seguito[id]) end
+    for _, id in ipairs(type(s and s.tenere) == "table" and s.tenere or {}) do metti(id) end
+    return fuori
+end
+
+-- I finiti che non aspettano piu': il seguito c'e', o e' stato scaricato, o
+-- il libro non ne ha e l'attesa e' finita.
+function M.finitiRimasti(s, finiti, presenti, scaricati, adesso)
+    local seguito = type(s and s.seguito) == "table" and s.seguito or {}
+    local fuori = {}
+    for id, quando in pairs(finiti or {}) do
+        local dopo = stringa(seguito[id])
+        local fatto = dopo and (presenti[dopo] or scaricati[dopo])
+        local scaduto = (adesso - (tonumber(quando) or 0)) > M.ATTESA_SEGUITO
+        if not fatto and not scaduto then fuori[id] = quando end
+    end
+    return fuori
+end
+
+-- LE COLLEZIONI: ogni file riconosciuto (`trovati`: file -> voce) nella
+-- collezione della sua raccolta. Il plugin toglie solo cio' che ha messo lui
+-- (`messe`: file -> nome), quando la raccolta cambia; non rimette cio' che
+-- hai tolto tu. Torna cosa mettere, cosa togliere e la memoria nuova.
+function M.collezioni(trovati, messe)
+    local metti, togli, nuove = {}, {}, {}
+    messe = messe or {}
+    for file, v in pairs(trovati or {}) do
+        local nome = stringa(v.raccolta)
+        local prima = messe[file]
+        if prima and prima ~= nome then togli[#togli + 1] = { file = file, nome = prima } end
+        if nome then
+            if prima ~= nome then metti[#metti + 1] = { file = file, nome = nome, posto = tonumber(v.posto) } end
+            nuove[file] = nome
+        end
+    end
+    -- un file che non si trova piu' (spostato, tolto) si dimentica: KOReader
+    -- toglie da solo dalle collezioni i file che non ci sono
+    local per = function(a, b)
+        if a.nome ~= b.nome then return a.nome < b.nome end
+        return a.file < b.file
+    end
+    table.sort(metti, per)
+    table.sort(togli, per)
+    return metti, togli, nuove
+end
+
+-- L'ORDINE DI UNA COLLEZIONE: i volumi della raccolta nel loro ordine di
+-- lettura (`posto`), quelli che il plugin non conosce dopo, come stavano.
+function M.ordina(voci, postoDi)
+    local con = {}
+    for i, v in ipairs(voci) do con[i] = { v = v, i = i, p = postoDi(v) } end
+    table.sort(con, function(a, b)
+        if a.p and b.p then
+            if a.p ~= b.p then return a.p < b.p end
+        elseif a.p or b.p then
+            return a.p ~= nil
+        end
+        return a.i < b.i
+    end)
+    local fuori = {}
+    for i, c in ipairs(con) do fuori[i] = c.v end
+    return fuori
+end
+
+return M

@@ -133,6 +133,17 @@ export async function improntaSulNas(url, peso, { chiedi = globalThis.fetch } = 
 export const IMPRONTE_PER_GIRO = 300;
 const DA_KOREADER = /\.(epub|pdf|cbz)$/i;
 export const fattaDi = (id, peso) => `${id}|${peso}`;
+// le impronte di ogni libro, per peso: un libro ha un'impronta per file (il
+// fumetto e la sua copia per il Kindle), e vale quella del peso di adesso
+export function documentiPerLibro(righe = []) {
+  const m = new Map();
+  for (const r of righe) {
+    if (!r?.libro || !r.documento) continue;
+    if (!m.has(r.libro)) m.set(r.libro, new Map());
+    m.get(r.libro).set(String(r.peso), r.documento);
+  }
+  return m;
+}
 export function impronteDaFare(sulNas = {}, fatte = new Set(), quanti = IMPRONTE_PER_GIRO, letto = () => 0) {
   const fuori = [];
   for (const [id, v] of Object.entries(sulNas)) {

@@ -1997,10 +1997,34 @@ export default function App() {
       const qui = await localFileIds();
       return mandaIPuntiInCorso({ libri: loadBooks(), stato: getStatus, cfi: getCfi, progresso: getProgress, letturaAt: getLetturaAt, file: getFile, qui: (id) => !!qui?.has(id) });
     })().catch(() => 0);
+    let documenti = new Map();
     try {
-      if ((await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi))) || messi) runSync.current(true);
+      const impronte = await impronteDelNas(sulNas, (pezzi) => urlNas(base, pezzi));
+      documenti = impronte.documenti;
+      if (impronte.scritte || messi) runSync.current(true);
     } catch {
       /* il giro dopo riprova */
+    }
+    // e lo scaffale per il plugin di KOReader (`scaffaleKindle.js`): cosa
+    // scaricare da solo, il volume dopo, le collezioni. Dopo le impronte, che
+    // gli servono per riconoscere i file del Kindle
+    try {
+      const { scaffaleDelKindle, scriviLoScaffale, STATO_KINDLE } = await import("./lib/scaffaleKindle.js");
+      const { leggiFatte, salvaFatte } = await import("./lib/catalogoKindle.js");
+      const libri = loadBooks();
+      const s = scaffaleDelKindle(libri, sulNas, {
+        base,
+        stato: getStatus,
+        progresso: getProgress,
+        letto: getLetturaAt,
+        fuori: libriFuori(libri, raccolteFuori(leggiFuori())),
+        documenti,
+      });
+      const fatte = leggiFatte();
+      const esito = await scriviLoScaffale(casa, s, { carica: (pezzi, blob) => caricaSulNas(base, pezzi, blob), fatta: fatte[STATO_KINDLE] });
+      if (esito.scritto) salvaFatte({ ...leggiFatte(), [STATO_KINDLE]: esito.fatta });
+    } catch {
+      /* il plugin trova lo scaffale di prima */
     }
   }
   // UNA RACCOLTA ENTRA O ESCE DAL KINDLE (`fuoriDalKindle.js`): il catalogo
