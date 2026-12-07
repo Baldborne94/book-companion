@@ -28,6 +28,13 @@ export const STATO_KINDLE = "bookcompanion.json";
 export const VERSIONE_SCAFFALE = 1;
 // quanti libri al piu' il plugin tiene scaricati da solo: i fumetti pesano
 export const TENERE_MAX = 20;
+// LE COPERTINE DELL'APP SUL KINDLE (chiesto dal lettore: la copertina di
+// Elantris sul Kindle non era quella dell'app). KOReader mostra quella dentro
+// il file; il plugin mette al suo posto quella dell'app come copertina
+// personalizzata, senza toccare il file. Grandi quanto lo schermo del
+// Paperwhite, mai ingrandite: quelle del catalogo sono miniature
+export const COPERTINE_GRANDI = "copertine-grandi";
+export const LATO_KINDLE = 1600;
 
 const estensione = (nome) => (/\.([a-z0-9]+)$/i.exec(String(nome || ""))?.[1] || "").toLowerCase();
 const senzaEstensione = (nome) => String(nome || "").replace(/\.[a-z0-9]+$/i, "");
@@ -62,7 +69,8 @@ export function raccolteDei(libri) {
 // `originali`: i file del NAS prima delle copie per il Kindle (`conLeCopie`):
 // di una copia si dice anche l'originale (`altri`), e il nome con cui
 // scaricarla (`nome`: quello dell'originale, mai l'id e il peso della copia).
-export function scaffaleDelKindle(libri, sulNas, { base, stato = () => "unread", progresso = () => 0, letto = () => 0, tocco = letto, fuori, documenti = new Map(), originali = {}, max = TENERE_MAX } = {}) {
+// `copertine`: id -> i pezzi della copertina grande lassu' (`COPERTINE_GRANDI`).
+export function scaffaleDelKindle(libri, sulNas, { base, stato = () => "unread", progresso = () => 0, letto = () => 0, tocco = letto, fuori, documenti = new Map(), originali = {}, copertine = new Map(), max = TENERE_MAX } = {}) {
   const dentro = libriPerKindle(libri, sulNas, fuori);
   const perId = new Map(dentro.map((b) => [b.id, b]));
   const via = (pezzi) => new URL(urlNas(base, pezzi)).pathname;
@@ -81,6 +89,8 @@ export function scaffaleDelKindle(libri, sulNas, { base, stato = () => "unread",
       peso: Number(v.byte) || 0,
       documento: documenti.get(b.id)?.get(String(v.byte)) || null,
     };
+    const cop = copertine.get(b.id);
+    if (cop) voce.copertina = via(cop);
     const o = originali[b.id];
     if (o?.pezzi?.length && o.pezzi.join("/") !== v.pezzi.join("/")) {
       voce.nome = `${senzaEstensione(o.pezzi.at(-1))}.${estensione(v.pezzi.at(-1))}`;

@@ -103,6 +103,11 @@ export default async (t) => {
   const daCbr = fai({ originali: { ...sulNas, k1: { pezzi: ["book-companion", "Manga", "Kagurabachi", "Kagurabachi v01.cbr"], byte: 9000 } } });
   t.eq("la copia di un CBR e' uno zip, e il nome lo dice", daCbr.libri.find((v) => v.id === "k1").nome, "Kagurabachi v01.cbz");
 
+  // la copertina dell'app, grande, per il plugin
+  const conCopertine = new Map(fai({ copertine: new Map([["d2", ["book-companion", "_Kindle", "copertine-grandi", "d2_700.jpg"]]]) }).libri.map((v) => [v.id, v]));
+  t.eq("un libro con la copertina grande lassu' ne porta il percorso", conCopertine.get("d2").copertina, "/libri/book-companion/_Kindle/copertine-grandi/d2_700.jpg");
+  t.c("chi non ce l'ha non porta niente", !("copertina" in conCopertine.get("d3")));
+
   // le raccolte e il posto
   t.eq("la raccolta e' il ripiano della Libreria", per.get("d3").raccolta, "Discworld");
   t.eq("e il posto e' l'ordine di lettura", [1, 2, 3, 4].map((i) => per.get(`d${i}`).posto).join(","), "1,2,3,4");

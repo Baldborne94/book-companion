@@ -263,6 +263,32 @@ export function pagineDaScrivere(pagine, fatte = {}) {
   return [...pagine.keys()].filter((n) => fatte[n] !== impronta(pagine.get(n)));
 }
 
+// LE COPERTINE DI UNA CARTELLA DEL NAS, mandate quelle che mancano: le
+// prepara chi chiama (`prepara`), un intoppo e' di quella copertina, un NAS
+// che non lascia scrivere ferma il giro. Torna quelle che lassu' ci sono.
+export async function mandaLeCopertine(cartella, libri, { elenca, carica, pesi = new Map(), prepara, max = COPERTINE_PER_GIRO } = {}) {
+  const esito = { lassu: new Map(), copertine: 0, mancate: 0, chiuso: false };
+  try {
+    esito.lassu = copertineLassu(await elenca(cartella));
+  } catch (e) {
+    if (e?.motivo !== "manca") throw e;
+  }
+  for (const { id, peso } of copertineDaMandare(libri, pesi, esito.lassu, max)) {
+    try {
+      const blob = await prepara(id);
+      if (!blob) continue;
+      const nome = nomeCopertina(id, peso, blob.type);
+      await carica([...cartella, nome], blob);
+      esito.lassu.set(`${id}_${peso}`, nome);
+      esito.copertine++;
+    } catch (e) {
+      esito.mancate++;
+      if (e?.motivo === "solaLettura") return { ...esito, chiuso: true };
+    }
+  }
+  return esito;
+}
+
 // LA SCRITTURA: le copertine che mancano lassu', poi le pagine cambiate. Le
 // copertine le prepara chi chiama (`miniatura`: la miniatura dello scaffale,
 // dal browser); un intoppo e' di quella copertina o di quella pagina, un NAS
@@ -271,26 +297,10 @@ export function pagineDaScrivere(pagine, fatte = {}) {
 export async function scriviIlCatalogo(base, casa, libri, sulNas, { elenca, carica, pesi = new Map(), miniatura, fatte = {}, stato, progresso, fuori, max = COPERTINE_PER_GIRO } = {}) {
   const cartella = [...casa, CARTELLA_KINDLE];
   const dentro = libriPerKindle(libri, sulNas, fuori);
-  const esito = { copertine: 0, pagine: 0, mancate: 0, chiuso: false, fatte: { ...fatte } };
-  let lassu = new Map();
-  try {
-    lassu = copertineLassu(await elenca([...cartella, COPERTINE_KINDLE]));
-  } catch (e) {
-    if (e?.motivo !== "manca") throw e;
-  }
-  for (const { id, peso } of copertineDaMandare(dentro, pesi, lassu, max)) {
-    try {
-      const blob = await miniatura(id);
-      if (!blob) continue;
-      const nome = nomeCopertina(id, peso, blob.type);
-      await carica([...cartella, COPERTINE_KINDLE, nome], blob);
-      lassu.set(`${id}_${peso}`, nome);
-      esito.copertine++;
-    } catch (e) {
-      esito.mancate++;
-      if (e?.motivo === "solaLettura") return { ...esito, chiuso: true };
-    }
-  }
+  const cop = await mandaLeCopertine([...cartella, COPERTINE_KINDLE], dentro, { elenca, carica, pesi, prepara: miniatura, max });
+  const esito = { copertine: cop.copertine, pagine: 0, mancate: cop.mancate, chiuso: cop.chiuso, fatte: { ...fatte } };
+  if (cop.chiuso) return esito;
+  const lassu = cop.lassu;
   const pagine = pagineDelCatalogo(libri, sulNas, { base, casa, copertine: copertinePerLePagine(dentro, pesi, lassu), stato, progresso, fuori });
   for (const nome of pagineDaScrivere(pagine, fatte)) {
     const corpo = pagine.get(nome);

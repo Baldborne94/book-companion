@@ -168,4 +168,30 @@ function M.ordina(voci, postoDi)
     return fuori
 end
 
+-- LE COPERTINE DELL'APP: ogni file riconosciuto (`trovati`) con la copertina
+-- dell'app lassu' (`copertina`) la prende come copertina personalizzata di
+-- KOReader. `messe`: file -> { copertina, peso } di quelle messe dal plugin;
+-- `esistente(file)`: il peso della copertina personalizzata che c'e', o nil.
+-- Una copertina personalizzata che il plugin non ha messo, o che non pesa
+-- piu' come la sua, e' tua: non si tocca, e il plugin se la scorda. Una sua
+-- che non c'e' piu' l'hai tolta tu: non torna, finche' l'app non ne ha
+-- un'altra. Torna quali prendere e la memoria nuova (i file che non si
+-- trovano piu' escono).
+function M.copertineDaFare(trovati, messe, esistente)
+    local fare, nuove = {}, {}
+    messe = messe or {}
+    for file, v in pairs(trovati or {}) do
+        local url = stringa(v.copertina)
+        local mia = type(messe[file]) == "table" and messe[file] or nil
+        local peso = esistente(file)
+        local tua = peso and not (mia and tonumber(mia.peso) == peso)
+        if url and not tua then
+            if mia then nuove[file] = mia end
+            if not (mia and mia.copertina == url) then fare[#fare + 1] = { file = file, copertina = url } end
+        end
+    end
+    table.sort(fare, function(a, b) return a.file < b.file end)
+    return fare, nuove
+end
+
 return M
