@@ -394,5 +394,50 @@ end $$;
 grant execute on function public.kosync_note_put(json) to anon;
 grant execute on function public.kosync_parole_put(json) to anon;
 
+-- IL TEMPO LETTO SUL KINDLE (chiesto dal lettore: il tempo delle statistiche di
+-- KOReader nelle statistiche dell'app). Lo manda lo stesso plugin, con lo stesso
+-- utente e la stessa chiave: lo STATO intero di un Kindle, le sue ore di
+-- lettura ({ inizio dell'ora: secondi }), una riga per Kindle (il dispositivo
+-- di KOReader). L'app lo legge come un cassetto del suo registro
+-- (lib/tempoKindle.js). Rieseguibile.
+create table if not exists public.kosync_tempo (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  dispositivo text not null,
+  nome text not null default '',
+  ore jsonb not null default '{}'::jsonb,
+  ora bigint not null default 0,
+  primary key (user_id, dispositivo)
+);
+alter table public.kosync_tempo enable row level security;
+drop policy if exists "kosync: il mio tempo" on public.kosync_tempo;
+create policy "kosync: il mio tempo" on public.kosync_tempo
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop trigger if exists kosync_ora on public.kosync_tempo;
+create trigger kosync_ora before insert or update on public.kosync_tempo
+  for each row execute function public.kosync_ora();
+
+-- PUT /bookcompanion/tempo: { device_id, device, hours: { "<secondi>": secondi } }
+create or replace function public.kosync_tempo_put(json) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  chi uuid := public.kosync_chi();
+  d json := $1;
+begin
+  if chi is null then
+    perform set_config('response.status', '401', true);
+    return json_build_object('message', 'Utente o password sbagliati');
+  end if;
+  if coalesce(d->>'device_id', '') = '' or json_typeof(d->'hours') is distinct from 'object' then
+    perform set_config('response.status', '400', true);
+    return json_build_object('message', 'Manca il dispositivo o le ore');
+  end if;
+  insert into public.kosync_tempo as t (user_id, dispositivo, nome, ore)
+  values (chi, d->>'device_id', coalesce(d->>'device', ''), (d->'hours')::jsonb)
+  on conflict (user_id, dispositivo) do update set nome = excluded.nome, ore = excluded.ore;
+  return json_build_object('device_id', d->>'device_id');
+end $$;
+
+grant execute on function public.kosync_tempo_put(json) to anon;
+
 -- PostgREST rilegge lo schema: le funzioni nuove rispondono subito
 notify pgrst, 'reload schema';

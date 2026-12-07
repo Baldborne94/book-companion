@@ -6,7 +6,9 @@ l'app le prende da li'. Una strada sola, dal Kindle all'app.
 Si appoggia alla sincronizzazione della posizione: stesso server, stesso
 utente, stessa chiave (il NAS la conosce gia'). Si manda lo STATO, mai una
 mossa: tutte le evidenziazioni del libro, tutte le parole; il NAS tiene
-l'ultimo, e cio' che e' gia' partito uguale non riparte.
+l'ultimo, e cio' che e' gia' partito uguale non riparte. E il tempo letto,
+dalle statistiche di KOReader (le ore di lettura del Kindle), che l'app conta
+nel suo diario.
 
 Quando: alla chiusura del libro, poco dopo un'evidenziazione cambiata, poco
 dopo una parola cercata, quando torna la rete; e dal menu, a mano. Senza rete
@@ -66,7 +68,12 @@ function BookCompanion:init()
     if self.ui and self.ui.menu then self.ui.menu:registerToMainMenu(self) end
     -- nella biblioteca (anche appena chiuso un libro) lo scaffale si guarda:
     -- il seguito di un volume appena finito parte da qui
-    if self.ui and not self.ui.document then self:pianifica(self.giro_scaffale, ATTESA_SCAFFALE) end
+    -- e il tempo dell'ultima lettura: la statistica di KOReader lo scrive
+    -- alla chiusura del libro, dopo di noi
+    if self.ui and not self.ui.document then
+        self:pianifica(self.giro_scaffale, ATTESA_SCAFFALE)
+        self:pianifica(self.manda_parole, ATTESA_SCAFFALE)
+    end
 end
 
 -- il server, l'utente e la chiave della sincronizzazione della posizione:
@@ -193,6 +200,23 @@ function BookCompanion:mandaTutto()
             esito.parole = #parole
         else
             esito.errore = self:fraseErrore(codice, testo)
+        end
+    end
+    -- il tempo letto, dalle statistiche di KOReader: lo stato intero del
+    -- Kindle, se e' cambiato da quello partito
+    if not esito.errore then
+        local ore = Dati.leggiOre(DataStorage:getSettingsDir() .. "/statistics.sqlite3")
+        local corpoOre = Dati.corpoTempo(ore, G_reader_settings:readSetting("device_id"), Device.model)
+        local improntaOre = md5(corpoOre)
+        if self.memoria:readSetting("tempo_mandato") ~= improntaOre then
+            local codice, testo = manda(cred.server .. "/bookcompanion/tempo", corpoOre, cred)
+            if codice == 200 then
+                self.memoria:saveSetting("tempo_mandato", improntaOre)
+                esito.tempo = true
+            elseif codice ~= 404 and codice ~= 405 then
+                -- un NAS che non sa ancora del tempo non ferma il resto
+                esito.errore = self:fraseErrore(codice, testo)
+            end
         end
     end
     if not esito.errore then self.memoria:saveSetting("ultimo", os.time()) end
@@ -556,6 +580,7 @@ function BookCompanion:mandaAMano()
         local righe = {}
         if esito.libri > 0 then righe[#righe + 1] = esito.libri == 1 and _("Evidenziazioni di un libro mandate.") or (esito.libri .. _(" libri con le evidenziazioni mandati.")) end
         if esito.parole then righe[#righe + 1] = esito.parole .. _(" parole mandate.") end
+        if esito.tempo then righe[#righe + 1] = _("Tempo di lettura mandato.") end
         if esito.errore then righe[#righe + 1] = esito.errore end
         if #righe == 0 then righe[1] = _("Niente di nuovo: l'app ha gia' tutto.") end
         UIManager:show(InfoMessage:new{ text = table.concat(righe, "\n") })
@@ -581,7 +606,7 @@ function BookCompanion:addToMainMenu(menu_items)
         text = _("Book Companion"),
         sorting_hint = "tools",
         sub_item_table = {
-            { text = _("Manda evidenziazioni e parole"), callback = function() self:mandaAMano() end },
+            { text = _("Manda evidenziazioni, parole e tempo letto"), callback = function() self:mandaAMano() end },
             { text = _("Prendi adesso il seguito e i libri in lettura"), callback = function() self:scaricaAMano() end, separator = true },
             scarica,
             colle,

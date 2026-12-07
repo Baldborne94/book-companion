@@ -5,6 +5,8 @@ import { PASSWORD_MIN, ultimiDalKindle, ultimoDalKindle, fraseUltimoDalKindle } 
 import { loadBooks } from "../lib/library.js";
 import { fraseDaCopiare, fraseInLettura } from "../lib/fumettiKindle.js";
 import { ultimoDelleNote, fraseNoteKindle } from "../lib/noteKindle.js";
+import { minutiDelKindle } from "../lib/tempoKindle.js";
+import { leggiTempo, durata } from "../lib/tempo.js";
 
 // IL PUNTO DI LETTURA CONDIVISO COL KINDLE (`lib/kosync.js`): l'utente con
 // cui KOReader entra nel NAS. La password si scrive qui e se ne va: il NAS
@@ -77,6 +79,8 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
   })();
   // l'ultima volta che il plugin ha portato qualcosa (`noteKindle.js`)
   const note = fraseNoteKindle(ultimoDelleNote());
+  // il tempo letto sul Kindle, dalle statistiche di KOReader: si vede che arriva
+  const minutiKindle = minutiDelKindle(leggiTempo(), new Date().getFullYear());
   const testo = { fontSize: F.piccolo, color: C.muted, lineHeight: 1.45 };
   const campo = { minHeight: 44, padding: "0 12px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontSize: F.nota, flex: "1 1 180px", minWidth: 0 };
   // I FUMETTI ADATTI: la copia per il Kindle di ogni fumetto del NAS. Il tasto
@@ -157,7 +161,7 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
           Le evidenziazioni e le parole cercate nel dizionario del Kindle arrivano qui col plugin «Book Companion» per KOReader: le evidenziazioni
           nel loro libro, le parole nel Quaderno. Sul computer, col Kindle attaccato, apri lo zip e copia la cartella «bookcompanion.koplugin» dentro
           «koreader/plugins» del Kindle, poi riavvia KOReader. Usa il server e l'utente del punto; per le parole, in KOReader accendi il
-          Vocabolario. Si mandano da sole alla chiusura del libro, e a mano dalla chiave inglese, «Book Companion». Il plugin scarica anche da solo
+          Vocabolario. Il plugin manda anche il tempo di lettura delle statistiche di KOReader, che entra nel diario. Si mandano da sole alla chiusura del libro, e a mano dalla chiave inglese, «Book Companion». Il plugin scarica anche da solo
           i libri che stai leggendo e il seguito delle tue saghe (il volume dopo appena ne finisci uno, anche ad app spenta), e mette ogni libro
           nella collezione della sua raccolta, in ordine di lettura.
         </p>
@@ -168,6 +172,7 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
         </a>
       )}
       {chi.utente && note && <p style={testo}>{note}</p>}
+      {chi.utente && minutiKindle > 0 && <p style={testo}>Letto sul Kindle quest'anno: {durata(minutiKindle)}, contato nel diario.</p>}
       {fumetti}
     </div>
   );

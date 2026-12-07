@@ -98,16 +98,17 @@ KOReader e l'app si passano il punto di lettura attraverso il NAS, sulla stessa 
 - Vale per i libri che il Kindle ha preso dal catalogo: l'app li riconosce dall'impronta del file, che calcola quando guarda il NAS. Il punto viaggia quando l'app sincronizza.
 - Le tabelle (`kosync_*`) le mette `supabase/schema.sql`, che il NAS riapplica a ogni avvio: dopo l'aggiornamento non c'è niente da fare a mano.
 
-### Evidenziazioni e parole dal Kindle
+### Evidenziazioni, parole e tempo letto dal Kindle
 
-Le evidenziazioni che fai sul Kindle e le parole che ci cerchi nel dizionario arrivano nell'app: le evidenziazioni nel libro (con la loro nota e il colore), le parole nel **Quaderno**, con la frase in cui le hai trovate. Una strada sola: dal Kindle all'app.
+Le evidenziazioni che fai sul Kindle, le parole che ci cerchi nel dizionario e il tempo che ci passi a leggere arrivano nell'app: le evidenziazioni nel libro (con la loro nota e il colore), le parole nel **Quaderno**, con la frase in cui le hai trovate. Una strada sola: dal Kindle all'app.
 
 - Serve il plugin dell'app per KOReader. Nell'app: **Impostazioni → Il Kindle → ⬇ Scarica il plugin per KOReader**. Collega il Kindle al computer e copia la cartella `bookcompanion.koplugin` (quella dentro lo zip) in `koreader/plugins/`, poi riavvia KOReader.
 - Usa il server, il nome e la password del punto di lettura: se il punto viaggia, non c'è altro da scrivere.
 - Le parole: su KOReader accendi il **Vocabolario** (menu in alto → 🔧 → **Vocabolario**), che tiene le parole cercate.
-- Il plugin manda tutto quando chiudi un libro, poco dopo un'evidenziazione o una parola nuova, e quando torna la rete. A mano: menu in alto → 🔧 → **Book Companion** → **Manda evidenziazioni e parole**.
+- Il plugin manda tutto quando chiudi un libro, poco dopo un'evidenziazione o una parola nuova, e quando torna la rete. A mano: menu in alto → 🔧 → **Book Companion** → **Manda evidenziazioni, parole e tempo letto**.
 - Un'evidenziazione tolta sul Kindle se ne va anche dall'app; una tolta nell'app resta tolta.
-- Le tabelle (`kosync_note`, `kosync_parole`) le mette `supabase/schema.sql` come le altre: dopo l'aggiornamento del NAS non c'è niente da fare a mano.
+- **Il tempo di lettura**: il plugin manda anche le ore lette secondo le statistiche di KOReader (accese di serie), e l'app le conta nel diario e nella riga di oggi come quelle lette sul tablet. Nell'app, **Impostazioni → Il Kindle** dice quanto hai letto sul Kindle quest'anno.
+- Le tabelle (`kosync_note`, `kosync_parole`, `kosync_tempo`) le mette `supabase/schema.sql` come le altre: dopo l'aggiornamento del NAS non c'è niente da fare a mano.
 
 ### Il seguito e le raccolte sul Kindle
 

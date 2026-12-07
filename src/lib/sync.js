@@ -30,6 +30,7 @@ import { leggiChiavi, scriviChiavi } from "./chiaviInViaggio.js";
 import { leggiVociStanza, scriviVociStanza, adottaImmagini, giroImmagini } from "./immaginiStanza.js";
 import { leggiDispositivi, scriviDispositivi, fondiDispositivi, aggiornaQui, nomeDispositivo } from "./dispositivi.js";
 import { leggiTempo, scriviTempo, fondiTempo, dispositivo } from "./tempo.js";
+import { giroTempoKindle } from "./tempoKindle.js";
 import { leggiObiettivi, scriviObiettivi, fondiObiettivi } from "./obiettivo.js";
 import { leggiQuaderno, scriviQuaderno, fondiQuaderno } from "./quaderno.js";
 import { leggiDaPrendere, scriviDaPrendere, fondiDaPrendere } from "./daPrendere.js";
@@ -283,6 +284,18 @@ async function giroDelKindle(sb, uid) {
       cambia: (id, lista) => cambiaEvidenziazioni(id, () => lista),
       leggiQuaderno,
       scriviQuaderno,
+    });
+  } catch {
+    /* il giro dopo riprova */
+  }
+  // IL TEMPO LETTO SUL KINDLE (`tempoKindle.js`): un cassetto del registro
+  // del tempo, che poi viaggia col resto; un NAS senza la tabella tace
+  try {
+    await giroTempoKindle({
+      leggiOre: async () => errore(await sb.from("kosync_tempo").select("dispositivo,ora").eq("user_id", uid)),
+      leggiRighe: async (dispositivi) => errore(await sb.from("kosync_tempo").select("dispositivo,ore").eq("user_id", uid).in("dispositivo", dispositivi)),
+      leggiTempo,
+      scriviTempo,
     });
   } catch {
     /* il giro dopo riprova */

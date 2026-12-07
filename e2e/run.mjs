@@ -1939,7 +1939,7 @@ const SCENE = [
     // veri di KOReader sul libro delle prove (`kosync-evidenziazioni.tsv`).
     // Il Kindle legge il file com'e', l'app l'ha ricucito all'import: la nota
     // fuori linea passa dalle suture
-    nome: "le evidenziazioni e le parole del Kindle arrivano nel libro, tradotte all'apertura, e nel Quaderno",
+    nome: "le evidenziazioni e le parole del Kindle arrivano nel libro, tradotte all'apertura, e nel Quaderno, e il tempo letto nel registro",
     async fai({ browser, db }) {
       const d = await dispositivo(browser, { sessione: true, misura: TABLET });
       await d.p.goto(URL_APP);
@@ -1964,6 +1964,9 @@ const SCENE = [
         },
       ]);
       db.tabella("kosync_parole", [{ user_id: "u1", ora: 100, parole: [{ word: "grassetto", title: "Prova", time: 1765040400, prev: "Testo con corsivo e", next: "annidato in mezzo." }], titoli: { Prova: DOC } }]);
+      // il tempo letto sul Kindle in quest'ora, dalla statistica di KOReader
+      const oraDiAdesso = Math.floor(Date.now() / 3600000) * 3600;
+      db.tabella("kosync_tempo", [{ user_id: "u1", dispositivo: "KINDLEPROVA", nome: "Kindle", ora: 100, ore: { [oraDiAdesso]: 1800 } }]);
       await d.p.goto(`${URL_APP}?apri=libreria`);
       const evid = () => d.p.evaluate((id) => JSON.parse(localStorage.getItem(`bc_hl_${id}`) || "[]"), id);
       await finche(async () => (await evid()).length === 2, 25000, "le evidenziazioni del Kindle non arrivano nel libro");
@@ -1977,6 +1980,12 @@ const SCENE = [
       );
       if (parola.incontri?.[0]?.libroId !== id) throw new Error(`la parola del Kindle non sa di che libro e': ${JSON.stringify(parola.incontri)}`);
       if (!/corsivo e grassetto annidato/.test(parola.incontri[0].frase)) throw new Error(`la parola del Kindle senza la sua frase: «${parola.incontri[0].frase}»`);
+      const tempo = await finche(
+        () => d.p.evaluate(() => JSON.parse(localStorage.getItem("bc_tempo") || "{}")["kindle:KINDLEPROVA"] || null),
+        15000,
+        "il tempo letto sul Kindle non entra nel registro del tempo"
+      );
+      if (Object.values(tempo).reduce((a, b) => a + b, 0) !== 1800) throw new Error(`il tempo del Kindle non e' quello della statistica: ${JSON.stringify(tempo)}`);
       await d.p.getByText("Prova").first().tap();
       await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().tap();
       const dopo = await finche(async () => {
@@ -1998,7 +2007,7 @@ const SCENE = [
       if (!zip.ok || !zip.pk) throw new Error("il plugin per KOReader non si scarica");
       for (const f of ["bookcompanion.koplugin/main.lua", "bookcompanion.koplugin/_meta.lua", "bookcompanion.koplugin/bookcompanion_dati.lua", "bookcompanion.koplugin/bookcompanion_scaffale.lua"])
         if (!zip.nomi.includes(f)) throw new Error(`nello zip del plugin manca ${f}`);
-      return { guasti: d.guasti, nota: `${dopo.length} evidenziazioni tradotte all'apertura, «${parola.parola}» nel Quaderno col suo libro` };
+      return { guasti: d.guasti, nota: `${dopo.length} evidenziazioni tradotte all'apertura, «${parola.parola}» nel Quaderno col suo libro, mezz'ora letta sul Kindle nel registro` };
     },
   },
   {
