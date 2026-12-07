@@ -349,4 +349,30 @@ export default async function (t) {
       "ats"
     );
   }
+
+  // ── LO STESSO VOLUME COL SOTTOTITOLO NON E' UN'ALTRA STORIA ───────────
+  //
+  // Segnalato con l'Ingresso in mano: «non vedo Moving Pictures tra il
+  // seguito delle saghe». Al 40 del Mondo Disco c'erano «Raising Steam» e
+  // «Raising Steam: (Discworld Novel 40) (Discworld Novels)»: due titoli
+  // diversi sullo stesso numero, e la saga intera si divideva per serie,
+  // cinque seguiti e Moving Pictures, che apre un ciclo nuovo, mai.
+  {
+    const D = (id, titolo, serie, n) => ({ id, title: titolo, saga: "Discworld", series: serie, sagaOrder: n, addedAt: 0 });
+    const disco = [
+      D("eric", "Eric", "Rincewind", 9),
+      D("mp", "Moving Pictures", "Industrial Revolution", 10),
+      D("rm", "Reaper Man", "Death", 11),
+      D("rs1", "Raising Steam", "Industrial Revolution", 40),
+      D("rs2", "Raising Steam: (Discworld Novel 40) (Discworld Novels)", "Industrial Revolution", 40),
+    ];
+    const finoAEric = letti("eric");
+    t.eq("col sottotitolo e' lo stesso volume: dopo Eric viene Moving Pictures", nextInSaga(disco[0], disco, finoAEric, intatti, () => false)?.id, "mp");
+    // e il seguito che ha la sua copia col sottotitolo si propone lo stesso
+    const snuff = [D("sn", "Snuff", "City Watch", 39), ...disco.slice(1)];
+    t.eq("…e dopo Snuff viene Raising Steam, anche con la sua copia", nextInSaga(snuff[0], snuff, letti("sn"), intatti, () => false)?.id, "rs1");
+    // ma due titoli che dopo i due punti dicono due libri restano due storie
+    const due = [...disco.slice(0, 3), D("a", "Mistborn: The Final Empire", "", 40), D("b", "Mistborn: The Well of Ascension", "", 40)];
+    t.eq("…due sottotitoli diversi restano due volumi", nextInSaga(due[0], due, finoAEric, intatti, () => false), null);
+  }
 }

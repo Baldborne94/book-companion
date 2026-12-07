@@ -56,6 +56,8 @@ local FILE_SCAFFALE = DataStorage:getSettingsDir() .. "/bookcompanion_scaffale.j
 local scaricamento = nil
 -- e quello dei dizionari, a parte: un dizionario non aspetta un fumetto
 local scaricamentoDizionari = nil
+-- e quello delle copertine dell'app
+local scaricamentoCopertine = nil
 -- e la memoria e' una per tutti: due copie dello stesso file, scritte a
 -- turno, si cancellavano a vicenda quel che l'altra aveva appena scritto
 local memoria = nil
@@ -391,9 +393,9 @@ end
 -- `soloCollezioni` dopo uno scaricamento: chi non e' arrivato aspetta il
 -- prossimo giro, non riparte subito.
 function BookCompanion:giroDelloScaffale(soloCollezioni)
-    local esito = { scaffale = false, scarico = 0, collezioni = 0 }
+    local esito = { scaffale = false, scarico = 0, collezioni = 0, copertine = 0 }
     local scarica, colle = self:attivo("scarica_da_solo"), self:attivo("collezioni")
-    if not (scarica or colle) then return esito end
+    if not (scarica or colle or self:attivo("copertine")) then return esito end
     local cred = self:credenziali()
     local s = self:prendiLoScaffale(cred)
     if not s then
@@ -414,6 +416,10 @@ function BookCompanion:giroDelloScaffale(soloCollezioni)
         local ok, n = pcall(self.mettiNelleCollezioni, self, trovati, ind)
         if ok then esito.collezioni = n else logger.warn("Book Companion: le collezioni", n) end
     end
+    if self:attivo("copertine") and cred and not scaricamentoCopertine and NetworkMgr:isConnected() then
+        local ok, n = pcall(self.mettiLeCopertine, self, trovati, cred)
+        if ok then esito.copertine = n else logger.warn("Book Companion: le copertine", n) end
+    end
     local scaricati = self.memoria:readSetting("scaricati") or {}
     local finiti = Scaffale.finitiRimasti(s, self.memoria:readSetting("finiti") or {}, presenti, scaricati, os.time())
     self.memoria:saveSetting("finiti", finiti)
@@ -422,6 +428,89 @@ function BookCompanion:giroDelloScaffale(soloCollezioni)
     local lista = Scaffale.daScaricare(s, ind, presenti, scaricati, finiti)
     esito.scarico = self:scarica(lista, cred)
     return esito
+end
+
+-- LE COPERTINE DELL'APP (`Scaffale.copertineDaFare`): scaricate in un processo
+-- a parte, poi messe come copertina personalizzata di KOReader (la stessa
+-- strada di «Imposta copertina» nelle informazioni del libro); il file del
+-- libro non si tocca. Una copertina che non arriva intera si riprova al giro dopo.
+local function pesoDellaCopertina(file)
+    local DocSettings = require("docsettings")
+    local c = DocSettings:findCustomCoverFile(file)
+    return c and lfs.attributes(c, "size") or nil
+end
+
+function BookCompanion:mettiLeCopertine(trovati, cred)
+    local fare, nuove = Scaffale.copertineDaFare(trovati, self.memoria:readSetting("copertine"), pesoDellaCopertina)
+    self.memoria:saveSetting("copertine", nuove)
+    if #fare == 0 then return 0 end
+    local dove = DataStorage:getDataDir() .. "/cache/bookcompanion"
+    util.makePath(dove)
+    local lavori = {}
+    for i, f in ipairs(fare) do
+        local est = (f.copertina:match("%.(%a+)$") or "jpg"):lower()
+        lavori[i] = { url = cred.server .. f.copertina, copertina = f.copertina, libro = f.file, tmp = dove .. "/copertina" .. i .. "." .. est }
+    end
+    local pid = ffiutil.runInSubProcess(function()
+        local http = require("socket.http")
+        local ltn12 = require("ltn12")
+        local socket = require("socket")
+        local socketutil = require("socketutil")
+        for _, l in ipairs(lavori) do
+            local parte = l.tmp .. ".part"
+            local f = io.open(parte, "wb")
+            if f then
+                socketutil:set_timeout(socketutil.LARGE_BLOCK_TIMEOUT, socketutil.LARGE_TOTAL_TIMEOUT)
+                local ok, codice = pcall(function()
+                    return socket.skip(1, http.request{ url = l.url, headers = { ["Accept-Encoding"] = "identity" }, sink = ltn12.sink.file(f) })
+                end)
+                socketutil:reset_timeout()
+                if ok and codice == 200 and (lfs.attributes(parte, "size") or 0) > 0 then
+                    os.rename(parte, l.tmp)
+                else
+                    os.remove(parte)
+                end
+            end
+        end
+    end)
+    if not pid then return 0 end
+    scaricamentoCopertine = { pid = pid, lavori = lavori }
+    local controlla
+    controlla = function()
+        if not ffiutil.isSubProcessDone(scaricamentoCopertine.pid) then
+            UIManager:scheduleIn(1, controlla)
+            return
+        end
+        local fatto = scaricamentoCopertine
+        scaricamentoCopertine = nil
+        local DocSettings = require("docsettings")
+        local Event = require("ui/event")
+        local mem = laMemoria()
+        local messe = mem:readSetting("copertine") or {}
+        local cambiate = 0
+        for _, l in ipairs(fatto.lavori) do
+            if lfs.attributes(l.tmp, "mode") == "file" and lfs.attributes(l.libro, "mode") == "file" then
+                -- la vecchia del plugin se ne va: con un'altra estensione
+                -- resterebbero due copertine, e KOReader ne prende una a caso
+                local c = DocSettings:findCustomCoverFile(l.libro)
+                if c then os.remove(c) end
+                if DocSettings:flushCustomCover(l.libro, l.tmp) then
+                    messe[l.libro] = { copertina = l.copertina, peso = pesoDellaCopertina(l.libro) }
+                    UIManager:broadcastEvent(Event:new("InvalidateMetadataCache", l.libro))
+                    cambiate = cambiate + 1
+                end
+            end
+            os.remove(l.tmp)
+        end
+        mem:saveSetting("copertine", messe)
+        mem:flush()
+        if cambiate == 0 then return end
+        UIManager:broadcastEvent(Event:new("BookMetadataChanged"))
+        local FileManager = require("apps/filemanager/filemanager")
+        if FileManager.instance then pcall(FileManager.instance.onRefresh, FileManager.instance) end
+    end
+    UIManager:scheduleIn(1, controlla)
+    return #lavori
 end
 
 -- Lo scaricamento in un processo a parte: KOReader resta libero (un fumetto
@@ -716,6 +805,7 @@ function BookCompanion:scaricaAMano()
         else
             if esito.scarico > 0 then righe[#righe + 1] = esito.scarico == 1 and _("Un libro in arrivo.") or (esito.scarico .. _(" libri in arrivo.")) end
             if scaricamento and esito.scarico == 0 then righe[#righe + 1] = self:aCheePunto() end
+            if esito.copertine > 0 then righe[#righe + 1] = esito.copertine == 1 and _("La copertina dell'app di un libro in arrivo.") or T(_("Le copertine dell'app di %1 libri in arrivo."), esito.copertine) end
             if #righe == 0 and diz.scarico == 0 and not (diz.cercati and diz.manifesti == 0) then righe[1] = _("Niente da scaricare: hai gia' tutto.") end
         end
         if diz.scarico > 0 then righe[#righe + 1] = _("I dizionari del 40K in arrivo.") end
@@ -803,6 +893,8 @@ function BookCompanion:addToMainMenu(menu_items)
     scarica.text = _("Scarica da solo il seguito e i libri in lettura")
     local colle = leva("collezioni")
     colle.text = _("Metti i libri nelle collezioni delle raccolte")
+    local cop = leva("copertine")
+    cop.text = _("Metti le copertine dell'app")
     local diz = leva("dizionari")
     diz.text = _("Prendi i dizionari del 40K (Lexicanum e Fandom)")
     menu_items.book_companion = {
@@ -813,6 +905,7 @@ function BookCompanion:addToMainMenu(menu_items)
             { text = _("Prendi adesso il seguito, i libri in lettura e i dizionari"), callback = function() self:scaricaAMano() end, separator = true },
             scarica,
             colle,
+            cop,
             diz,
         },
     }

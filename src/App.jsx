@@ -2012,9 +2012,25 @@ export default function App() {
     // scaricare da solo, il volume dopo, le collezioni. Dopo le impronte, che
     // gli servono per riconoscere i file del Kindle
     try {
-      const { scaffaleDelKindle, scriviLoScaffale, STATO_KINDLE } = await import("./lib/scaffaleKindle.js");
-      const { leggiFatte, salvaFatte } = await import("./lib/catalogoKindle.js");
+      const { scaffaleDelKindle, scriviLoScaffale, STATO_KINDLE, COPERTINE_GRANDI, LATO_KINDLE } = await import("./lib/scaffaleKindle.js");
+      const { leggiFatte, salvaFatte, mandaLeCopertine, libriPerKindle, copertinePerLePagine, CARTELLA_KINDLE } = await import("./lib/catalogoKindle.js");
       const libri = loadBooks();
+      const perId = new Map(libri.map((b) => [b.id, b]));
+      // le copertine dell'app, grandi, che il plugin mette al posto di
+      // quelle dentro i file
+      const dentro = libriPerKindle(libri, sulNas, libriFuori(libri, raccolteFuori(leggiFuori())));
+      const cartellaGrandi = [...casa, CARTELLA_KINDLE, COPERTINE_GRANDI];
+      const pesi = await misureCopertine();
+      const grandi = await mandaLeCopertine(cartellaGrandi, dentro, {
+        elenca: (pezzi) => elencoNas(base, pezzi),
+        carica: (pezzi, blob) => caricaSulNas(base, pezzi, blob),
+        pesi,
+        prepara: async (id) => {
+          const intera = await getCover(id);
+          return intera ? preparaCopertina(intera, LATO_KINDLE, { verso: versoDelLibro(perId.get(id), libri) }) : null;
+        },
+      }).catch(() => ({ lassu: new Map() }));
+      const copertine = new Map([...copertinePerLePagine(dentro, pesi, grandi.lassu)].map(([id, nome]) => [id, [...cartellaGrandi, nome]]));
       const s = scaffaleDelKindle(libri, sulNas, {
         base,
         stato: getStatus,
@@ -2023,6 +2039,7 @@ export default function App() {
         fuori: libriFuori(libri, raccolteFuori(leggiFuori())),
         documenti,
         originali,
+        copertine,
       });
       const fatte = leggiFatte();
       const esito = await scriviLoScaffale(casa, s, { carica: (pezzi, blob) => caricaSulNas(base, pezzi, blob), fatta: fatte[STATO_KINDLE] });
