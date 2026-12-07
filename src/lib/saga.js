@@ -50,6 +50,26 @@ const maiAperto = (b, statusOf) => statusOf(b.id) === "unread";
 // Si tace, non si indovina: e' la stessa regola del volume senza numero.
 // Meglio nessuna proposta di una sbagliata, perche' in una saga il volume
 // sbagliato e' uno spoiler servito dall'app.
+//
+// E LO STESSO TITOLO E' ANCHE QUELLO COL SOTTOTITOLO IN PIU' (segnalato col
+// Mondo Disco: al 40 «Raising Steam» e «Raising Steam: (Discworld Novel 40)
+// (Discworld Novels)», e la saga intera si divideva per serie, cinque
+// seguiti e Moving Pictures sparito). Il sottotitolo sta dopo i due punti o
+// una parentesi: «Mistborn» e «Mistborn: The Final Empire» sono un volume,
+// «Mistborn: The Final Empire» e «Mistborn: The Well of Ascension» no.
+const pianoTitolo = (t) =>
+  String(t || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+function stessoVolume(a, b) {
+  const x = pianoTitolo(a);
+  const y = pianoTitolo(b);
+  if (x === y) return true;
+  const testa = (t) => pianoTitolo(String(t || "").split(/\s*[:(]/)[0]);
+  return (!!y && testa(a) === y) || (!!x && testa(b) === x);
+}
+
 export function numeriMescolati(libri = [], saga = "") {
   const nome = String(saga || "").trim();
   if (!nome) return false;
@@ -57,10 +77,9 @@ export function numeriMescolati(libri = [], saga = "") {
   for (const b of libri) {
     if (!b || (b.saga || "").trim() !== nome) continue;
     if (b.sagaOrder == null) continue;
-    const titolo = String(b.title || "").trim().toLowerCase();
     const gia = visti.get(b.sagaOrder);
-    if (gia === undefined) visti.set(b.sagaOrder, titolo);
-    else if (gia !== titolo) return true;
+    if (gia === undefined) visti.set(b.sagaOrder, b.title);
+    else if (!stessoVolume(gia, b.title)) return true;
   }
   return false;
 }
@@ -192,10 +211,9 @@ const coppiaDoppia = (dove, contorno) => {
   const visti = new Map();
   for (const b of dove) {
     if (b.sagaOrder == null || contorno(b)) continue;
-    const titolo = String(b.title || "").trim().toLowerCase();
     const gia = visti.get(b.sagaOrder);
     if (!gia) visti.set(b.sagaOrder, b);
-    else if (String(gia.title || "").trim().toLowerCase() !== titolo) return { uno: gia, due: b };
+    else if (!stessoVolume(gia.title, b.title)) return { uno: gia, due: b };
   }
   return {};
 };
@@ -205,12 +223,11 @@ const coppiaDoppia = (dove, contorno) => {
 // allora si tace, ma dicendo QUALI, che e' l'unica cosa che il lettore puo'
 // mettere a posto.
 const rivaliDi = (libro, dove, contorno) => {
-  const titolo = String(libro?.title || "").trim().toLowerCase();
   return dove.filter(
     (b) =>
       b.id !== libro.id &&
       b.sagaOrder === libro.sagaOrder &&
-      String(b.title || "").trim().toLowerCase() !== titolo &&
+      !stessoVolume(b.title, libro?.title) &&
       // un contorno non e' una tappa, quindi non e' un rivale del passo
       !contorno(b)
   );
