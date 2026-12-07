@@ -24,21 +24,29 @@ function M.leggi(corpo)
     return s
 end
 
--- Gli indici dello scaffale: per id, per impronta, per peso. Un'impronta o
--- un peso valgono solo se sono di un libro solo: due file con gli stessi
--- primi kilobyte hanno la stessa impronta di KOReader.
+-- Gli indici dello scaffale: per id, per impronta, per peso. Un libro ha il
+-- suo file e, se e' una copia per il Kindle, anche l'originale (`altri`): chi
+-- ha l'originale ha quel volume. Un'impronta o un peso valgono solo se sono
+-- di un libro solo: due file con gli stessi primi kilobyte hanno la stessa
+-- impronta di KOReader.
 function M.indice(s)
     local perId, perDocumento, perPeso, doppiD, doppiP = {}, {}, {}, {}, {}
+    local function forma(v, d, p)
+        d = stringa(d)
+        if d then
+            if perDocumento[d] then doppiD[d] = true else perDocumento[d] = v end
+        end
+        p = tonumber(p)
+        if p and p > 0 then
+            if perPeso[p] then doppiP[p] = true else perPeso[p] = { v = v, documento = d } end
+        end
+    end
     for _, v in ipairs(s and s.libri or {}) do
         if stringa(v.id) then
             perId[v.id] = v
-            local d = stringa(v.documento)
-            if d then
-                if perDocumento[d] then doppiD[d] = true else perDocumento[d] = v end
-            end
-            local p = tonumber(v.peso)
-            if p and p > 0 then
-                if perPeso[p] then doppiP[p] = true else perPeso[p] = v end
+            forma(v, v.documento, v.peso)
+            for _, a in ipairs(type(v.altri) == "table" and v.altri or {}) do
+                if type(a) == "table" then forma(v, a.documento, a.peso) end
             end
         end
     end
@@ -48,7 +56,7 @@ function M.indice(s)
 end
 
 -- Un file del Kindle ({ md5, peso }) -> la sua voce. Prima l'impronta di
--- KOReader; il peso solo per un libro di cui l'app non sa ancora l'impronta,
+-- KOReader; il peso solo per un file di cui l'app non sa ancora l'impronta,
 -- o la cui impronta e' anche di un altro (se la sa ed e' un'altra, e' un altro
 -- file).
 function M.riconosci(f, ind)
@@ -56,9 +64,15 @@ function M.riconosci(f, ind)
     local md5 = stringa(f.md5)
     local v = md5 and ind.perDocumento[md5]
     if v then return v end
-    v = ind.perPeso[tonumber(f.peso) or -1]
-    if v and (not stringa(v.documento) or ind.doppi[v.documento]) then return v end
+    local p = ind.perPeso[tonumber(f.peso) or -1]
+    if p and (not p.documento or ind.doppi[p.documento]) then return p.v end
     return nil
+end
+
+-- il nome del file sul Kindle: quello dell'originale (una copia sul NAS si
+-- chiama con l'id e il peso)
+function M.nomeDelFile(v)
+    return stringa(v.nome) or v.file
 end
 
 function M.finito(percentuale, stato)

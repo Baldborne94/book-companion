@@ -66,6 +66,22 @@ export default async (t) => {
   t.eq("un seguito gia' letto si salta: il passo e' il primo non letto", tuttiLetti.seguito.d2, "d4");
   t.c("niente seguito per chi non ha un volume dopo", !("d4" in s.seguito));
 
+  // UN SEGUITO PER SAGA, quello del filo letto per ultimo: il Mondo Disco
+  // numerato per serie (ogni serie dall'1) ha un filo per serie
+  // nell'Ingresso, e sul Kindle scendeva un volume per serie
+  const perSerie = [
+    { id: "r1", title: "The Colour of Magic", saga: "Discworld", series: "Rincewind", sagaOrder: 1 },
+    { id: "r2", title: "The Light Fantastic", saga: "Discworld", series: "Rincewind", sagaOrder: 2 },
+    { id: "w1", title: "Equal Rites", saga: "Discworld", series: "Witches", sagaOrder: 1 },
+    { id: "w2", title: "Wyrd Sisters", saga: "Discworld", series: "Witches", sagaOrder: 2 },
+    { id: "x1", title: "Mort", saga: "Discworld", series: "Death", sagaOrder: 1 },
+    { id: "x2", title: "Reaper Man", saga: "Discworld", series: "Death", sagaOrder: 2 },
+  ];
+  const nasSerie = Object.fromEntries(perSerie.map((b, i) => [b.id, { pezzi: ["book-companion", "Libri", "Discworld", `${b.id}.epub`], byte: 100 + i }]));
+  const lettiSerie = { r1: 10, w1: 30, x1: 20 };
+  const serie = scaffaleDelKindle(perSerie, nasSerie, { base: BASE, stato: (id) => (id in lettiSerie ? "read" : "unread"), letto: (id) => lettiSerie[id] || 0 });
+  t.eq("un seguito solo per saga, quello del volume letto per ultimo", serie.tenere.join(","), "w2");
+
   // come il plugin trova i file
   t.eq("il percorso da `/`, come il catalogo", per.get("d2").percorso, "/libri/book-companion/Libri/Discworld/02%20The%20Light%20Fantastic.epub");
   t.eq("il nome del file", per.get("d2").file, "02 The Light Fantastic.epub");
@@ -73,6 +89,19 @@ export default async (t) => {
   t.eq("l'impronta del file di adesso", per.get("d2").documento, "aaaa");
   t.eq("un'impronta di un altro peso e' di un altro file", per.get("d3").documento, null);
   t.eq("il fumetto ha l'impronta della sua copia", per.get("k1").documento, "copia");
+
+  // LA COPIA DI UN FUMETTO E IL SUO ORIGINALE: chi ha preso l'originale dal
+  // catalogo prima della copia ha gia' quel volume, e la copia si scarica col
+  // nome dell'originale (mai «k1_9000_k1»)
+  const originali = { ...sulNas, k1: { pezzi: ["book-companion", "Manga", "Kagurabachi", "Kagurabachi v01 [Gruppo].cbz"], byte: 9000 } };
+  const conOriginali = new Map(fai({ originali }).libri.map((v) => [v.id, v]));
+  t.eq("la copia si scarica col nome dell'originale", conOriginali.get("k1").nome, "Kagurabachi v01 [Gruppo].cbz");
+  t.eq("e porta l'originale col suo peso e la sua impronta", JSON.stringify(conOriginali.get("k1").altri), JSON.stringify([{ peso: 9000, documento: "originale" }]));
+  t.eq("il file da scaricare resta la copia", conOriginali.get("k1").percorso, "/libri/book-companion/_Kindle/fumetti/k1_9000_k1.cbz");
+  t.c("un libro che non e' una copia non ha un altro nome ne' altri file", !("nome" in conOriginali.get("d2")) && !("altri" in conOriginali.get("d2")));
+  t.c("senza originali niente nome", !("nome" in per.get("k1")));
+  const daCbr = fai({ originali: { ...sulNas, k1: { pezzi: ["book-companion", "Manga", "Kagurabachi", "Kagurabachi v01.cbr"], byte: 9000 } } });
+  t.eq("la copia di un CBR e' uno zip, e il nome lo dice", daCbr.libri.find((v) => v.id === "k1").nome, "Kagurabachi v01.cbz");
 
   // le raccolte e il posto
   t.eq("la raccolta e' il ripiano della Libreria", per.get("d3").raccolta, "Discworld");

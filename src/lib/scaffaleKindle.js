@@ -10,7 +10,10 @@
 // - mette ogni libro che ha sul Kindle nella collezione della sua raccolta
 //   (`raccolta`, il nome del ripiano della Libreria).
 // Un libro si riconosce dall'impronta di KOReader (`documento`, la stessa del
-// punto di lettura) e, finche' l'impronta non c'e', dal peso.
+// punto di lettura) e, finche' l'impronta non c'e', dal peso. Un fumetto con
+// la sua copia per il Kindle si riconosce anche dal file originale (`altri`):
+// chi l'ha preso dal catalogo prima che la copia ci fosse ha gia' quel volume,
+// e il plugin ne scaricava la copia accanto.
 //
 // Si decide sullo STATO della biblioteca, come il catalogo: il tablet e il
 // computer scrivono lo stesso file, e lo scrivono uguale.
@@ -27,6 +30,7 @@ export const VERSIONE_SCAFFALE = 1;
 export const TENERE_MAX = 20;
 
 const estensione = (nome) => (/\.([a-z0-9]+)$/i.exec(String(nome || ""))?.[1] || "").toLowerCase();
+const senzaEstensione = (nome) => String(nome || "").replace(/\.[a-z0-9]+$/i, "");
 const testo = (v) => String(v ?? "").trim();
 
 // UN LIBRO CHE IL PLUGIN PUO' SCARICARE DA SOLO: ePub e PDF sempre; un
@@ -55,7 +59,10 @@ export function raccolteDei(libri) {
 // IL FILE PER IL PLUGIN. `documenti`: id -> (peso -> impronta), dalla tabella
 // delle impronte (`documentiPerLibro`); un'impronta di un altro peso e' di un
 // altro file e non vale. `letto(id)`: l'ora dell'ultima lettura, per scegliere quali tenere.
-export function scaffaleDelKindle(libri, sulNas, { base, stato = () => "unread", progresso = () => 0, letto = () => 0, tocco = letto, fuori, documenti = new Map(), max = TENERE_MAX } = {}) {
+// `originali`: i file del NAS prima delle copie per il Kindle (`conLeCopie`):
+// di una copia si dice anche l'originale (`altri`), e il nome con cui
+// scaricarla (`nome`: quello dell'originale, mai l'id e il peso della copia).
+export function scaffaleDelKindle(libri, sulNas, { base, stato = () => "unread", progresso = () => 0, letto = () => 0, tocco = letto, fuori, documenti = new Map(), originali = {}, max = TENERE_MAX } = {}) {
   const dentro = libriPerKindle(libri, sulNas, fuori);
   const perId = new Map(dentro.map((b) => [b.id, b]));
   const via = (pezzi) => new URL(urlNas(base, pezzi)).pathname;
@@ -64,7 +71,7 @@ export function scaffaleDelKindle(libri, sulNas, { base, stato = () => "unread",
 
   const voci = dentro.map((b) => {
     const v = sulNas[b.id];
-    return {
+    const voce = {
       id: b.id,
       titolo: testo(b.title) || v.pezzi.at(-1),
       raccolta: raccolte.get(b.id)?.nome || null,
@@ -74,12 +81,29 @@ export function scaffaleDelKindle(libri, sulNas, { base, stato = () => "unread",
       peso: Number(v.byte) || 0,
       documento: documenti.get(b.id)?.get(String(v.byte)) || null,
     };
+    const o = originali[b.id];
+    if (o?.pezzi?.length && o.pezzi.join("/") !== v.pezzi.join("/")) {
+      voce.nome = `${senzaEstensione(o.pezzi.at(-1))}.${estensione(v.pezzi.at(-1))}`;
+      voce.altri = [{ peso: Number(o.byte) || 0, documento: documenti.get(b.id)?.get(String(o.byte)) || null }];
+    }
+    return voce;
   });
 
   // da tenere: quelli in lettura, i piu' recenti prima, poi il seguito delle
-  // saghe (un passo non e' mai un libro letto ne' in lettura)
+  // saghe (un passo non e' mai un libro letto ne' in lettura). UN SEGUITO PER
+  // SAGA, quello del filo letto per ultimo nell'app: dove ogni serie si
+  // numera da se' l'Ingresso ha un filo per serie, e il Mondo Disco portava
+  // sul Kindle un volume per ogni sua serie («soltanto il successivo rispetto
+  // a quello che avevo gia' letto»)
   const leggendo = dentro.filter((b) => stato(b.id) === "reading").sort((a, b) => (letto(b.id) || 0) - (letto(a.id) || 0));
-  const passi = prossimiPassi(libri, { statusOf: stato, progressoOf: progresso, tocco }).map((p) => p.libro);
+  const saghe = new Set();
+  const passi = [];
+  for (const p of prossimiPassi(libri, { statusOf: stato, progressoOf: progresso, tocco })) {
+    const saga = testo(p.saga).toLowerCase();
+    if (saghe.has(saga)) continue;
+    saghe.add(saga);
+    passi.push(p.libro);
+  }
   const tenere = [];
   for (const b of [...leggendo, ...passi]) {
     if (tenere.length >= max) break;
