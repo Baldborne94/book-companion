@@ -136,6 +136,21 @@ export function scaffaleDelKindle(libri, sulNas, { base, stato = () => "unread",
   return { versione: VERSIONE_SCAFFALE, libri: voci, tenere, seguito };
 }
 
+// IN CHE ORDINE MANDARE LE COPERTINE GRANDI. Se ne mandano al piu'
+// `COPERTINE_PER_GIRO` per giro, e nell'ordine della biblioteca quella di un
+// libro che il Kindle ha in mano poteva arrivare dopo otto giri (segnalato
+// con Elantris: «la copertina di elantris e' quella vecchia»). Prima quelli
+// che il plugin tiene e il loro seguito, poi i letti da poco (i piu' recenti
+// prima), poi gli altri come stanno.
+export function primaLeCopertine(dentro = [], scaffale = {}, letto = () => 0) {
+  const primi = new Set([...(scaffale.tenere || []), ...Object.values(scaffale.seguito || {})]);
+  const rango = (b) => (primi.has(b.id) ? 2 : (Number(letto(b.id)) || 0) > 0 ? 1 : 0);
+  return dentro
+    .map((b) => ({ b, r: rango(b), t: Number(letto(b.id)) || 0 }))
+    .sort((x, y) => y.r - x.r || (x.r === 1 ? y.t - x.t : 0))
+    .map((x) => x.b);
+}
+
 // il file come si scrive: lo stesso stato da' gli stessi byte
 export const corpoScaffale = (s) => JSON.stringify(s);
 
