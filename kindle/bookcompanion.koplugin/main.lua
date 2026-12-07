@@ -19,6 +19,11 @@ scrive sul NAS cosa tenere sul Kindle e la raccolta di ogni libro. Il plugin
 scarica da solo i libri in lettura e il seguito delle saghe, e il volume dopo
 appena finisci quello che hai in mano (senza aspettare l'app); e mette ogni
 libro nella collezione della sua raccolta. Non cancella mai niente.
+
+E I DIZIONARI DEL 40K (src/lib/dizionariKindle.js, bookcompanion_dizionari.lua):
+Lexicanum e Fandom scesi nell'app, scritti dall'app come StarDict sul NAS coi
+veli di quel che hai letto. Il plugin li prende quando cambiano e li mette
+dove KOReader cerca i dizionari; toccando un nome, la voce.
 ]]
 local DataStorage = require("datastorage")
 local Device = require("device")
@@ -35,6 +40,7 @@ local md5 = require("ffi/sha2").md5
 local util = require("util")
 local Dati = require("bookcompanion_dati")
 local Scaffale = require("bookcompanion_scaffale")
+local Dizionari = require("bookcompanion_dizionari")
 local _ = require("gettext")
 
 local ATTESA_NOTE = 10
@@ -47,6 +53,8 @@ local FILE_SCAFFALE = DataStorage:getSettingsDir() .. "/bookcompanion_scaffale.j
 -- lo scaricamento in corso, uno solo per tutto KOReader: il plugin del libro
 -- e quello della biblioteca sono due, e il libro si chiude mentre scarica
 local scaricamento = nil
+-- e quello dei dizionari, a parte: un dizionario non aspetta un fumetto
+local scaricamentoDizionari = nil
 -- e la memoria e' una per tutti: due copie dello stesso file, scritte a
 -- turno, si cancellavano a vicenda quel che l'altra aveva appena scritto
 local memoria = nil
@@ -65,6 +73,7 @@ function BookCompanion:init()
     self.manda_note = function() self:preparaNote() self:mandaTutto() end
     self.manda_parole = function() self:mandaTutto() end
     self.giro_scaffale = function() self:giroDelloScaffale() end
+    self.giro_dizionari = function() self:giroDeiDizionari() end
     if self.ui and self.ui.menu then self.ui.menu:registerToMainMenu(self) end
     -- nella biblioteca (anche appena chiuso un libro) lo scaffale si guarda:
     -- il seguito di un volume appena finito parte da qui
@@ -73,6 +82,7 @@ function BookCompanion:init()
     if self.ui and not self.ui.document then
         self:pianifica(self.giro_scaffale, ATTESA_SCAFFALE)
         self:pianifica(self.manda_parole, ATTESA_SCAFFALE)
+        self:pianifica(self.giro_dizionari, ATTESA_SCAFFALE * 2)
     end
 end
 
@@ -489,6 +499,164 @@ function BookCompanion:scarica(lista, cred)
     return #lavori
 end
 
+-- I DIZIONARI DEL 40K
+
+-- dove KOReader cerca i dizionari (`ReaderDictionary`)
+local function cartellaDeiDizionari()
+    local d = G_defaults and G_defaults:readSetting("STARDICT_DATA_DIR")
+    return d or os.getenv("STARDICT_DATA_DIR") or (DataStorage:getDataDir() .. "/data/dict")
+end
+
+-- i file di una cartella: nome -> peso, e i nomi
+local function pesiIn(dir)
+    local pesi, nomi = {}, {}
+    local ok, iter, obj = pcall(lfs.dir, dir)
+    if ok then
+        for nome in iter, obj do
+            local a = lfs.attributes(dir .. "/" .. nome)
+            if a and a.mode == "file" then
+                pesi[nome] = a.size
+                nomi[#nomi + 1] = nome
+            end
+        end
+    end
+    return pesi, nomi
+end
+
+-- KOReader legge l'elenco dei dizionari una volta sola (`available_ifos`) e lo
+-- rilegge quando ne scarica uno lui: si fa lo stesso, e un dizionario nuovo
+-- c'e' dal prossimo libro aperto. Uno che cambia non serve: `sdcv` legge i
+-- file a ogni ricerca
+local function rileggiIDizionari()
+    local ok, RD = pcall(require, "apps/reader/modules/readerdictionary")
+    if not (ok and RD and type(RD.init) == "function") then return false end
+    for i = 1, 100 do
+        local nome = debug.getupvalue(RD.init, i)
+        if not nome then break end
+        if nome == "available_ifos" then
+            debug.setupvalue(RD.init, i, false)
+            return true
+        end
+    end
+    return false
+end
+
+-- un file piccolo dal NAS (il manifesto)
+local function prendi(url)
+    local http = require("socket.http")
+    local ltn12 = require("ltn12")
+    local socketutil = require("socketutil")
+    local corpo = {}
+    socketutil:set_timeout(socketutil.LARGE_BLOCK_TIMEOUT, socketutil.LARGE_TOTAL_TIMEOUT)
+    local ok, codice = pcall(function()
+        local _, c = http.request{ url = url, method = "GET", sink = ltn12.sink.table(corpo) }
+        return c
+    end)
+    socketutil:reset_timeout()
+    return ok and codice or nil, table.concat(corpo)
+end
+
+-- IL GIRO: il manifesto di ogni dizionario, e chi e' cambiato si scarica in
+-- un processo a parte. Ogni file arriva come «.part»; solo quando sono
+-- arrivati tutti col peso giusto prendono il loro nome, il cartellino per
+-- ultimo, e se ne vanno i file del dizionario che il manifesto non ha piu'.
+function BookCompanion:giroDeiDizionari()
+    local esito = { manifesti = 0, scarico = 0 }
+    if not self:attivo("dizionari") or scaricamentoDizionari then return esito end
+    local cred = self:credenziali()
+    if not cred or not NetworkMgr:isConnected() then return esito end
+    local radice = cartellaDeiDizionari()
+    local fatte = self.memoria:readSetting("dizionari_presi") or {}
+    local lavori = {}
+    for _, cartella in ipairs(Dizionari.CARTELLE) do
+        local url = cred.server .. "/bookcompanion/dizionari/" .. cartella .. "/"
+        local codice, corpo = prendi(url .. Dizionari.MANIFESTO)
+        local m = Dizionari.leggi(cartella, corpo)
+        if m then
+            esito.manifesti = esito.manifesti + 1
+            local dir = radice .. "/" .. cartella
+            local pesi = pesiIn(dir)
+            if Dizionari.daScaricare(m, fatte[cartella], pesi) then
+                lavori[#lavori + 1] = { cartella = cartella, dir = dir, m = m, url = url, nuovo = pesi[cartella .. ".ifo"] == nil }
+            end
+        elseif codice and codice ~= 404 then
+            logger.warn("Book Companion: il dizionario non arriva", cartella, codice)
+        end
+    end
+    if #lavori == 0 then return esito end
+    local pid = ffiutil.runInSubProcess(function()
+        local http = require("socket.http")
+        local ltn12 = require("ltn12")
+        local socket = require("socket")
+        local socketutil = require("socketutil")
+        lfs.mkdir(radice)
+        for _, l in ipairs(lavori) do
+            lfs.mkdir(l.dir)
+            local tutti = true
+            for _, f in ipairs(l.m.file) do
+                local parte = l.dir .. "/" .. f.nome .. Dizionari.PARTE
+                local h = io.open(parte, "wb")
+                local ok, codice = false, nil
+                if h then
+                    socketutil:set_timeout(socketutil.FILE_BLOCK_TIMEOUT, socketutil.FILE_TOTAL_TIMEOUT)
+                    ok, codice = pcall(function()
+                        return socket.skip(1, http.request{ url = l.url .. f.nome, headers = { ["Accept-Encoding"] = "identity" }, sink = ltn12.sink.file(h) })
+                    end)
+                    socketutil:reset_timeout()
+                end
+                if not (ok and codice == 200 and lfs.attributes(parte, "size") == f.peso) then
+                    tutti = false
+                    break
+                end
+            end
+            if tutti then
+                for _, f in ipairs(Dizionari.inOrdine(l.m)) do
+                    os.rename(l.dir .. "/" .. f.nome .. Dizionari.PARTE, l.dir .. "/" .. f.nome)
+                end
+            end
+            -- a meta' se ne vanno solo i pezzi: il dizionario di prima resta intero
+            local _, nomi = pesiIn(l.dir)
+            for _, nome in ipairs(Dizionari.daTogliere(l.cartella, l.m, nomi)) do
+                if tutti or nome:sub(-#Dizionari.PARTE) == Dizionari.PARTE then os.remove(l.dir .. "/" .. nome) end
+            end
+        end
+    end)
+    if not pid then return esito end
+    esito.scarico = #lavori
+    scaricamentoDizionari = { pid = pid, lavori = lavori }
+    UIManager:preventStandby()
+    local controlla
+    controlla = function()
+        if not ffiutil.isSubProcessDone(scaricamentoDizionari.pid) then
+            UIManager:scheduleIn(2, controlla)
+            return
+        end
+        local fatto = scaricamentoDizionari
+        scaricamentoDizionari = nil
+        UIManager:allowStandby()
+        local mem = laMemoria()
+        local prese = mem:readSetting("dizionari_presi") or {}
+        local arrivati, nuovi = 0, false
+        for _, l in ipairs(fatto.lavori) do
+            if Dizionari.arrivato(l.m, (pesiIn(l.dir))) then
+                prese[l.cartella] = l.m.versione
+                arrivati = arrivati + 1
+                nuovi = nuovi or l.nuovo
+            end
+        end
+        mem:saveSetting("dizionari_presi", prese)
+        mem:flush()
+        if arrivati == 0 then return end
+        local riletti = nuovi and rileggiIDizionari()
+        UIManager:show(Notification:new{
+            text = (nuovi and not riletti) and _("Dizionari del 40K arrivati: riavvia KOReader per vederli")
+                or _("Dizionari del 40K aggiornati"),
+        })
+    end
+    UIManager:scheduleIn(2, controlla)
+    return esito
+end
+
 -- IL VOLUME FINITO QUI: il suo seguito si scarica al prossimo giro, anche se
 -- l'app non ha ancora saputo niente
 function BookCompanion:segnaFinito(sicuro)
@@ -519,14 +687,16 @@ end
 function BookCompanion:scaricaAMano()
     NetworkMgr:runWhenConnected(function()
         local esito = self:giroDelloScaffale()
+        local diz = self:giroDeiDizionari()
         local righe = {}
         if not esito.scaffale then
             righe[1] = self:credenziali() and _("Lo scaffale non arriva dal NAS: apri l'app col NAS acceso, poi riprova.") or _("Manca il server: imposta prima la sincronizzazione della posizione (Strumenti → Sincronizzare la posizione di lettura).")
         else
             if esito.scarico > 0 then righe[#righe + 1] = esito.scarico == 1 and _("Un libro in arrivo.") or (esito.scarico .. _(" libri in arrivo.")) end
             if scaricamento and esito.scarico == 0 then righe[#righe + 1] = _("Sto gia' scaricando.") end
-            if #righe == 0 then righe[1] = _("Niente da scaricare: hai gia' tutto.") end
+            if #righe == 0 and diz.scarico == 0 then righe[1] = _("Niente da scaricare: hai gia' tutto.") end
         end
+        if diz.scarico > 0 then righe[#righe + 1] = _("I dizionari del 40K in arrivo.") end
         UIManager:show(InfoMessage:new{ text = table.concat(righe, "\n") })
     end)
 end
@@ -565,12 +735,14 @@ end
 function BookCompanion:onNetworkConnected()
     self:pianifica(self.manda_parole, 2)
     self:pianifica(self.giro_scaffale, ATTESA_SCAFFALE)
+    self:pianifica(self.giro_dizionari, ATTESA_SCAFFALE * 2)
 end
 
 function BookCompanion:onCloseWidget()
     UIManager:unschedule(self.manda_note)
     UIManager:unschedule(self.manda_parole)
     UIManager:unschedule(self.giro_scaffale)
+    UIManager:unschedule(self.giro_dizionari)
 end
 
 function BookCompanion:mandaAMano()
@@ -594,7 +766,10 @@ function BookCompanion:addToMainMenu(menu_items)
             callback = function()
                 self.memoria:saveSetting(chiave, not self:attivo(chiave))
                 self.memoria:flush()
-                if self:attivo(chiave) then self:pianifica(self.giro_scaffale, 1) end
+                if self:attivo(chiave) then
+                    self:pianifica(self.giro_scaffale, 1)
+                    self:pianifica(self.giro_dizionari, 2)
+                end
             end,
         }
     end
@@ -602,14 +777,17 @@ function BookCompanion:addToMainMenu(menu_items)
     scarica.text = _("Scarica da solo il seguito e i libri in lettura")
     local colle = leva("collezioni")
     colle.text = _("Metti i libri nelle collezioni delle raccolte")
+    local diz = leva("dizionari")
+    diz.text = _("Prendi i dizionari del 40K (Lexicanum e Fandom)")
     menu_items.book_companion = {
         text = _("Book Companion"),
         sorting_hint = "tools",
         sub_item_table = {
             { text = _("Manda evidenziazioni, parole e tempo letto"), callback = function() self:mandaAMano() end },
-            { text = _("Prendi adesso il seguito e i libri in lettura"), callback = function() self:scaricaAMano() end, separator = true },
+            { text = _("Prendi adesso il seguito, i libri in lettura e i dizionari"), callback = function() self:scaricaAMano() end, separator = true },
             scarica,
             colle,
+            diz,
         },
     }
 end

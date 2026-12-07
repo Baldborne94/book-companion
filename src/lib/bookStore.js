@@ -176,6 +176,25 @@ export const chiaviAux = () => withStore("aux", "readonly", (s) => s.getAllKeys(
 // tirarsi dietro cinquantamila voci intere
 export const chiaviAuxPrefisso = (prefisso) =>
   withStore("aux", "readonly", (s) => s.getAllKeys(IDBKeyRange.bound(prefisso, `${prefisso}\uffff`)));
+// LE VOCI sotto un prefisso, a pagine: chiavi e valori della stessa
+// transazione (stesso ordine), `quanti` alla volta dopo la chiave `dopo`. I
+// dizionari del Kindle leggono cosi' tutto Lexicanum senza tenerlo in memoria
+export const vociAuxPrefisso = (prefisso, { dopo = null, quanti = 1000 } = {}) =>
+  db().then(
+    (d) =>
+      new Promise((resolve, reject) => {
+        const tx = d.transaction("aux", "readonly");
+        const s = tx.objectStore("aux");
+        const r = IDBKeyRange.bound(dopo ?? prefisso, `${prefisso}\uffff`, dopo != null, false);
+        let chiavi = null;
+        let valori = null;
+        s.getAllKeys(r, quanti).onsuccess = (e) => (chiavi = e.target.result);
+        s.getAll(r, quanti).onsuccess = (e) => (valori = e.target.result);
+        tx.oncomplete = () => resolve(chiavi.map((k, i) => [k, valori[i]]));
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      })
+  );
 export const removeAuxPrefisso = (prefisso) =>
   withStore("aux", "readwrite", (s) => s.delete(IDBKeyRange.bound(prefisso, `${prefisso}￿`)));
 

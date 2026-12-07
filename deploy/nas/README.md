@@ -117,8 +117,16 @@ Col plugin, il Kindle tiene da solo quel che leggi e lo mette in ordine:
 - **I libri che stai leggendo e il seguito delle tue saghe** si scaricano da soli dal NAS (al più 20), e **quando finisci un volume sul Kindle** arriva subito quello dopo, anche ad app spenta: l'app scrive sul NAS a ogni giro cosa tenere e il volume dopo ogni libro (`_Kindle/bookcompanion.json`, che la porta 8099 dà al plugin). Dei fumetti si prende solo la copia per il Kindle.
 - Un libro che il plugin ha scaricato e che tu togli dal Kindle non torna.
 - **Ogni libro sul Kindle sta nella collezione della sua raccolta** (il ripiano della Libreria), coi volumi nell'ordine di lettura. Il plugin toglie e rinomina solo le collezioni che ha fatto lui: un libro che hai tolto a mano da una collezione resta fuori, e le tue collezioni non si toccano.
-- Si fa all'avvio di KOReader, quando torna la rete e quando finisci un libro. A mano: menu in alto → 🔧 → **Book Companion** → **Prendi adesso il seguito e i libri in lettura**. Le due cose si spengono dallo stesso menu.
+- Si fa all'avvio di KOReader, quando torna la rete e quando finisci un libro. A mano: menu in alto → 🔧 → **Book Companion** → **Prendi adesso il seguito, i libri in lettura e i dizionari**. Le due cose si spengono dallo stesso menu.
 - Per i libri già sul Kindle serve che l'app abbia guardato il NAS (riconosce i file dall'impronta, come il punto di lettura).
+
+### Lexicanum e Fandom come dizionari del Kindle
+
+Se nell'app hai scaricato Lexicanum o Fandom (**Impostazioni → I wiki del 40K**), il plugin li porta sul Kindle come dizionari di KOReader, «Lexicanum (Book Companion)» e «Fandom 40K (Book Companion)»: tieni il dito su un nome del 40K e c'è la voce, coi suoi link.
+
+- **Gli spoiler come nell'app**: su Lexicanum un paragrafo che viene da un libro del 40K che non hai finito non c'è, e una riga dice da quale; su Fandom, che non dice le fonti paragrafo per paragrafo, la voce intera c'è solo se hai finito tutti i libri delle sue fonti, se no una riga dice quali mancano. Il riquadro dei dati di Lexicanum non c'è (non cita fonti).
+- Sul Kindle il dizionario è uno per tutti i libri: decide cosa hai **finito** (non il libro che hai in mano). Quando ne finisci uno, l'app rifà i dizionari al giro dopo del NAS, e il plugin li riprende.
+- L'app li scrive in `_Kindle/dizionari/` sul NAS (la porta 8099 li dà al plugin da `/bookcompanion/dizionari/`); il plugin li mette fra i dizionari di KOReader, e la prima volta si vedono dal libro aperto dopo. Si spengono dal menu **Book Companion**.
 
 ## Password dimenticata
 
