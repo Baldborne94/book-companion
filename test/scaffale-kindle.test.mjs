@@ -3,7 +3,7 @@
 // KOReader». Il file che il plugin legge dal NAS: cosa tenere sul Kindle, il
 // volume dopo quello che hai in mano, la raccolta e il posto di ogni libro,
 // l'impronta con cui KOReader lo riconosce.
-import { scaffaleDelKindle, scriviLoScaffale, daScaricareDaSolo, raccolteDei, corpoScaffale, STATO_KINDLE, TENERE_MAX } from "../src/lib/scaffaleKindle.js";
+import { scaffaleDelKindle, scriviLoScaffale, primaLeCopertine, daScaricareDaSolo, raccolteDei, corpoScaffale, STATO_KINDLE, TENERE_MAX } from "../src/lib/scaffaleKindle.js";
 
 const BASE = "https://nas.tail1234.ts.net/libri/";
 const libri = [
@@ -137,4 +137,14 @@ export default async (t) => {
   t.c("uguale non si riscrive", !due.scritto && scritti.length === 1);
   const tre = await scriviLoScaffale(["book-companion"], fai({ max: 1 }), { carica, fatta: uno.fatta });
   t.c("cambiato si riscrive", tre.scritto && scritti.length === 2 && tre.fatta !== uno.fatta);
+
+  // LE COPERTINE GRANDI, PRIMA QUELLE DEI LIBRI IN MANO: se ne mandano 200
+  // per giro, e quella di Elantris aspettava dietro a mille altre
+  {
+    const B = (id) => ({ id });
+    const tutti = [B("a"), B("b"), B("c"), B("d"), B("e"), B("f")];
+    const quando = { b: 100, d: 300 };
+    const ordine = primaLeCopertine(tutti, { tenere: ["f"], seguito: { f: "e" } }, (id) => quando[id] || 0).map((b) => b.id);
+    t.eq("prima chi si tiene e il suo seguito, poi i letti da poco, poi gli altri", ordine.join(""), "efdbac");
+  }
 };
