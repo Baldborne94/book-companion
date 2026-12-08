@@ -2,7 +2,7 @@
 // del NAS hanno bisogno della copia, quali copie lassu' sono vecchie, come
 // il Kindle vede i libri con le copie, la misura di una tavola, il giro.
 // Il disegno delle tavole vuole un canvas: lo prova la scena e2e.
-import { copieLassu, fumettiDaCopiare, serieInLettura, fraseInLettura, copieVecchie, conLeCopie, misuraDellaPagina, nomePagina, nomeCopia, copiaTutti, fraseCopie, fraseDaCopiare, PAPERWHITE, VERSIONE_COPIE } from "../src/lib/fumettiKindle.js";
+import { copieLassu, fumettiDaCopiare, serieInLettura, inOrdineDiLettura, fraseInLettura, copieVecchie, conLeCopie, misuraDellaPagina, nomePagina, nomeCopia, copiaTutti, fraseCopie, fraseDaCopiare, PAPERWHITE, VERSIONE_COPIE } from "../src/lib/fumettiKindle.js";
 
 export default async function (t) {
   const eq = (nome, a, b) => t.eq(nome, JSON.stringify(a), JSON.stringify(b));
@@ -139,6 +139,27 @@ export default async function (t) {
     "due volumi in lettura della stessa serie: dal numero piu' basso",
     [...serieInLettura([...libri].reverse(), (id) => ({ op5: "reading", op3: "reading" })[id] || "unread")[0].ids].sort().join(),
     "op3,op4,op5,op9"
+  );
+  // HELLBOY IN FILA (8 dicembre: «passarmi i volumi per l'ordine che ho
+  // messo nell'app»): la raccolta che lo scaffale tiene in fila e' un filo
+  // solo, le serie mescolate nell'ordine di lettura
+  const hb = [
+    { id: "o1", title: "Seed of Destruction", saga: "Hellboy", series: "Hellboy Omnibus", sagaOrder: 1 },
+    { id: "b2", title: "Hollow Earth", saga: "Hellboy", series: "B.P.R.D.", sagaOrder: 2 },
+    { id: "o3", title: "Strange Places", saga: "Hellboy", series: "Hellboy Omnibus", sagaOrder: 3 },
+    { id: "a4", title: "The Drowning", saga: "Hellboy", series: "Abe Sapien", sagaOrder: 4 },
+    { id: "o5", title: "The Wild Hunt", saga: "Hellboy", series: "Hellboy Omnibus", sagaOrder: 5 },
+    { id: "b6", title: "Plague of Frogs", saga: "Hellboy", series: "B.P.R.D.", sagaOrder: 6 },
+  ];
+  const statiHb = { o1: "read", o3: "reading", a4: "read" };
+  const inFila = (s) => s === "Hellboy";
+  const fila = serieInLettura([...hb].reverse(), (id) => statiHb[id] || "unread", { inFila });
+  eq("in fila: il filo e' la raccolta, dal volume in lettura, nell'ordine di lettura", fila.map((g) => [g.nome, g.ordine.join()]), [["Hellboy", "o3,o5,b6"]]);
+  eq("senza la fila, la serie come prima", serieInLettura(hb, (id) => statiHb[id] || "unread").map((g) => [g.nome, g.ordine.join()]), [["Hellboy · Hellboy Omnibus", "o3,o5"]]);
+  eq(
+    "si preparano nell'ordine di lettura, non delle cartelle",
+    inOrdineDiLettura([{ id: "b6" }, { id: "o5" }, { id: "o3" }], fila).map((f) => f.id).join(),
+    "o3,o5,b6"
   );
   t.eq("la frase dice le serie e i volumi", fraseInLettura([{ nome: "One Piece", n: 3 }, { nome: "Solo", n: 1 }]), "Le serie che stai leggendo: One Piece (3 volumi), Solo (un volume).");
 }

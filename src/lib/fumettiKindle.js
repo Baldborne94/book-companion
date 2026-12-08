@@ -64,21 +64,28 @@ export function fumettiDaCopiare(sulNas = {}, lassu = new Map(), { letto = () =>
 // (e della stessa serie, se lui ne ha una) non letti ne' abbandonati, dal suo
 // numero in poi. Un volume in lettura senza raccolta e' solo se stesso.
 // Si decide sullo stato di adesso: finita una serie, il tasto passa alla dopo.
+// E SI SEGUE L'ORDINE DELL'APP, NON LE CARTELLE (il lettore, con Hellboy:
+// «passarmi i volumi per l'ordine che ho messo nell'app»): una raccolta che
+// lo scaffale tiene in fila (`inFila`, `sagaInFila`: Hellboy, gli Omnibus
+// e i B.P.R.D. mescolati nell'ordine di lettura) e' un filo solo, la serie
+// non la divide; e `ordine` da' i volumi nell'ordine di lettura, per
+// prepararli in quell'ordine (`inOrdineDiLettura`).
 const chiaro = (s) => String(s || "").trim().toLowerCase();
 const CHIUSI = new Set(["read", "abandoned"]);
-export function serieInLettura(libri = [], stato = () => "unread") {
+export function serieInLettura(libri = [], stato = () => "unread", { inFila = () => false } = {}) {
   const gruppi = new Map();
   for (const r of libri) {
     if (stato(r.id) !== "reading") continue;
     const saga = chiaro(r.saga);
     if (!saga) {
-      gruppi.set(`#${r.id}`, { nome: String(r.title || "").trim(), ids: new Set([r.id]) });
+      gruppi.set(`#${r.id}`, { nome: String(r.title || "").trim(), ids: new Set([r.id]), libri: [r] });
       continue;
     }
-    const serie = chiaro(r.series);
+    const fila = inFila(r.saga);
+    const serie = fila ? "" : chiaro(r.series);
     const k = `${saga}|${serie}`;
     const da = Number.isFinite(r.sagaOrder) ? r.sagaOrder : null;
-    const g = gruppi.get(k) || { nome: [String(r.saga).trim(), serie && serie !== saga ? String(r.series).trim() : ""].filter(Boolean).join(" · "), ids: new Set(), da };
+    const g = gruppi.get(k) || { nome: [String(r.saga).trim(), serie && serie !== saga ? String(r.series).trim() : ""].filter(Boolean).join(" · "), ids: new Set(), libri: [], da };
     if (da != null && (g.da == null || da < g.da)) g.da = da;
     g.ids.add(r.id);
     gruppi.set(k, g);
@@ -87,12 +94,22 @@ export function serieInLettura(libri = [], stato = () => "unread") {
     if (k.startsWith("#")) continue;
     const [saga, serie] = k.split("|");
     for (const b of libri) {
-      if (chiaro(b.saga) !== saga || (serie && chiaro(b.series) !== serie) || CHIUSI.has(stato(b.id))) continue;
+      if (chiaro(b.saga) !== saga || (serie && chiaro(b.series) !== serie)) continue;
+      if (CHIUSI.has(stato(b.id))) continue;
       if (g.da != null && Number.isFinite(b.sagaOrder) && b.sagaOrder < g.da) continue;
       g.ids.add(b.id);
+      g.libri.push(b);
     }
   }
-  return [...gruppi.values()].map(({ nome, ids }) => ({ nome, ids }));
+  const posto = (b) => (Number.isFinite(b.sagaOrder) ? b.sagaOrder : Infinity);
+  return [...gruppi.values()].map(({ nome, ids, libri: ls }) => ({ nome, ids, ordine: ls.sort((a, b) => posto(a) - posto(b)).map((b) => b.id) }));
+}
+// i fumetti da preparare nell'ordine di lettura delle serie che stai
+// leggendo: il volume dopo e' pronto per primo
+export function inOrdineDiLettura(daFare = [], gruppi = []) {
+  const posto = new Map(gruppi.flatMap((g) => g.ordine || []).map((id, i) => [id, i]));
+  const di = (f) => posto.get(f.id) ?? Infinity;
+  return [...daFare].sort((a, b) => di(a) - di(b));
 }
 
 // le copie che non servono piu': di un'altra ricetta, di un peso che

@@ -64,7 +64,7 @@ import { importaDaFuori, resoconto, importFiles } from "./lib/importBook.js";
 import SezioneNas from "./components/SezioneNas.jsx";
 import SezioneKindle from "./components/SezioneKindle.jsx";
 import { leggiFuori, raccolteFuori, libriFuori } from "./lib/fuoriDalKindle.js";
-import { copieLassu, conLeCopie, copieVecchie, fumettiDaCopiare, copiaTutti, fraseCopie, serieInLettura, CARTELLA_COPIE } from "./lib/fumettiKindle.js";
+import { copieLassu, conLeCopie, copieVecchie, fumettiDaCopiare, copiaTutti, fraseCopie, serieInLettura, inOrdineDiLettura, CARTELLA_COPIE } from "./lib/fumettiKindle.js";
 // quanto aspetta un libro preso dal NAS di essere entrato, prima di non aprirsi piu' da solo
 const APRI_DAL_NAS_ENTRO = 120_000;
 // quanto un lavoro sul NAS aspetta il giro che lo guarda (`aspettaIlGiroDelNas`)
@@ -2136,8 +2136,10 @@ export default function App() {
     const tolti = libriFuori(loadBooks(), raccolteFuori(leggiFuori()));
     const daFare = fumettiDaCopiare(sulNas, lassu, { letto: getLetturaAt, tolti });
     // le serie che stai leggendo, ognuna coi volumi che le mancano
-    const gruppi = serieInLettura(loadBooks(), getStatus)
-      .map((g) => ({ nome: g.nome, ids: g.ids, n: daFare.filter((f) => g.ids.has(f.id)).length }))
+    // una raccolta in fila sullo scaffale (Hellboy) e' un filo solo
+    const { sagaInFila } = await import("./lib/sagaBooks.js");
+    const gruppi = serieInLettura(loadBooks(), getStatus, { inFila: sagaInFila })
+      .map((g) => ({ nome: g.nome, ids: g.ids, ordine: g.ordine, n: daFare.filter((f) => g.ids.has(f.id)).length }))
       .filter((g) => g.n > 0);
     const inLettura = new Set(gruppi.flatMap((g) => [...g.ids]));
     return { casa, cartella, sulNas, daFare, inLettura, gruppi, vecchie: copieVecchie(elenco, sulNas) };
@@ -2169,7 +2171,7 @@ export default function App() {
     try {
       const guardate = await guardaLeCopieKindle(base);
       const { casa, cartella, sulNas, vecchie } = guardate;
-      const daFare = soloLettura ? guardate.daFare.filter((f) => guardate.inLettura.has(f.id)) : guardate.daFare;
+      const daFare = soloLettura ? inOrdineDiLettura(guardate.daFare.filter((f) => guardate.inLettura.has(f.id)), guardate.gruppi) : guardate.daFare;
       if (daFare.length) setHdd({ cosa, i: 0, totale: daFare.length, nome: daFare[0].pezzi.at(-1), presi: 0, byte: 0 });
       const { copiaPerKindle } = await import("./lib/copiaKindle.js");
       const esito = await copiaTutti(daFare, {
