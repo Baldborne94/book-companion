@@ -163,7 +163,8 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
           «koreader/plugins» del Kindle, poi riavvia KOReader. Usa il server e l'utente del punto; per le parole, in KOReader accendi il
           Vocabolario. Il plugin manda anche il tempo di lettura delle statistiche di KOReader, che entra nel diario. Si mandano da sole alla chiusura del libro, e a mano dalla chiave inglese, «Book Companion». Il plugin scarica anche da solo
           i libri che stai leggendo e il seguito delle tue saghe (il volume dopo appena ne finisci uno, anche ad app spenta), e mette ogni libro
-          nella collezione della sua raccolta, in ordine di lettura. E porta sul Kindle Lexicanum e Fandom come dizionari, se li hai scaricati
+          nella collezione della sua raccolta, in ordine di lettura; tre giorni dopo che ne hai finito uno lo toglie dal Kindle, se l'aveva scaricato
+          lui (l'originale resta sul NAS, e la levetta sta nel menu). E porta sul Kindle Lexicanum e Fandom come dizionari, se li hai scaricati
           qui: toccando un nome del 40K, la voce, senza quel che viene dai libri che non hai finito (si rifanno quando ne finisci uno).
         </p>
       )}

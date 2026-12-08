@@ -18,7 +18,9 @@ E LO SCAFFALE (src/lib/scaffaleKindle.js, bookcompanion_scaffale.lua): l'app
 scrive sul NAS cosa tenere sul Kindle e la raccolta di ogni libro. Il plugin
 scarica da solo i libri in lettura e il seguito delle saghe, e il volume dopo
 appena finisci quello che hai in mano (senza aspettare l'app); e mette ogni
-libro nella collezione della sua raccolta. Non cancella mai niente.
+libro nella collezione della sua raccolta. Toglie solo i libri che ha
+scaricato lui, qualche giorno dopo che li hai finiti (l'originale resta sul
+NAS); quel che hai messo tu non lo tocca mai.
 
 E I DIZIONARI DEL 40K (src/lib/dizionariKindle.js, bookcompanion_dizionari.lua):
 Lexicanum e Fandom scesi nell'app, scritti dall'app come StarDict sul NAS coi
@@ -393,7 +395,7 @@ end
 -- `soloCollezioni` dopo uno scaricamento: chi non e' arrivato aspetta il
 -- prossimo giro, non riparte subito.
 function BookCompanion:giroDelloScaffale(soloCollezioni)
-    local esito = { scaffale = false, scarico = 0, collezioni = 0, copertine = 0 }
+    local esito = { scaffale = false, scarico = 0, collezioni = 0, copertine = 0, tolti = 0 }
     local scarica, colle = self:attivo("scarica_da_solo"), self:attivo("collezioni")
     if not (scarica or colle or self:attivo("copertine")) then return esito end
     local cred = self:credenziali()
@@ -421,6 +423,10 @@ function BookCompanion:giroDelloScaffale(soloCollezioni)
         if ok then esito.copertine = n else logger.warn("Book Companion: le copertine", n) end
     end
     local scaricati = self.memoria:readSetting("scaricati") or {}
+    if self:attivo("togli_finiti") then
+        local ok, n = pcall(self.togliIFiniti, self, trovati, scaricati)
+        if ok then esito.tolti = n else logger.warn("Book Companion: i finiti", n) end
+    end
     local finiti = Scaffale.finitiRimasti(s, self.memoria:readSetting("finiti") or {}, presenti, scaricati, os.time())
     self.memoria:saveSetting("finiti", finiti)
     self.memoria:flush()
@@ -428,6 +434,51 @@ function BookCompanion:giroDelloScaffale(soloCollezioni)
     local lista = Scaffale.daScaricare(s, ind, presenti, scaricati, finiti)
     esito.scarico = self:scarica(lista, cred)
     return esito
+end
+
+-- I FINITI SE NE VANNO (`Scaffale.finitiDaTogliere`): suo e' il file che il
+-- plugin ha scaricato, al nome e nella cartella dove lui scarica; finito come
+-- per il seguito (`Scaffale.finito`, dalle impostazioni del libro); tenuto il
+-- libro aperto e quello con le evidenziazioni in coda. Si toglie come fa il
+-- gestore dei file di KOReader: il file, le sue impostazioni, le collezioni
+-- (la cronologia vede da sola che il file non c'e' piu').
+function BookCompanion:togliIFiniti(trovati, scaricati)
+    local DocSettings = require("docsettings")
+    local ReaderUI = require("apps/reader/readerui")
+    local dove = cartellaDiArrivo()
+    local aperto = ReaderUI.instance and ReaderUI.instance.document and ReaderUI.instance.document.file
+    local coda = self.memoria:readSetting("coda") or {}
+    local impronte = self.memoria:readSetting("impronte") or {}
+    local suo = function(file, v)
+        return scaricati[v.id] ~= nil and file == dove .. "/" .. util.getSafeFilename(Scaffale.nomeDelFile(v), dove)
+    end
+    local finito = function(file)
+        local ds = DocSettings:open(file)
+        local summary = ds:readSetting("summary")
+        return Scaffale.finito(ds:readSetting("percent_finished"), summary and summary.status)
+    end
+    local tenuto = function(file)
+        local d = impronte[file] and impronte[file].d
+        return file == aperto or (d ~= nil and coda[d] ~= nil)
+    end
+    local togli, visti = Scaffale.finitiDaTogliere(trovati, self.memoria:readSetting("finiti_visti"), suo, finito, tenuto, os.time())
+    local tolti = {}
+    for _, file in ipairs(togli) do
+        if os.remove(file) then
+            pcall(DocSettings.updateLocation, file)
+            pcall(function() require("readcollection"):removeItem(file) end)
+            tolti[#tolti + 1] = trovati[file].titolo or Scaffale.nomeDelFile(trovati[file])
+        end
+    end
+    self.memoria:saveSetting("finiti_visti", visti)
+    if #tolti > 0 then
+        local FileManager = require("apps/filemanager/filemanager")
+        if FileManager.instance then pcall(FileManager.instance.onRefresh, FileManager.instance) end
+        UIManager:show(Notification:new{
+            text = #tolti == 1 and (_("Finito, tolto dal Kindle: ") .. tolti[1]) or T(_("%1 libri finiti tolti dal Kindle"), #tolti),
+        })
+    end
+    return #tolti
 end
 
 -- LE COPERTINE DELL'APP (`Scaffale.copertineDaFare`): scaricate in un processo
@@ -895,6 +946,8 @@ function BookCompanion:addToMainMenu(menu_items)
     colle.text = _("Metti i libri nelle collezioni delle raccolte")
     local cop = leva("copertine")
     cop.text = _("Metti le copertine dell'app")
+    local togli = leva("togli_finiti")
+    togli.text = _("Togli i libri finiti dopo 3 giorni (solo quelli scaricati da qui)")
     local diz = leva("dizionari")
     diz.text = _("Prendi i dizionari del 40K (Lexicanum e Fandom)")
     menu_items.book_companion = {
@@ -906,6 +959,7 @@ function BookCompanion:addToMainMenu(menu_items)
             scarica,
             colle,
             cop,
+            togli,
             diz,
         },
     }

@@ -123,6 +123,32 @@ function M.finitiRimasti(s, finiti, presenti, scaricati, adesso)
     return fuori
 end
 
+-- I FINITI SE NE VANNO (chiesto dal lettore: «sì, toglili dopo qualche
+-- giorno»): un libro che il plugin ha scaricato lui (`suo(file, v)`), finito
+-- (`finito(file)`), da almeno TOGLI_DOPO, si toglie dal Kindle; l'originale
+-- resta sul NAS, e il plugin non lo riscarica (`scaricati`). Mai un libro
+-- messo a mano, mai quello aperto o con le evidenziazioni ancora da mandare
+-- (`tenuto`). `visti`: file -> ora in cui e' stato visto finito la prima
+-- volta; torna cosa togliere e la memoria nuova (chi torna a non essere
+-- finito si dimentica).
+M.TOGLI_DOPO = 3 * 24 * 3600
+function M.finitiDaTogliere(trovati, visti, suo, finito, tenuto, adesso)
+    local togli, nuovi = {}, {}
+    visti = visti or {}
+    for file, v in pairs(trovati or {}) do
+        if suo(file, v) and finito(file) then
+            local da = tonumber(visti[file]) or adesso
+            if adesso - da >= M.TOGLI_DOPO and not tenuto(file) then
+                togli[#togli + 1] = file
+            else
+                nuovi[file] = da
+            end
+        end
+    end
+    table.sort(togli)
+    return togli, nuovi
+end
+
 -- LE COLLEZIONI: ogni file riconosciuto (`trovati`: file -> voce) nella
 -- collezione della sua raccolta. Il plugin toglie solo cio' che ha messo lui
 -- (`messe`: file -> nome), quando la raccolta cambia; non rimette cio' che

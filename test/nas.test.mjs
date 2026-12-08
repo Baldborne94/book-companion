@@ -1,7 +1,7 @@
 // IL NAS DI CASA (`lib/nas.js`), chiesto dal lettore per leggere anche fuori
 // casa. Un NAS finto che risponde come nginx con `autoindex_format json`: le
 // cartelle del disco, i file col peso, e i guasti che il lettore puo' vedere.
-import { controllaNas, casaSulNas, normalizzaNas, cartellaNas, elencoNas, provaNas, libriSulNas, prendiDalNas, fraseNas, salvaLibriSulNas, leggiLibriSulNas, sulNas, salvaIndirizzoNas, indirizzoNas, daPrendereSulNas, nasDelPosto, daGuardareDaSolo, GUARDA_OGNI } from "../src/lib/nas.js";
+import { controllaNas, casaSulNas, normalizzaNas, cartellaNas, elencoNas, provaNas, libriSulNas, prendiDalNas, fraseNas, salvaLibriSulNas, leggiLibriSulNas, sulNas, salvaIndirizzoNas, indirizzoNas, daPrendereSulNas, nasDelPosto, daGuardareDaSolo, GUARDA_OGNI, sparitiDaEliminare } from "../src/lib/nas.js";
 import { elencaDisco, controllaDisco } from "../src/lib/disco.js";
 
 const BASE = "https://nas.tail1234.ts.net/libri/";
@@ -118,6 +118,17 @@ export default async (t) => {
   t.eq("guardato da poco: no", daGuardareDaSolo(nuovo, 1000 + GUARDA_OGNI - 1, POSTO, DA), null);
   t.eq("guardato ieri: di nuovo", daGuardareDaSolo(nuovo, 1000 + GUARDA_OGNI, POSTO, DA), nasDelPosto(POSTO, DA));
   t.eq("un NAS scritto a mano si guarda col tasto", daGuardareDaSolo(sn, 10 ** 13, POSTO, DA), null);
+
+  // i capitoli di Kagurabachi finiti nel cestino del NAS (8 dicembre): le
+  // schede sparite si eliminano dal tablet, mai quella col file qui o
+  // sull'altro dispositivo, mai una scheda che non c'e' piu'
+  const libriSpariti = [{ id: "k66" }, { id: "k67" }, { id: "qui" }, { id: "la" }, { id: "fermo" }];
+  const sparitiOra = { k66: ["#recycle", "Kagurabachi 066.cbz"], k67: ["x.cbz"], qui: ["y.cbz"], la: ["z.cbz"], via: ["w.cbz"] };
+  t.eq(
+    "si eliminano le sparite senza file da nessuna parte",
+    sparitiDaEliminare(libriSpariti, sparitiOra, { qui: (id) => id === "qui", sullAltro: (id) => id === "la" }).map((b) => b.id).join(" "),
+    "k66 k67"
+  );
 
   const ok = await provaNas(BASE, { chiedi: nas });
   t.eq("il NAS che risponde dice cosa c'e' in cima", `${ok.ok} ${ok.frase}`, "true Il NAS risponde: book-companion.");

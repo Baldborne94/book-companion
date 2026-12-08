@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { leggiDispositivi, altroveDa } from "../lib/dispositivi.js";
+import { dispositivo } from "../lib/tempo.js";
 import { C, F, R } from "../data/constants.js";
-import { indirizzoNas, salvaIndirizzoNas, provaNas, salvaLibriSulNas, leggiLibriSulNas, fraseNas, fraseRapportoNas, nasDelPosto, fraseRiordinoNas } from "../lib/nas.js";
+import { indirizzoNas, salvaIndirizzoNas, provaNas, salvaLibriSulNas, leggiLibriSulNas, fraseNas, fraseRapportoNas, nasDelPosto, fraseRiordinoNas, sparitiDaEliminare } from "../lib/nas.js";
 
 // IL NAS NELLE IMPOSTAZIONI (`lib/nas.js`): l'indirizzo, sul dispositivo
 // come le chiavi, la prova del collegamento e il controllo, che dice quali
 // libri il NAS ha. Da li' in poi «Apri» su un libro senza file qui lo
 // prende dal NAS (App, `prendiDalNasEApri`).
-export default function SezioneNas({ libri = [], onGuarda, onRiordina }) {
+export default function SezioneNas({ libri = [], fileQui = null, onGuarda, onRiordina, onEliminaSchede }) {
   const [scritto, setScritto] = useState(() => indirizzoNas() || "");
   const delPosto = nasDelPosto();
   const [stato, setStato] = useState(null); // { frase, ok }
@@ -15,6 +17,8 @@ export default function SezioneNas({ libri = [], onGuarda, onRiordina }) {
   // RIORDINA DAL TABLET (`daRiordinareSulNas`): l'elenco dell'ultimo sguardo
   // dato col tasto, ogni riga si toglie, come «Riordina» del disco
   const [riordino, setRiordino] = useState(null); // { voci, tolti }
+  // le schede sparite da eliminare: prima l'elenco intero, poi la conferma
+  const [elimino, setElimino] = useState(false);
 
   async function salvaEProva() {
     const url = salvaIndirizzoNas(scritto);
@@ -61,6 +65,8 @@ export default function SezioneNas({ libri = [], onGuarda, onRiordina }) {
   const quanti = Object.keys(noti.libri || {}).length;
   const perId = new Map(libri.map((b) => [b.id, b]));
   const spariti = Object.entries(noti.spariti || {}).filter(([id]) => perId.has(id));
+  // solo coi file di qui contati: senza, ogni scheda sembrerebbe senza file
+  const daEliminare = fileQui ? sparitiDaEliminare(libri, noti.spariti, { qui: (id) => fileQui.has(id), sullAltro: (id) => altroveDa(leggiDispositivi(), dispositivo()).has(id) }) : [];
   const tasto = { minHeight: 44, padding: "0 14px", borderRadius: R.piccolo, border: `1px solid ${C.border}`, color: C.text, fontSize: F.nota };
   return (
     <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -150,6 +156,39 @@ export default function SezioneNas({ libri = [], onGuarda, onRiordina }) {
             ))}
             {spariti.length > 20 && <li>e altri {spariti.length - 20}</li>}
           </ul>
+          {onEliminaSchede && daEliminare.length > 0 && (
+            <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+              {elimino ? (
+                <>
+                  <span style={{ flexBasis: "100%", color: C.text }}>{`Elimino ${daEliminare.length === 1 ? "questa scheda" : `queste ${daEliminare.length} schede`}, come «Elimina» nella scheda: se ne vanno anche segni e lettura. Il file non c'è né qui, né sul NAS, né sull'altro dispositivo.`}</span>
+                  <ul style={{ flexBasis: "100%", margin: 0, paddingLeft: 18, maxHeight: 280, overflowY: "auto" }}>
+                    {daEliminare.map((b) => (
+                      <li key={b.id}>
+                        <span style={{ color: C.text }}>{b.title}</span>
+                        {b.saga ? ` · ${b.saga}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    onClick={() => {
+                      setElimino(false);
+                      onEliminaSchede(daEliminare.map((b) => b.id));
+                    }}
+                    style={{ ...tasto, border: `1px solid ${C.accent}88`, color: C.accent }}
+                  >
+                    {`🗑 Sì, elimina ${daEliminare.length === 1 ? "la scheda" : `le ${daEliminare.length} schede`}`}
+                  </button>
+                  <button onClick={() => setElimino(false)} style={tasto}>
+                    Annulla
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => setElimino(true)} style={tasto}>
+                  {`🗑 Elimina ${daEliminare.length === 1 ? "la scheda" : `le ${daEliminare.length} schede`} senza file da nessuna parte…`}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
