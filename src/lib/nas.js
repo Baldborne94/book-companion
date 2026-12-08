@@ -215,6 +215,16 @@ export function daGuardareDaSolo(st = globalThis.localStorage, ora = Date.now(),
 export const sulNas = (id, st = globalThis.localStorage) => leggiLibriSulNas(st).libri[id] || null;
 // dove stava una scheda il cui file non e' piu' sul NAS (`allineaDalNas`)
 export const sparitoDalNas = (id, st = globalThis.localStorage) => leggiLibriSulNas(st).spariti?.[id] || null;
+// LE SCHEDE SPARITE DAL NAS CHE SI POSSONO ELIMINARE (chiesto dal lettore
+// per i capitoli di Kagurabachi finiti nel cestino del NAS: «ho i volumi
+// corretti»): la regola di `daEliminare` del disco, dal tablet. Solo chi il
+// file non l'ha qui ne' sull'altro dispositivo: li' e' ancora un libro.
+export function sparitiDaEliminare(libri = [], spariti = {}, { qui = () => false, sullAltro = () => false } = {}) {
+  const perId = new Map(libri.map((b) => [b.id, b]));
+  return Object.keys(spariti || {})
+    .map((id) => perId.get(id))
+    .filter((b) => b && !qui(b.id) && !sullAltro(b.id));
+}
 
 // UN LIBRO SI PRENDE DAL NAS se qui non ha il file, il NAS ce l'ha e
 // l'indirizzo c'e': una regola sola per l'«Apri» (App) e per il tasto della

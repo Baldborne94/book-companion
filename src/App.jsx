@@ -631,7 +631,7 @@ function MisuraPicker({ current, onPick, consigliata }) {
   );
 }
 
-function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, libri = [], onGuardaNas, onRiordinaNas, onCopieKindle, contaCopieKindle }) {
+function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata, onSync, onMappa, lex, onLex, onFermaLex, fan, onFan, onFermaFan, imm, onImm, onFermaImm, ill, onIll, onFermaIll, wikt, onWikt, onFermaWikt, libri = [], fileQui = null, onGuardaNas, onRiordinaNas, onEliminaSchede, onCopieKindle, contaCopieKindle }) {
   return (
     <div
       onClick={onClose}
@@ -760,7 +760,7 @@ function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata,
           >
             Il NAS
           </h3>
-          <SezioneNas libri={libri} onGuarda={onGuardaNas} onRiordina={onRiordinaNas} />
+          <SezioneNas libri={libri} fileQui={fileQui} onGuarda={onGuardaNas} onRiordina={onRiordinaNas} onEliminaSchede={onEliminaSchede} />
         </div>
 
         <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
@@ -2879,8 +2879,10 @@ export default function App() {
       {themeOpen && (
         <Impostazioni
           libri={books}
+          fileQui={localIds}
           onGuardaNas={allineaColNas}
           onRiordinaNas={riordinaIlNas}
+          onEliminaSchede={eliminaSchede}
           onCopieKindle={copiaIFumettiPerKindle}
           contaCopieKindle={fumettiDaCopiareKindle}
           current={themeId}
