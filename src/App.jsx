@@ -1745,6 +1745,51 @@ export default function App() {
     }
   }
 
+  // I CAPITOLI SCIOLTI RIUNITI NEI LORO VOLUMI (`CapitoliInVolumi` nella
+  // Manutenzione, `volumeDaCapitoli`): un volume alla volta, sulla riga del
+  // giro dei CBR (uno solo alla volta, si vede e si ferma da ogni sezione).
+  // Un intoppo e' di quel volume. Alla fine i volumi fatti entrano dalla
+  // porta di sempre (`daFuori`), anche se il giro e' stato fermato.
+  async function riunisciCapitoli(voci = []) {
+    if (filoLavoro.current || !voci.length) return;
+    const mio = {};
+    filoLavoro.current = mio;
+    const fatti = [];
+    const guasti = [];
+    const titolo = (v) => `${v.serie} · volume ${v.volume}`;
+    try {
+      const { volumeDaCapitoli } = await import("./lib/volumeDaCapitoli.js");
+      for (const [i, v] of voci.entries()) {
+        if (filoLavoro.current !== mio) break;
+        setLavoro({ i, totale: voci.length, titolo: titolo(v), passo: null, da: "capitoli" });
+        try {
+          fatti.push(
+            await volumeDaCapitoli(v, {
+              manga: v.manga,
+              vivo: () => filoLavoro.current === mio,
+              onCapitolo: (k, n) => filoLavoro.current === mio && setLavoro({ i, totale: voci.length, titolo: titolo(v), passo: { capitolo: k, capitoli: n }, da: "capitoli" }),
+            })
+          );
+        } catch (e) {
+          if (e?.fermato) break;
+          guasti.push(`volume ${v.volume}: ${e?.message || e}`);
+        }
+      }
+    } catch (e) {
+      guasti.push(e?.message || String(e));
+    } finally {
+      if (filoLavoro.current === mio) filoLavoro.current = null;
+      setLavoro(null);
+    }
+    if (fatti.length) daFuori(fatti);
+    const detto = [
+      fatti.length ? `📦 ${fatti.length === 1 ? "Un volume fatto" : `${fatti.length} volumi fatti`}: ${fatti.length === 1 ? "entra" : "entrano"} in Libreria` : "Nessun volume fatto",
+      fatti.length < voci.length && !guasti.length ? `fermato prima di ${voci.length - fatti.length}` : "",
+      guasti.length ? `non riusciti: ${guasti.join("; ")}` : "",
+    ];
+    notify(detto.filter(Boolean).join(" · "));
+  }
+
   // L'IMPORTAZIONE DA DRIVE VIVE QUI, come il giro dei CBR (segnalato dal
   // lettore: «stavo importando i miei fumetti di Walking Dead, ho navigato
   // un po' ed è sparito il caricamento»). Stava nella Libreria: uscendo
@@ -2800,6 +2845,7 @@ export default function App() {
             onRimettiAPosto={(voci, casa) => riordinaQui(voci, casa, { cosa: "↩ Rimetto a posto", frase: fraseRimessi })}
             onImportaDalDisco={importaDalDiscoQui}
             onConvertiDalDisco={convertiDalDiscoQui}
+            onRiunisciCapitoli={riunisciCapitoli}
             daImportare={daImportare}
             onImportati={() => setDaImportare(null)}
             focusSaga={focusSaga}

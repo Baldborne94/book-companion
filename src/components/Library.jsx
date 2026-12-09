@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import { getProgress, getStatus, setStatus, combacia, vistaValida, scriviVista, timbraScheda, scaffaleVuoto, TIPI, delTipo, tipiDi, tipoDi, tipiPresenti } from "../lib/library.js";
 import { disponi, aEtichette, criterioVoto, criterioStato, altezzaStimata, ALTEZZA_SCHEDA, COLONNA_CSS, SPAZIO_COLONNE, SPAZIO_RIGHE, inRaccolte, copertinaDi, contoRaccolta, nellOrdineScelto } from "../lib/ripiani.js";
@@ -36,6 +36,7 @@ import BookCover from "./BookCover.jsx";
 import CopertineDalCatalogo from "./CopertineDalCatalogo.jsx";
 import TitoliLeggibili from "./TitoliLeggibili.jsx";
 import CopertinaGiusta from "./CopertinaGiusta.jsx";
+const CapitoliInVolumi = lazy(() => import("./CapitoliInVolumi.jsx"));
 import { puoEssereSciolta, contoDaEliminare, fraseEliminaRaccolta, sciogliRaccolta, rinominaRaccolta, nomeDaRaccolta } from "../lib/eliminaRaccolta.js";
 import Disposizione from "./Disposizione.jsx";
 import EmptyState from "./EmptyState.jsx";
@@ -1017,6 +1018,7 @@ export default function Library({
   onRimettiAPosto,
   onImportaDalDisco,
   onConvertiDalDisco,
+  onRiunisciCapitoli,
 }) {
   const { stretto } = useViewport();
   const [query, setQuery] = useState("");
@@ -1186,6 +1188,7 @@ export default function Library({
   const [visitando, setVisitando] = useState(null);
   // la copertina giusta dal catalogo, per una raccolta o un libro scelto
   const [copertinaGiusta, setCopertinaGiusta] = useState(false);
+  const [capitoliAperti, setCapitoliAperti] = useState(false);
   const [referto, setReferto] = useState(null);
   const filoVisita = useRef(null);
   const archiveRef = useRef(null);
@@ -3327,6 +3330,28 @@ export default function Library({
               🖼 Copertina dal catalogo
             </button>
             {copertinaGiusta && <CopertinaGiusta books={books} notify={notify} />}
+            {/* I CAPITOLI SCIOLTI NEI LORO VOLUMI (`CapitoliInVolumi`): i
+                capitoli di quale volume lo dice Wikipedia, e prima si guarda */}
+            {onRiunisciCapitoli && (
+              <button
+                onClick={() => setCapitoliAperti((v) => !v)}
+                aria-expanded={capitoliAperti}
+                style={{
+                  padding: "7px 16px",
+                  borderRadius: R.piccolo,
+                  border: `1px solid ${capitoliAperti ? C.accent : C.border}`,
+                  color: capitoliAperti ? C.accent : C.text,
+                  fontSize: F.nota,
+                }}
+              >
+                📦 Capitoli in volumi
+              </button>
+            )}
+            {onRiunisciCapitoli && capitoliAperti && (
+              <Suspense fallback={null}>
+                <CapitoliInVolumi books={books} onFai={onRiunisciCapitoli} lavoroInCorso={!!lavoroCbr} />
+              </Suspense>
+            )}
             {/* e quelle che da qui non si ritrovano, con la loro strada:
                 il tasto le contava e al tocco diceva «non sono su questo
                 dispositivo» */}
