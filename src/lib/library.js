@@ -461,7 +461,9 @@ const chiaveSaga = (b) => String(b?.saga || "").trim().toLowerCase();
 // anche per manga e fumetti?»): il formato non c'e' ancora, e il tipo scelto
 // nel pannello lo mette sullo scaffale dei fumetti da subito. Solo finche'
 // e' senza file: arrivato un ePub, e' un libro come ogni ePub
-const fumetto = (b) => eFumetto(b) || (b?.fileType === SENZA && tipoScelto(b) === "fumetti");
+// E UN PDF SEGNATO FUMETTO lo e', come un PDF segnato manga e' un manga:
+// il formato non lo dice (un PDF e' un romanzo o un volume di Kingdom)
+const fumetto = (b) => eFumetto(b) || ((b?.fileType === SENZA || b?.fileType === "pdf") && tipoScelto(b) === "fumetti");
 
 // E LA SAGA SI PORTA DIETRO I SUOI VOLUMI: segnare manga uno solo dei
 // quaranta One Piece deve bastare, o il lettore dovrebbe aprire quaranta
@@ -473,8 +475,10 @@ const fumetto = (b) => eFumetto(b) || (b?.fileType === SENZA && tipoScelto(b) ==
 // mettere sotto fumetti?»): un formato da cui capirlo non ce l'ha, e la
 // saga e' il segno migliore. Senza una scelta sua prende manga se la saga
 // ha un manga, fumetti se ha un fumetto; una saga di soli romanzi resta
-// di libri.
-const senzaFile = (b) => b?.fileType === SENZA;
+// di libri. E COSI' UN PDF (i volumi di Kingdom arrivati in PDF): il
+// formato non dice se e' un romanzo o un volume, la saga si'. Era un libro
+// per lo scaffale e per il disco, che ne voleva la casa in Libri/Kingdom.
+const segueLaSaga = (b) => b?.fileType === SENZA || b?.fileType === "pdf";
 
 export function tipiDi(books) {
   const sagheManga = new Set();
@@ -494,9 +498,9 @@ export function tipiDi(books) {
         ? !tipoScelto(b) && sagheManga.has(k)
           ? "manga"
           : "fumetti"
-        : senzaFile(b) && sagheManga.has(k)
+        : segueLaSaga(b) && sagheManga.has(k)
           ? "manga"
-          : senzaFile(b) && sagheFumetti.has(k)
+          : segueLaSaga(b) && sagheFumetti.has(k)
             ? "fumetti"
             : "libri";
     mappa.set(b.id, tipo);
@@ -506,6 +510,15 @@ export function tipiDi(books) {
 
 export const tipoDi = (b, mappa) =>
   mappa?.get(b?.id) ?? (eManga(b) ? "manga" : fumetto(b) ? "fumetti" : "libri");
+
+// UN PDF CHE E' UN FUMETTO (chiesto dal lettore: i volumi di Kingdom
+// arrivati in PDF, da convertire in CBZ): quello che sta fra i fumetti o i
+// manga, per un segno suo o per la sua saga (`tipiDi`). Torna chi lo
+// giudica, per tutta la biblioteca.
+export function pdfDiFumetti(libri) {
+  const mappa = tipiDi(libri);
+  return (b) => b?.fileType === "pdf" && tipoDi(b, mappa) !== "libri";
+}
 
 // IL VERSO DI UN FUMETTO, COL TIPO CHE PRENDE DALLA SAGA: di Kingdom e'
 // segnato manga il primo volume e basta, e gli altri lo sono per eredita'

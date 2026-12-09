@@ -17,8 +17,9 @@ import { build, preview } from "vite";
 import { avviaNas } from "./nasFinto.mjs";
 import { avviaNavidrome } from "./navidromeFinto.mjs";
 import { avviaSupabase, sessioneFinta } from "./supabaseFinto.mjs";
-import { fumetto, fumettoGrosso, fumettoLungo, epub, epubACapitoli, epubConContorno, epubConPagine, pdf, wav, FRASE, mondoDisco, png, pngRighe, pngFasce, pngTrasparente } from "./libri.mjs";
+import { fumetto, fumettoGrosso, fumettoLungo, epub, epubACapitoli, epubConContorno, epubConPagine, pdf, pdfConFigura, wav, FRASE, mondoDisco, png, pngRighe, pngFasce, pngTrasparente } from "./libri.mjs";
 import { rar4 } from "../test/rar-finto.mjs";
+import { apriArchivio } from "../src/lib/fumetto.js";
 import { epub as libroDelKindle } from "../test/kosync-libro.mjs";
 import catalogoMonster from "../test/monster-catalogo.mjs";
 import { perAutore as jojoPerAutore, giapponese1 as jojoGiapponese } from "../test/jojo-catalogo.mjs";
@@ -4424,6 +4425,112 @@ const SCENE = [
       await finche(async () => (await libriDi(d.p)).find((b) => b.id === "sp")?.fileType === "cbz", 5000, "la scheda è ancora CBR");
       if (!(await libriDi(d.p)).find((b) => b.id === "sp").fileTolto) throw new Error("la scheda non sta più sul disco");
       return { guasti: d.guasti, nota: `2 copertine dal disco · ${frase.slice(0, 70)}…` };
+    },
+  },
+  {
+    // chiesto dal lettore coi volumi di Kingdom arrivati in PDF («sì,
+    // aggiungi la conversione da PDF a CBZ»): le pagine che sono un JPG
+    // escono com'erano, le altre le disegna pdf.js; il segno resta. Dalla
+    // scheda, sul tablet, segnato manga a mano; e dal disco, quello della
+    // saga di un manga, che sul disco sta a casa in Manga/<saga>
+    nome: "un PDF di fumetti diventa CBZ: dalla scheda col tipo scelto, e sul disco quello della saga di un manga",
+    async fai({ browser }) {
+      const t = await dispositivo(browser, { misura: { viewport: { width: 902, height: 1503 }, screen: { width: 902, height: 1503 }, deviceScaleFactor: 1.33, hasTouch: true, isMobile: true } });
+      await t.p.goto(`${URL_APP}?apri=libreria`);
+      const jpg = Buffer.from(
+        await t.p.evaluate(async () => {
+          const c = Object.assign(document.createElement("canvas"), { width: 300, height: 450 });
+          const x = c.getContext("2d");
+          x.fillStyle = "#b33";
+          x.fillRect(0, 0, 300, 450);
+          x.fillStyle = "#fff";
+          x.fillRect(40, 60, 120, 90);
+          return [...new Uint8Array(await (await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.8))).arrayBuffer())];
+        })
+      );
+      const scansione = pdfConFigura(jpg, { larghezza: 300, altezza: 450 });
+      await importa(t.p, "Una scansione.pdf", scansione, "application/pdf");
+      const id = (await libriDi(t.p)).find((b) => b.title === "Una scansione").id;
+      // letto fino alla seconda tavola: il segno di un PDF e' la pagina
+      await t.p.evaluate((id) => localStorage.setItem(`bc_cfi_${id}`, "2"), id);
+      await t.p.goto(`${URL_APP}?apri=libreria`);
+      await t.p.getByText("Una scansione").first().click();
+      // un PDF qualunque e' un libro: il tasto non c'e' finche' non si segna
+      await finche(() => t.p.getByRole("button", { name: "🏮 Manga" }).count(), 5000, "la scheda del PDF non fa scegliere il tipo");
+      if (await t.p.getByRole("button", { name: "🔁 Converti in CBZ" }).count()) throw new Error("un PDF qualunque si propone come fumetto");
+      await t.p.getByRole("button", { name: "🏮 Manga" }).click();
+      await t.p.getByRole("button", { name: "🔁 Converti in CBZ" }).click();
+      const detto = await finche(() => testoAvviso(t.p, /è un CBZ/), 30000, "la conversione dalla scheda non si dice");
+      if (!/1 pagina com'era, 2 ridisegnate/.test(detto)) throw new Error(`la conversione dice: ${detto}`);
+      const dopo = (await libriDi(t.p)).find((b) => b.id === id);
+      if (dopo.fileType !== "cbz" || dopo.tipo !== "manga") throw new Error(`la scheda dopo: ${dopo.fileType} ${dopo.tipo}`);
+      const byte = await t.p.evaluate(
+        (id) =>
+          new Promise((ok) => {
+            const q = indexedDB.open("bc_library");
+            q.onsuccess = () => {
+              const g = q.result.transaction("files").objectStore("files").get(id);
+              g.onsuccess = async () => ok([...new Uint8Array(await (g.result?.blob || g.result).arrayBuffer())]);
+            };
+          }),
+        id
+      );
+      const a = await apriArchivio(new Uint8Array(byte));
+      const prima = new Uint8Array(await a.leggi(0));
+      if (a.pagine.length !== 3 || Buffer.compare(Buffer.from(prima), jpg) !== 0) throw new Error(`le pagine del CBZ: ${a.pagine.length}, la prima com'era: ${Buffer.compare(Buffer.from(prima), jpg) === 0}`);
+      if (a.info?.verso !== "rtl") throw new Error("il CBZ di un manga non dice da destra");
+      // e si apre col lettore dei fumetti, alla tavola a cui era
+      await t.p.getByRole("button", { name: /Apri il libro|Riprendi|Comincia/ }).first().click();
+      await finche(() => t.p.locator("img[data-pagina]").count(), 20000, "il CBZ non si apre col lettore dei fumetti");
+      const segno = await t.p.evaluate((id) => localStorage.getItem(`bc_cfi_${id}`), id);
+      if (segno !== "2") throw new Error(`il segno dopo la conversione: ${segno}`);
+      await t.p.context().close();
+
+      // ---- dal disco: il PDF di un volume di Kingdom, la saga di un manga ----
+      const libri = [
+        { id: "k57", title: "Kingdom v57", saga: "Kingdom", sagaOrder: 57, fileType: "cbz", tipo: "manga", fileTolto: true, addedAt: 1 },
+        { id: "k58", title: "Kingdom v58", saga: "Kingdom", sagaOrder: 58, fileType: "pdf", fileTolto: true, addedAt: 2 },
+      ];
+      const prima_ = `localStorage.getItem("bc_books") || localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))});
+        window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("HDD", { create: true });`;
+      const d = await dispositivo(browser, { prima: prima_ });
+      await d.p.goto(`${URL_APP}?apri=libreria`);
+      const cbz = await fumetto();
+      await d.p.evaluate(
+        async ([voci]) => {
+          const r = await (await navigator.storage.getDirectory()).getDirectoryHandle("HDD", { create: true });
+          for (const [via, byte] of voci) {
+            let c = r;
+            const pezzi = via.split("/");
+            for (const n of pezzi.slice(0, -1)) c = await c.getDirectoryHandle(n, { create: true });
+            const w = await (await c.getFileHandle(pezzi.at(-1), { create: true })).createWritable();
+            await w.write(new Uint8Array(byte));
+            await w.close();
+          }
+        },
+        [[["book-companion/Manga/Kingdom/Kingdom v57.cbz", [...cbz]], ["book-companion/Manga/Kingdom/Kingdom v58.pdf", [...scansione]]]]
+      );
+      await d.p.getByRole("button", { name: /Manutenzione/ }).first().click();
+      await d.p.getByRole("button", { name: "🔍 Controlla il disco" }).click();
+      await finche(() => d.p.getByRole("button", { name: "🔁 Converti in CBZ il PDF del disco" }).count(), 20000, "il disco non propone il PDF di Kingdom");
+      // a casa: nessuno sposta il PDF di un manga in Libri
+      if (await d.p.getByText(/Libri\/Kingdom/).count()) throw new Error("il disco vuole il PDF di Kingdom in Libri");
+      await d.p.getByRole("button", { name: "🔁 Converti in CBZ il PDF del disco" }).click();
+      const frase = await finche(() => testoAvviso(d.p, /Un PDF è diventato CBZ/), 30000, "la conversione sul disco non si dice");
+      const sulDisco = await d.p.evaluate(async () => {
+        const out = [];
+        const giu = async (dir, via) => {
+          for await (const [n, h] of dir.entries()) {
+            if (h.kind === "directory") await giu(h, `${via}${n}/`);
+            else out.push(`${via}${n}`);
+          }
+        };
+        await giu(await (await navigator.storage.getDirectory()).getDirectoryHandle("HDD"), "");
+        return out.filter((f) => !f.startsWith("book-companion/_Copie/")).sort();
+      });
+      if (sulDisco.join(" | ") !== "book-companion/Manga/Kingdom/Kingdom v57.cbz | book-companion/Manga/Kingdom/Kingdom v58.cbz") throw new Error(`sul disco: ${sulDisco.join(" | ")}`);
+      await finche(async () => (await libriDi(d.p)).find((b) => b.id === "k58")?.fileType === "cbz", 5000, "la scheda è ancora PDF");
+      return { guasti: [...t.guasti, ...d.guasti], nota: `${detto.slice(0, 60)} · ${frase.slice(0, 60)}` };
     },
   },
   {

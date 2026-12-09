@@ -9,6 +9,7 @@
 // file nessuna scheda riconosce. Riordinare sposta solo dentro il disco, e
 // non copre mai un file.
 
+import { formatiDi } from "./convertiCbr.js";
 import { nomeNudo, casaDelVolume, sagaDallaCartella, numeroDalNome } from "./casa.js";
 import { nomeSicuro, cartellaDentro } from "./hdd.js";
 import { senzaEtichette } from "./titoli.js";
@@ -837,11 +838,15 @@ export function schedeDalDisco(libri, esito) {
 // leggere, e dicevano «non sono su questo dispositivo». Con il disco
 // controllato i file si hanno: le copertine che mancano si leggono da li', e
 // i CBR delle schede che stanno solo sul disco si convertono li'.
-export function lavoriDalDisco(r, { haCopertina = () => true } = {}) {
+// E I PDF DEI FUMETTI (chiesto dal lettore con i volumi di Kingdom in PDF:
+// «sì, aggiungi la conversione da PDF a CBZ»): `pdfDiFumetti` dice quali
+// PDF sono volumi di un fumetto o di un manga (`library.js`); un romanzo in
+// PDF resta com'e'.
+export function lavoriDalDisco(r, { haCopertina = () => true, pdfDiFumetti = () => false } = {}) {
   const sul = [...(r?.aPosto || []), ...(r?.daSpostare || [])];
   return {
     copertine: sul.filter((v) => !haCopertina(v.libro.id)),
-    cbr: sul.filter((v) => v.libro.fileTolto && /\.cbr$/i.test(v.file.nome)),
+    cbr: sul.filter((v) => v.libro.fileTolto && (/\.cbr$/i.test(v.file.nome) || (/\.pdf$/i.test(v.file.nome) && pdfDiFumetti(v.libro)))),
   };
 }
 
@@ -854,7 +859,8 @@ export function lavoriDalDisco(r, { haCopertina = () => true } = {}) {
 // dopo** che il CBZ scritto ha il peso giusto e si apre (`apre`). Un CBZ con
 // lo stesso nome e lo stesso peso c'e' gia' (una conversione a meta'), uno
 // diverso non si copre («nome (2).cbz»). Un «.cbr» che dentro e' gia' uno
-// ZIP non si converte: si copia col nome giusto.
+// ZIP non si converte: si copia col nome giusto. Lo stesso per un PDF di
+// fumetti (`converti` decide dai byte come).
 export async function convertiSulDisco(voci, { radice, converti, eZip = async () => false, apre = async () => true, vivo = () => true, onProgress } = {}) {
   const esito = { convertiti: [], mancati: [], fermato: false };
   for (let i = 0; i < (voci || []).length; i++) {
@@ -866,13 +872,15 @@ export async function convertiSulDisco(voci, { radice, converti, eZip = async ()
     onProgress?.({ i, totale: voci.length, titolo: v.libro.title, passo: null });
     try {
       const cbr = await v.file.handle.getFile();
-      const cbz = (await eZip(cbr)) ? cbr : await converti(cbr, (p) => onProgress?.({ i, totale: voci.length, titolo: v.libro.title, passo: p }));
+      // `converti` torna il CBZ, o { cbz, intatte, disegnate } per un PDF
+      const fatto = (await eZip(cbr)) ? cbr : await converti(cbr, (p) => onProgress?.({ i, totale: voci.length, titolo: v.libro.title, passo: p }), v);
+      const cbz = fatto?.cbz || fatto;
       if (!vivo()) {
         esito.fermato = true;
         break;
       }
       const dir = v.a ? await cartellaDentro(radice, v.a) : v.file.dir;
-      const base = v.file.nome.replace(/\.cbr$/i, ".cbz");
+      const base = v.file.nome.replace(/\.(cbr|pdf)$/i, ".cbz");
       let nome = base;
       let gia = null;
       for (let n = 2; ; n++) {
@@ -901,7 +909,7 @@ export async function convertiSulDisco(voci, { radice, converti, eZip = async ()
         () => false,
         () => true
       );
-      esito.convertiti.push({ libro: v.libro, cbz, nome, cbrTenuto });
+      esito.convertiti.push({ libro: v.libro, file: v.file, cbz, nome, cbrTenuto, intatte: fatto?.intatte, disegnate: fatto?.disegnate });
     } catch (e) {
       esito.mancati.push({ libro: v.libro, perche: e?.message || String(e) });
     }
@@ -934,9 +942,14 @@ export async function svuotaConvertiti(r, radice) {
 
 export function fraseConvertitiDisco(e) {
   const parti = [];
-  if (e.convertiti.length) parti.push(`🔁 ${quanti(e.convertiti.length, "Un CBR è diventato CBZ", "CBR sono diventati CBZ")} sul disco, nella cartella della sua saga`);
-  const tenuti = e.convertiti.filter((c) => c.cbrTenuto).length;
-  if (tenuti) parti.push(`${quanti(tenuti, "un CBR è rimasto", "CBR sono rimasti")} accanto al suo CBZ`);
+  const cosa = formatiDi(e.convertiti);
+  if (e.convertiti.length) parti.push(`🔁 ${quanti(e.convertiti.length, `Un ${cosa} è diventato CBZ`, `${cosa} sono diventati CBZ`)} sul disco, nella cartella della sua saga`);
+  const tenuti = e.convertiti.filter((c) => c.cbrTenuto);
+  const quale = formatiDi(tenuti);
+  if (tenuti.length) parti.push(`${quanti(tenuti.length, `un ${quale} è rimasto`, `${quale} sono rimasti`)} accanto al suo CBZ`);
+  const intatte = e.convertiti.reduce((n, c) => n + (c.intatte || 0), 0);
+  const disegnate = e.convertiti.reduce((n, c) => n + (c.disegnate || 0), 0);
+  if (intatte || disegnate) parti.push(`${intatte} ${intatte === 1 ? "pagina com'era" : "pagine com'erano"}${disegnate ? `, ${disegnate} ridisegnate` : ""}`);
   if (e.mancati.length) parti.push(`${quanti(e.mancati.length, "uno non si è convertito", "non si sono convertiti")}: ${e.mancati.slice(0, 3).map((m) => `«${m.libro.title}» (${m.perche})`).join(", ")}`);
   if (e.fermato) parti.push("fermato: il resto è com'era");
   return parti.join(" · ") || "Niente da convertire";

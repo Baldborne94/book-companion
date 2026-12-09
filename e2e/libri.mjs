@@ -203,6 +203,41 @@ export function pdf(pagine = 3) {
   return Buffer.from(s, "latin1");
 }
 
+// UN PDF DI FUMETTI come li fanno gli scanner: la prima pagina e' un JPG
+// solo, steso sulla pagina; le altre sono testo, e le disegna pdf.js
+export function pdfConFigura(jpg, { larghezza, altezza, pagine = 3 }) {
+  const ogg = ["<< /Type /Catalog /Pages 2 0 R >>"];
+  const kids = Array.from({ length: pagine }, (_, i) => `${3 + i * 2} 0 R`).join(" ");
+  ogg.push(`<< /Type /Pages /Kids [${kids}] /Count ${pagine} >>`);
+  const font = 3 + pagine * 2;
+  const figura = font + 1;
+  for (let i = 0; i < pagine; i++) {
+    ogg.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font} 0 R >> /XObject << /Im0 ${figura} 0 R >> >> /Contents ${4 + i * 2} 0 R >>`);
+    const testo = i === 0 ? "q 595 0 0 842 0 0 cm /Im0 Do Q" : `BT /F1 18 Tf 72 760 Td (Tavola ${i + 1}) Tj ET`;
+    ogg.push(`<< /Length ${testo.length} >>\nstream\n${testo}\nendstream`);
+  }
+  ogg.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  ogg.push([`<< /Type /XObject /Subtype /Image /Width ${larghezza} /Height ${altezza} /BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, "\nendstream"]);
+  const parti = [Buffer.from("%PDF-1.4\n", "latin1")];
+  let pos = parti[0].length;
+  const off = [];
+  const metti = (x) => {
+    const b = Buffer.isBuffer(x) || x instanceof Uint8Array ? Buffer.from(x) : Buffer.from(x, "latin1");
+    parti.push(b);
+    pos += b.length;
+  };
+  ogg.forEach((o, i) => {
+    off.push(pos);
+    metti(`${i + 1} 0 obj\n`);
+    for (const pezzo of Array.isArray(o) ? o : [o]) metti(pezzo);
+    metti("\nendobj\n");
+  });
+  const xref = pos;
+  metti(`xref\n0 ${ogg.length + 1}\n0000000000 65535 f \n` + off.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join(""));
+  metti(`trailer\n<< /Size ${ogg.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return Buffer.concat(parti);
+}
+
 // una biblioteca del Mondo Disco coi primi nove letti e «Moving Pictures»
 // rimesso «Da leggere» dopo averlo aperto: il caso dell'Ingresso
 export function mondoDisco() {
