@@ -173,7 +173,12 @@ const INCIFRE = (s) => s.replace(IN_LETTERE_DRIVE, (_, a, n) => `${a} ${LETTERE[
 // cifre («[Wheel of Time 03]» e' una saga col numero), e il canale in coda.
 const FIRMA_IN_TESTA = /^\s*\[[^\]\d]{1,16}\]\s*/;
 const CANALE_IN_CODA = /\s+@[\p{L}\p{N}_.-]+\s*$/u;
-export const senzaFirme = (s = "") => String(s).replace(FIRMA_IN_TESTA, "").replace(CANALE_IN_CODA, "").trim();
+// e i volumi dello stesso gruppo si scrivono «[ME] Kingdom [Volume] [61]
+// @MangaEstate»: la parola fra quadre e' il «Vol.», non un pezzo del nome
+// (la raccolta veniva «Kingdom [Volume]», e il volume un capitolo 61)
+const VOLUME_IN_QUADRE = /\s*\[\s*volume\s*\]\s*\[\s*(\d{1,4})\s*\]/i;
+export const senzaFirme = (s = "") =>
+  String(s).replace(FIRMA_IN_TESTA, "").replace(CANALE_IN_CODA, "").replace(VOLUME_IN_QUADRE, " Vol. $1").trim();
 
 // QUEL CHE RESTA TOLTA L'ETICHETTA E' IL TITOLO VERO, e nelle stesse
 // espressioni sta gia' catturato: dove il numero e la saga se ne vanno,

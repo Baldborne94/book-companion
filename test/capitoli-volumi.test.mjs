@@ -43,6 +43,9 @@ export default async (t) => {
   const s = sagaDalTitolo({ title: "[ME] Kingdom [760] @MangaEstate", fileName: "[ME] Kingdom [760] @MangaEstate.pdf", fileType: "pdf" });
   t.eq("all'import la raccolta e' Kingdom", s?.saga, "Kingdom");
   t.eq("all'import il posto e' il capitolo", s?.sagaOrder, 760);
+  // i volumi dello stesso gruppo: «[Volume] [61]» e' il volume 61, non un capitolo
+  t.eq("«[Volume] [61]» non e' un capitolo", capitoloDalNome("[ME] Kingdom [Volume] [61] @MangaEstate.pdf"), null);
+  t.eq("all'import «[Volume] [61]» e' Kingdom 61", JSON.stringify(sagaDalTitolo({ title: "[ME] Kingdom [Volume] [61] @MangaEstate", fileName: "[ME] Kingdom [Volume] [61] @MangaEstate.pdf", fileType: "pdf" })), JSON.stringify({ saga: "Kingdom", sagaOrder: 61, resto: null }));
   t.eq("una saga fra quadre col numero resta una saga", sagaDalTitolo({ title: "[Wheel of Time 03] The Dragon Reborn" })?.saga, "Wheel of Time");
 
   // --- la tavola da Wikipedia
