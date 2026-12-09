@@ -1,0 +1,97 @@
+<!-- Estratto di «List of Kingdom chapters», Wikipedia in inglese (CC BY-SA 4.0), letto il 9 dicembre 2026: i volumi 69, 70 e 81 e i capitoli non ancora in un volume, com'erano scritti. Serve a capitoli-volumi.test.mjs. -->
+
+==Volumes==
+{{Graphic novel list/header
+| Language=Japanese
+| SecondLanguage=English
+| LineColor=DCBCFF
+}}
+{{Graphic novel list
+| VolumeNumber  = 69
+| OriginalRelDate = July 19, 2023<ref name="vol69">{{cite web|url=http://books.shueisha.co.jp/items/contents.html?isbn=978-4-08-892747-3|script-title=ja:キングダム 69|publisher=[[Shueisha]]|access-date=June 28, 2023|language=Japanese|archive-date=June 7, 2023|archive-url=https://web.archive.org/web/20230607104943/http://books.shueisha.co.jp/items/contents.html?isbn=978-4-08-892747-3|url-status=live}}</ref>
+| OriginalISBN  = 978-4-08-892747-3
+| LicensedRelDate= —
+| LicensedISBN=
+| ChapterList   = 
+{{#invoke:list|ordered|start=747
+|{{nihongo|"The Boss' Words"|お頭の伝言|O Atama no Dengon}}
+|{{nihongo|"Ogiko's Intuition"|オギコの勘|Ogiko no Kan}}
+|{{nihongo|"Family"|家族|Kazoku}}
+|{{nihongo|"Kanki the Beheader"|首斬り桓騎|Kubikiri Kanki}}
+|{{nihongo|"A One Second Difference"|一秒の差|Ichi-byō no Sa}}
+|{{nihongo|"To the Sanctuary"|聖地へ|Seichi e}}
+}}
+| ChapterListCol2 = 
+{{#invoke:list|ordered|start=753
+|{{nihongo|"The Rear"|最後尾|Saigō}}
+|{{nihongo|"A Moment to Rejoice"|享楽の刻|Kyōraku no Koku}}
+|{{nihongo|"Fated Day"|それぞれの進路|Sorezore no Shinro}}
+|{{nihongo|"The Next Strategy"|次の戦略|Tsugi no Senryaku}}
+|{{nihongo|"Capital of the Three Jins"|新鄭|Shintei}}
+}}
+| Summary       = 
+}}
+{{Graphic novel list
+| VolumeNumber  = 70
+| OriginalRelDate = November 17, 2023<ref name="vol70">{{cite web|url=http://books.shueisha.co.jp/items/contents.html?isbn=978-4-08-892895-1|script-title=ja:キングダム 70|publisher=[[Shueisha]]|access-date=September 21, 2023|language=Japanese|archive-date=October 2, 2023|archive-url=https://web.archive.org/web/20231002064710/http://books.shueisha.co.jp/items/contents.html?isbn=978-4-08-892895-1|url-status=live}}</ref>
+| OriginalISBN  = 978-4-08-892895-1
+| LicensedRelDate= —
+| LicensedISBN=
+| ChapterList   = 
+{{#invoke:list|ordered|start=758
+|{{nihongo|"Trickery and Deception"|化かし合い|Bakashi Ai}}
+|{{nihongo|"The Paradoxical King"|歪な国王|Ibitsuna Kokuō}}
+|{{nihongo|"The Constant"|変わらないもの|Kawaranai Mono}}
+|{{nihongo|"Battle of Information"|情報戦|Jōhōsen}}
+|{{nihongo|"An Ordinary Legalist"|普通の法家|Futsū no Hōka}}
+|{{nihongo|"Another Goal"|他の目的|Hoka no Mokuteki}}
+}}
+| ChapterListCol2 = 
+{{#invoke:list|ordered|start=764
+|{{nihongo|"The Hidden Monster"|怪物|Kaibutsu}}
+|{{nihongo|"Battle of Shadows"|暗い戦い|Kurai Tatakai}}
+|{{nihongo|"Fellow Student and Friend"|同門の友|Dōmon no Tomo}}
+|{{nihongo|"Jouto Village"|城戸村|Jōto Mura}}
+|{{nihongo|"Their Promise"|二人の約束|Futari no Yakusoku}}
+}}
+| Summary       = 
+}}
+{{Graphic novel list
+| VolumeNumber  = 81
+| OriginalRelDate = November 18, 2026<ref name="vol81">{{cite web|url=http://books.shueisha.co.jp/items/contents.html?isbn=978-4-08-894449-4|script-title=ja:キングダム 81|publisher=[[Shueisha]]|access-date=September 17, 2026|language=Japanese}}</ref>
+| OriginalISBN  = 978-4-08-894449-4
+| LicensedRelDate= —
+| LicensedISBN=
+| ChapterList   = 
+{{#invoke:list|ordered|start=879
+|{{nihongo|"The Only Flaw"|唯一の欠点|Yuiitsu no Ketten}}
+|{{nihongo|"Brothers in Arms"|戦友|Sen'yū}}
+|{{nihongo|"The Gaku Ka's Flag"|楽華の旗|Rakuka no Hata}}
+|{{nihongo|"A Peerless General"|稀代の将軍|Kidai no Shōgun}}
+|{{nihongo|"Choose To Live"|生の選択|Sei no Sentaku}}
+|{{nihongo|"Remaining Manpower"|残存戦力|Zanson Senryoku}}
+}}
+| ChapterListCol2 = 
+{{#invoke:list|ordered|start=885
+|{{nihongo|"Everyone's Roles"|それぞれの役割|Sorezore no Yakuwari}}
+|{{nihongo|"The Decoy Soldiers"|囮の軍勢|Otori no Gunzei}}
+|{{nihongo|"The Flying Column, Annihilated"|壊滅の別働隊|Kaimetsu no Betsudōtai}}
+|{{nihongo|"War"|戦争|Sensō}}
+|{{nihongo|"A Forsaken Land"|見捨てられた地|Misuterareta Chi}}
+}}
+| Summary       = 
+}}
+{{Graphic novel list/footer}}
+
+===Chapters not yet published in volume format===
+These chapters have yet to be published in a {{Transliteration|ja|[[tankōbon]]}} volume. They were originally serialized in Japanese in issues of ''[[Weekly Young Jump]]'' from October 2026.
+
+{{#invoke:list|ordered|start=890
+|{{nihongo|"Disgrace"|辱め|Hazukashime}}
+|{{nihongo|"What Still Needs Protecting"|守られるべきもの|Mamorareru Beki Mono}}
+|{{nihongo|"A Mysterious Connection"|不思議な縁|Fushigi na En}}
+|{{nihongo|"The Final Aid"|最後の助け|Saigo no Tasuke}}
+|{{nihongo|"The Price of Negotiations"|交渉の代償|Kōshō no Daishō}}
+|{{nihongo|"The King of Qin's Eyes"|秦王の目|Shin'ō no Me}}
+|{{nihongo|"The Decisive Battleground"|決戦の地|Kessen no Chi}}
+}}

@@ -147,6 +147,10 @@ const PARTE_V = new RegExp(
 //      Senza la «c» ci vogliono due numeri col trattino («131-140»), e il
 //      posto e' l'ultimo capitolo: «c0-10» comincia da zero, che non vale.
 const CAPITOLI = /^(.+?)\s+(?:c(\d{1,4})|(\d{1,4}))-(\d{1,4})(?:\s*[(\[].*)?$/i;
+//    - «[ME] Kingdom [760] @MangaEstate»: il numero fra quadre IN CODA, senza
+//      niente dopo (le firme se ne sono gia' andate, `senzaFirme`). Fra
+//      quadre e' un posto e non un pezzo del titolo, anche in un PDF.
+const QUADRE_IN_CODA = /^(.+?)\s*\[\s*(\d{1,4}(?:[.,]\d)?)\s*\]$/;
 //    - «Volume 20 - Love Train»: il solo posto, la saga la dice un altro.
 const SOLO_VOLUME = new RegExp(`^(?:vol\\.?|volume)\\s*${NUMERO}(?:\\s*[-–—:]\\s*|\\s+)(\\D.+)$`, "i");
 //    - «The Sandman - The Deluxe Edition Book 02»: l'edizione non e' la
@@ -163,6 +167,14 @@ const LETTERE = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, 
 const IN_LETTERE_DRIVE = new RegExp(`\\b(book|part|volume|tome)\\s+(${Object.keys(LETTERE).join("|")})(?=-\\d{3,4}$)`, "i");
 const INCIFRE = (s) => s.replace(IN_LETTERE_DRIVE, (_, a, n) => `${a} ${LETTERE[n.toLowerCase()]}`);
 
+// LE FIRME DI CHI HA FATTO IL FILE NON SONO IL NOME (il lettore coi capitoli
+// di Kingdom, «[ME] Kingdom [760] @MangaEstate»: la raccolta veniva «[ME]
+// Kingdom» e il titolo «@MangaEstate»): il gruppo fra quadre in testa, senza
+// cifre («[Wheel of Time 03]» e' una saga col numero), e il canale in coda.
+const FIRMA_IN_TESTA = /^\s*\[[^\]\d]{1,16}\]\s*/;
+const CANALE_IN_CODA = /\s+@[\p{L}\p{N}_.-]+\s*$/u;
+export const senzaFirme = (s = "") => String(s).replace(FIRMA_IN_TESTA, "").replace(CANALE_IN_CODA, "").trim();
+
 // QUEL CHE RESTA TOLTA L'ETICHETTA E' IL TITOLO VERO, e nelle stesse
 // espressioni sta gia' catturato: dove il numero e la saga se ne vanno,
 // il gruppo rimasto e' il nome del romanzo. Si tiene perche' sullo
@@ -170,7 +182,7 @@ const INCIFRE = (s) => s.replace(IN_LETTERE_DRIVE, (_, a, n) => `${a} ${LETTERE[
 // [02]:…» e i sei volumi di una saga diventano indistinguibili — la
 // copertina il titolo ce l'ha stampato sopra, la didascalia no.
 function leggi(campo, { fumetto = false } = {}) {
-  const s = INCIFRE(DISTESO(String(campo || "").trim()));
+  const s = senzaFirme(INCIFRE(DISTESO(String(campo || "").trim())));
   if (!s) return null;
   let m = PARTE_V.exec(s);
   if (m) {
@@ -227,6 +239,11 @@ function leggi(campo, { fumetto = false } = {}) {
   if (m) {
     const saga = sagaBuona(m[1]);
     if (saga) return { saga, sagaOrder: numero(m[2] || m[3]), resto: null };
+  }
+  m = QUADRE_IN_CODA.exec(s);
+  if (m) {
+    const saga = sagaBuona(m[1]);
+    if (saga) return { saga, sagaOrder: numero(m[2]), resto: null };
   }
   m = SOLO_VOLUME.exec(s);
   if (m) return { saga: null, sagaOrder: numero(m[1]), resto: m[2] };
