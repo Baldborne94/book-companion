@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { senzaUnload } from "./scripts/senzaUnload.mjs";
 import { pluginKindle } from "./scripts/pluginKindle.mjs";
+import { tipiDelNas } from "./scripts/tipiDelNas.mjs";
 
 export default defineConfig({
   resolve: {
@@ -32,10 +33,22 @@ export default defineConfig({
       })}`
     ),
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // il motore dei PDF esce come «.mjs», che nginx del NAS non conosce
+        // (`scripts/tipiDelNas.mjs`): come «.js» parte, e l'indirizzo nuovo
+        // toglie dalla cache del service worker la copia col tipo sbagliato
+        assetFileNames: (a) =>
+          /\.mjs$/i.test(a.names?.[0] || a.name || "") ? "assets/[name]-[hash].js" : "assets/[name]-[hash][extname]",
+      },
+    },
+  },
   plugins: [
     react(),
     senzaUnload(),
     pluginKindle(),
+    tipiDelNas(),
     VitePWA({
       registerType: "prompt",
       manifest: false,
