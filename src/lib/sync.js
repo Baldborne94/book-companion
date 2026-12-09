@@ -14,7 +14,7 @@ import {
 import {
   loadBooks, saveBooks, getProgress, setProgress, getStatus, setStatus,
   getUpdatedAt, touchBook, getTombstones, clearTombstones, getLastOpened,
-  getStarted, getFinished, setDates, getSchedaAt, posaScheda, getLetturaAt, posaLettura,
+  getStarted, getFinished, setDates, getSchedaAt, posaScheda, getLetturaAt, posaLettura, versoDelLibro,
 } from "./library.js";
 import {
   getCfi, setCfi, removeAnnotations, setJump,
@@ -901,16 +901,24 @@ export async function togliFileDalCloud(book) {
 // un tocco: il CBZ prende il suo posto qui. I nomi delle pagine restano,
 // quindi anche l'ordine e il segno di lettura. Torna quel che cambia nella
 // scheda.
+// E UN PDF DI FUMETTI (`pdfInCbz.js`): le pagine nello stesso ordine, i JPG
+// com'erano dove si puo', e un manga si porta dietro il verso.
+// `onProgress` riceve anche quante pagine sono uscite intatte (`intatte`).
 export async function convertiLibroInCbz(book, { onProgress } = {}) {
-  const { convertiInCbz } = await import("./archivioFumetto.js");
   const { improntaDi } = await import("./importBook.js");
-  const { formatoDaByte } = await import("./fumetto.js");
+  const { cheArchivio } = await import("./fumetto.js");
   const { pianoConversione } = await import("./convertiCbr.js");
   const qui = await getFile(book.id).catch(() => null);
-  const piano = pianoConversione({ qui: qui ? formatoDaByte(new Uint8Array(await qui.slice(0, 8).arrayBuffer())) : null });
+  const formato = qui ? cheArchivio(new Uint8Array(await qui.slice(0, 8).arrayBuffer())).formato || null : null;
+  const piano = pianoConversione({ qui: formato });
   if (!piano) throw new Error("il file di questo libro non c'è su questo dispositivo");
   let cbz = qui;
-  if (piano.converti) {
+  if (piano.converti && formato === "pdf") {
+    const { pdfInCbz } = await import("./pdfInCbz.js");
+    cbz = (await pdfInCbz(qui, { manga: versoDelLibro({ ...book, fileType: "cbz" }) === "rtl", onProgress })).cbz;
+    await putFile(book.id, cbz);
+  } else if (piano.converti) {
+    const { convertiInCbz } = await import("./archivioFumetto.js");
     cbz = await convertiInCbz({ blob: qui }, { onProgress });
     await putFile(book.id, cbz);
   }

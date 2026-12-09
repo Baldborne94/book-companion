@@ -1,6 +1,6 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
-import { getProgress, getStatus, setStatus, combacia, vistaValida, scriviVista, timbraScheda, scaffaleVuoto, TIPI, delTipo, tipiDi, tipoDi, tipiPresenti } from "../lib/library.js";
+import { getProgress, getStatus, setStatus, combacia, vistaValida, scriviVista, timbraScheda, scaffaleVuoto, TIPI, delTipo, tipiDi, tipoDi, tipiPresenti, pdfDiFumetti } from "../lib/library.js";
 import { disponi, aEtichette, criterioVoto, criterioStato, altezzaStimata, ALTEZZA_SCHEDA, COLONNA_CSS, SPAZIO_COLONNE, SPAZIO_RIGHE, inRaccolte, copertinaDi, contoRaccolta, nellOrdineScelto } from "../lib/ripiani.js";
 import { leggiPreferite, scriviPreferite, preferiteVive, segnaPreferita, puoEssereFavorita, ePreferito } from "../lib/raccoltePreferite.js";
 import { GUAI, grave, esamina, fattiDaEpub } from "../lib/visita.js";
@@ -21,7 +21,7 @@ import { fmtGoogle } from "../lib/bytes.js";
 import { hddPossibile } from "../lib/hdd.js";
 import { fraseLingue, nomeLingua } from "../lib/lingue.js";
 import { eFumetto } from "../lib/fumetto.js";
-import { fraseDelPasso, fraseImport } from "../lib/convertiCbr.js";
+import { fraseDelPasso, fraseImport, formatiDi } from "../lib/convertiCbr.js";
 import { senzaCopertina, copertineDaDove, fraseCopertineAltrove, copertineDaRifare } from "../lib/copertina.js";
 import { aMano } from "../lib/copertinaGrande.js";
 import { spartisciQui } from "../lib/spazio.js";
@@ -2108,7 +2108,7 @@ export default function Library({
         return fatta;
       })().catch((e) => ({ guaio: e?.message || "il disco non ha risposto" }));
       segnaTempo(vocePerTempo({ cosa: "disco", t0, tappe: [["elenco", tElenco], ["abbina", tControllo], ["resto", performance.now()]], n: file.length }));
-      setDisco({ rapporto, casa, tolti: new Set(), lavori: lavoriDalDisco(rapporto, { haCopertina: (id) => !senza.has(id) }), convertiti, daParte, copia });
+      setDisco({ rapporto, casa, tolti: new Set(), lavori: lavoriDalDisco(rapporto, { haCopertina: (id) => !senza.has(id), pdfDiFumetti: pdfDiFumetti(booksRef.current) }), convertiti, daParte, copia });
     } catch (err) {
       setDisco(null);
       notify(err?.message || "Il disco non ha risposto");
@@ -3744,8 +3744,8 @@ export default function Library({
                       </button>
                     )}
                     {/* QUEL CHE SI FA COI FILE DEL DISCO: le copertine che
-                        mancano e i CBR delle schede che stanno solo lì
-                        (`lavoriDalDisco`) */}
+                        mancano e i CBR (e i PDF dei fumetti) delle schede che
+                        stanno solo lì (`lavoriDalDisco`) */}
                     {disco.lavori?.copertine.length > 0 && (
                       <button
                         onClick={copertinando?.da === "disco" ? () => { filoCopertine.current = null; setCopertinando(null); } : () => copertineDalDisco(disco.lavori.copertine)}
@@ -3768,9 +3768,12 @@ export default function Library({
                           }}
                           style={{ minHeight: 44, padding: "7px 16px", borderRadius: R.piccolo, border: `1px solid ${C.accent}88`, color: C.accent, fontSize: F.nota }}
                         >
-                          {`🔁 Converti in CBZ ${disco.lavori.cbr.length === 1 ? "il CBR" : `i ${disco.lavori.cbr.length} CBR`} del disco`}
+                          {`🔁 Converti in CBZ ${disco.lavori.cbr.length === 1 ? `il ${formatiDi(disco.lavori.cbr)}` : `i ${disco.lavori.cbr.length} ${formatiDi(disco.lavori.cbr)}`} del disco`}
                         </button>
-                        <span style={{ flexBasis: "100%", fontSize: F.piccolo }}>Il CBZ va nella cartella della sua saga; il CBR si toglie solo quando il CBZ è scritto col peso giusto e si apre.</span>
+                        <span style={{ flexBasis: "100%", fontSize: F.piccolo }}>
+                          {`Il CBZ va nella cartella della sua saga; ${formatiDi(disco.lavori.cbr) === "file" ? "l'originale" : `il ${formatiDi(disco.lavori.cbr)}`} si toglie solo quando il CBZ è scritto col peso giusto e si apre.`}
+                          {formatiDi(disco.lavori.cbr) !== "CBR" ? " Di un PDF le pagine che sono un'immagine restano com'erano, le altre si ridisegnano." : ""}
+                        </span>
                       </span>
                     )}
                     {/* la cartella «CBR convertiti» di quel giorno: via i CBR

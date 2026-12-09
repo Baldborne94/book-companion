@@ -77,7 +77,7 @@ import { urlNas, daPrendereSulNas, prendiDalNas, fraseNas, daGuardareDaSolo, gua
 import SezioneHardcover from "./components/SezioneHardcover.jsx";
 import { EVENTO as EVENTO_CHIAVI } from "./lib/chiaviInViaggio.js";
 import { CAMBIATE as IMMAGINI_STANZA_CAMBIATE } from "./lib/immaginiStanza.js";
-import { cbrDaConvertire, convertiTutti, resocontoConversioni, ricordaLavoro, lavoroSospeso, dimenticaLavoro, restantiDelLavoro } from "./lib/convertiCbr.js";
+import { cbrDaConvertire, convertiTutti, resocontoConversioni, ricordaLavoro, lavoroSospeso, dimenticaLavoro, restantiDelLavoro, formatiDi } from "./lib/convertiCbr.js";
 import BarraLavoro from "./components/BarraLavoro.jsx";
 import { spiegaSync, schedaDiversa, eDiRete } from "./lib/syncCore.js";
 import { useViewport } from "./lib/viewport.js";
@@ -1404,10 +1404,17 @@ export default function App() {
   async function handleConvertiCbr(id, onProgress) {
     const b = loadBooks().find((x) => x.id === id);
     if (!b) return false;
+    let ultimo = null;
     try {
-      applicaConversione(id, await convertiLibroInCbz(b, { onProgress }));
+      applicaConversione(id, await convertiLibroInCbz(b, { onProgress: (p) => onProgress?.((ultimo = p)) }));
       setLocalIds(await localFileIds());
-      notify(`«${b.title}» è un CBZ: da adesso si apre a pezzi, senza scaricarlo intero ✓`);
+      // un PDF dice quante pagine sono uscite com'erano (`intatte`)
+      const d = ultimo?.intatte != null ? ultimo.misura - ultimo.intatte : null;
+      notify(
+        d == null
+          ? `«${b.title}» è un CBZ: da adesso si apre a pezzi, senza scaricarlo intero ✓`
+          : `«${b.title}» è un CBZ: ${ultimo.intatte} ${ultimo.intatte === 1 ? "pagina com'era" : "pagine com'erano"}${d ? `, ${d} ridisegnate` : ""} ✓`
+      );
       return true;
     } catch (e) {
       notify(`La conversione non è riuscita: ${e?.message || e}`);
@@ -1711,22 +1718,28 @@ export default function App() {
     if (filoLavoro.current || !voci.length) return;
     const mio = {};
     filoLavoro.current = mio;
-    setLavoro({ i: 0, totale: voci.length, titolo: voci[0].libro.title, passo: null, da: "disco" });
+    const cosa = formatiDi(voci);
+    setLavoro({ i: 0, totale: voci.length, titolo: voci[0].libro.title, passo: null, da: "disco", cosa });
     try {
       const { convertiSulDisco, fraseConvertitiDisco } = await import("./lib/disco.js");
       const { convertiInCbz, apriFumetto } = await import("./lib/archivioFumetto.js");
-      const { formatoDaByte } = await import("./lib/fumetto.js");
+      const { formatoDaByte, cheArchivio } = await import("./lib/fumetto.js");
       const { copertinaOriginale } = await import("./lib/copertina.js");
       const { improntaDi } = await import("./lib/importBook.js");
       const { getCover, putCover } = await import("./lib/bookStore.js");
       const esito = await convertiSulDisco(voci, {
         radice,
         eZip: async (f) => formatoDaByte(new Uint8Array(await f.slice(0, 8).arrayBuffer())) === "cbz",
-        converti: (f, onProgress) => convertiInCbz({ blob: f }, { onProgress }),
+        // un PDF di fumetti (`pdfInCbz`): i JPG com'erano, e un manga col suo verso
+        converti: async (f, onProgress, v) => {
+          if (cheArchivio(new Uint8Array(await f.slice(0, 8).arrayBuffer())).formato !== "pdf") return convertiInCbz({ blob: f }, { onProgress });
+          const { pdfInCbz } = await import("./lib/pdfInCbz.js");
+          return pdfInCbz(f, { manga: versoDelLibro({ ...v.libro, fileType: "cbz" }, loadBooks()) === "rtl", onProgress, vivo: () => filoLavoro.current === mio });
+        },
         // il CBR si toglie solo se il CBZ scritto sul disco si apre davvero
         apre: async (f) => ((await apriFumetto(f))?.pagine?.length || 0) > 0,
         vivo: () => filoLavoro.current === mio,
-        onProgress: (p) => filoLavoro.current === mio && setLavoro({ ...p, da: "disco" }),
+        onProgress: (p) => filoLavoro.current === mio && setLavoro({ ...p, da: "disco", cosa }),
       });
       for (const c of esito.convertiti) {
         const impronta = await improntaDi(c.cbz).catch(() => undefined);

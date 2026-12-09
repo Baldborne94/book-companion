@@ -12,6 +12,7 @@ import {
   annoFinito,
   segnaAnnoFine,
   tipiDi,
+  pdfDiFumetti,
 } from "../lib/library.js";
 import { eFumetto } from "../lib/fumetto.js";
 import { SENZA } from "../lib/segnaposto.js";
@@ -121,6 +122,11 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
   // ha deciso, perche' un automatismo muto non si puo' correggere
   const [tipo, setTipo] = useState(book.tipo || null);
   const tipoDeciso = useMemo(() => tipiDi(books.some((b) => b.id === book.id) ? books : [...books, book]).get(book.id), [books, book]);
+  // col tipo appena toccato, non ancora salvato: segnato manga, il tasto c'e'
+  const pdfDaFumetto = useMemo(() => {
+    const qui = { ...book, tipo: tipo === "libri" ? null : tipo };
+    return pdfDiFumetti([...books.filter((b) => b.id !== book.id), qui])(qui);
+  }, [books, book, tipo]);
   const [status, setStatusState] = useState(getStatus(book.id));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confermaEbook, setConfermaEbook] = useState(false);
@@ -453,6 +459,8 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
   async function convertiQui() {
     if (convertendo || !onConvertiCbr) return;
     setConvertendo({});
+    // il tipo scelto qui decide il verso del CBZ: si scrive prima
+    if (book.fileType === "pdf") onSaveMeta(metaEditata());
     try {
       if (await onConvertiCbr(book.id, setConvertendo)) setPesoQui((await getFile(book.id).catch(() => null))?.size || 0);
     } finally {
@@ -734,7 +742,7 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
                 manga»): un manga fantasy e' fantasy nel genere e manga qui.
                 Solo sui fumetti, perche' un ePub e' un libro e basta; e
                 sulle schede senza file, che un formato non ce l'hanno. */}
-            {(eFumetto(book) || book.fileType === SENZA) && (
+            {(eFumetto(book) || book.fileType === SENZA || book.fileType === "pdf") && (
               <div style={{ marginBottom: 10 }}>
                 <span style={{ display: "block", fontSize: F.minuscolo, color: C.muted, marginBottom: 3 }}>Tipo</span>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -766,7 +774,9 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
                 </div>
                 {!tipo && (
                   <span style={{ display: "block", fontSize: F.minuscolo, color: C.muted, marginTop: 3 }}>
-                    {!eFumetto(book)
+                    {book.fileType === "pdf"
+                      ? "Un PDF di fumetti o manga, segnato qui, si converte in CBZ."
+                      : !eFumetto(book)
                       ? "Segnane uno come fumetto o manga: gli altri volumi senza file della saga seguono."
                       : tipoDeciso === "manga"
                         ? "Riconosciuto come manga. Segnane uno: gli altri volumi della saga seguono."
@@ -1091,7 +1101,7 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
           {/* TOGLIERE L'EBOOK NON È ELIMINARE IL LIBRO, e le due cose stanno
               vicine perché è lì che uno le cerca — ma dicono per intero cosa
               se ne va e cosa resta, che è l'unica differenza che conta. */}
-          {book.fileType === "cbr" && onConvertiCbr && pesoQui > 0 && (
+          {(book.fileType === "cbr" || pdfDaFumetto) && onConvertiCbr && pesoQui > 0 && (
             <>
               <button
                 onClick={convertiQui}
@@ -1110,7 +1120,9 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
                 {convertendo ? fraseDelPasso(convertendo) : "🔁 Converti in CBZ"}
               </button>
               <span style={{ fontSize: F.piccolo, color: C.muted }}>
-                Un CBZ si apre senza caricare il volume intero. Stesse pagine, stesso segno.
+                {pdfDaFumetto
+                  ? "Un CBZ si apre col lettore dei fumetti (da destra, se è un manga) e va al Kindle in una copia leggera. Stesse pagine, stesso segno: le pagine che sono un'immagine restano com'erano."
+                  : "Un CBZ si apre senza caricare il volume intero. Stesse pagine, stesso segno."}
               </span>
             </>
           )}
