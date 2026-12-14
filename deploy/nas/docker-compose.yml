@@ -41,9 +41,10 @@ services:
       - tailscale
     restart: unless-stopped
 
-  # IL KINDLE DALLA RETE DI CASA: KOReader sul Kindle sbloccato non entra in
-  # Tailscale, e legge il catalogo che l'app scrive (`_Kindle`) da
-  # http://<NAS>:8099/. La stessa immagine dell'app, che ha gia' il server
+  # IL KINDLE DALLA RETE DI CASA: KOReader sul Kindle sbloccato legge il
+  # catalogo che l'app scrive (`_Kindle`) da http://<NAS>:8099/. Fuori casa,
+  # col Kindle in Tailscale, la stessa porta la pubblica il Tailscale qui sopra
+  # (`serve.json`, verso la 8099 dell'app, lo stesso server). La stessa immagine dell'app, che ha gia' il server
   # della 8099 (nginx.conf: solo catalogo e libri, solo GET), con la
   # Biblioteca in SOLA LETTURA anche sul disco. Un servizio a se': se la porta
   # fosse occupata si ferma lui, non l'app. Un'altra porta: KINDLE_PORTA nel .env.

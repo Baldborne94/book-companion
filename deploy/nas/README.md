@@ -98,6 +98,20 @@ KOReader e l'app si passano il punto di lettura attraverso il NAS, sulla stessa 
 - Vale per i libri che il Kindle ha preso dal catalogo: l'app li riconosce dall'impronta del file, che calcola quando guarda il NAS. Il punto viaggia quando l'app sincronizza.
 - Le tabelle (`kosync_*`) le mette `supabase/schema.sql`, che il NAS riapplica a ogni avvio: dopo l'aggiornamento non c'è niente da fare a mano.
 
+### Il Kindle fuori casa, con Tailscale
+
+La porta 8099 è anche nella rete Tailscale: il Tailscale del NAS la pubblica su `http://book-companion.<rete>.ts.net:8099` (`serve.json`), in chiaro come in casa, perché la rete Tailscale è già cifrata. Il Kindle ci arriva se anche lui è in Tailscale. Catalogo, punto di lettura, plugin e dizionari passano tutti da lì: basta cambiare un indirizzo.
+
+Sul Kindle sbloccato, con KUAL (provato da altri sui Paperwhite; KOReader non lo vede da solo perché il kernel del Kindle di solito non ha il TUN, e Tailscale gira «in userspace» con un proxy):
+
+1. Nella console di Tailscale (**Settings → Keys**) crea una chiave di accesso (*auth key*).
+2. Sul computer scarica [tailscale_kual](https://github.com/mitanshu7/tailscale_kual), scrivi la chiave nel file `tailscale/bin/auth.key`, collega il Kindle e copia la cartella `tailscale` dentro `extensions/` del Kindle.
+3. Sul Kindle, col wifi acceso: KUAL → **Tailscale** → **Install / Update Binaries**, poi **Start Tailscaled** in modalità proxy, qualche secondo di attesa, e **Start Tailscale**. Il Kindle compare nella console di Tailscale: lì, su di lui, **Disable key expiry**.
+4. In KOReader: menu in alto → ⚙ → **Rete** → tieni premuto **Proxy HTTP**, scrivi `http://localhost:1055` e accendilo. Vale per tutto KOReader, anche per il plugin dell'app.
+5. Cambia l'indirizzo di casa con quello di Tailscale nel **Catalogo OPDS** e nel **Server sincronizzazione personalizzato**. L'indirizzo esatto lo dice l'app aperta dal NAS: **Impostazioni → Il Kindle**.
+
+Con il proxy acceso Tailscale serve anche in casa: se lo spegni, spegni anche il proxy in KOReader (o rimetti l'indirizzo di casa). Dopo un riavvio del Kindle Tailscale si riaccende da KUAL. I nomi dei comandi di KUAL e la porta del proxy sono quelli del README di tailscale_kual: se una versione nuova li cambia, vale il suo README.
+
 ### Evidenziazioni, parole e tempo letto dal Kindle
 
 Le evidenziazioni che fai sul Kindle, le parole che ci cerchi nel dizionario e il tempo che ci passi a leggere arrivano nell'app: le evidenziazioni nel libro (con la loro nota e il colore), le parole nel **Quaderno**, con la frase in cui le hai trovate. Una strada sola: dal Kindle all'app.

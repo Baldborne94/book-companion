@@ -21,6 +21,22 @@
 //   piu' nuovo della lettura di qui (l'ora la mette il database), una volta
 //   per punto e per dispositivo; il punto dell'app si manda dopo la lettura.
 
+// IL KINDLE ANCHE FUORI CASA (chiesto dal lettore: «sì, prova Tailscale, ho
+// un Paperwhite»). La porta 8099 e' quella di casa, ma il Tailscale del NAS
+// la pubblica anche nella rete Tailscale (`deploy/nas/serve.json`, in chiaro
+// come in casa: la rete Tailscale e' gia' cifrata). Il Kindle con Tailscale
+// ci arriva dal proxy di tailscaled, che risolve il nome `.ts.net`: l'app
+// servita dal NAS conosce quel nome, e' quello da cui e' arrivata.
+const PORTA_KINDLE = 8099;
+export function kindleDaFuori(origine = globalThis.location?.origin) {
+  try {
+    const host = new URL(origine).hostname;
+    return /\.ts\.net$/.test(host) ? `http://${host}:${PORTA_KINDLE}` : null;
+  } catch {
+    return null;
+  }
+}
+
 // --- md5 (KOReader lo usa per l'impronta; il browser non lo ha) ---
 
 const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0);
