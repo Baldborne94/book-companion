@@ -8,9 +8,10 @@ import http from "node:http";
 // `sola`: un NAS di prima, che non lascia scrivere (405)
 // `nas.lento`: i millisecondi che ogni elenco di cartella aspetta (un NAS
 // occupato, che tiene lungo il giro che lo guarda)
+// `nas.goccia`: { byte, ms }, un file intero mandato a pezzi lenti
 export function avviaNas(porta, { file = {}, radice = "/libri/", sola = false } = {}) {
   const viste = [];
-  const stato = { lento: 0 };
+  const stato = { lento: 0, goccia: null };
   const cors = (req) => ({
     "access-control-allow-origin": req.headers.origin || "*",
     "access-control-allow-headers": "Range, Accept, Destination, Overwrite",
@@ -83,7 +84,18 @@ export function avviaNas(porta, { file = {}, radice = "/libri/", sola = false } 
       return res.end(b.subarray(da, a + 1));
     }
     res.writeHead(200, { ...cors(req), "content-type": "application/octet-stream", "accept-ranges": "bytes", "content-length": b.length });
-    res.end(b);
+    if (!stato.goccia) return res.end(b);
+    // un NAS lontano (fuori casa, dietro Tailscale): il file intero arriva a gocce
+    const { byte, ms } = stato.goccia;
+    let da = 0;
+    const manda = () => {
+      if (res.destroyed) return;
+      res.write(b.subarray(da, da + byte));
+      da += byte;
+      if (da >= b.length) res.end();
+      else setTimeout(manda, ms);
+    };
+    manda();
   });
   return new Promise((ok) =>
     server.listen(porta, () =>
@@ -91,6 +103,9 @@ export function avviaNas(porta, { file = {}, radice = "/libri/", sola = false } 
         viste,
         set lento(ms) {
           stato.lento = ms;
+        },
+        set goccia(g) {
+          stato.goccia = g;
         },
         chiudi: () => new Promise((fatto) => (server.closeAllConnections?.(), server.close(fatto))),
       })

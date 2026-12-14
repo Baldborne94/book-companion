@@ -1191,6 +1191,48 @@ const SCENE = [
     },
   },
   {
+    // «Come mai non mi apre il fumetto?» (il lettore, con la foto di «⬇ Prendo
+    // «Seed of Destruction» dal NAS…»): un volume grosso da un NAS lontano
+    // scende per minuti, e l'avviso se ne andava dopo 4 secondi lasciando il
+    // silenzio; un secondo tocco non faceva niente. Lo scaricamento si vede
+    // finche' dura, col suo conto, e il secondo tocco lo dice.
+    nome: "un fumetto grosso preso dal NAS lontano dice a che punto e' finche' scende, e poi si apre",
+    async fai({ browser }) {
+      const nas = await avviaNas(PORTA_NAS, { file: { "book-companion/Fumetti/Hellboy/Seed of Destruction.cbz": await fumettoGrosso(4) } });
+      try {
+        const libri = [{ id: "sod", title: "Seed of Destruction", author: "Mike Mignola", fileType: "cbz", fileTolto: true, addedAt: 1 }];
+        const d = await dispositivo(browser, { misura: TABLET, prima: `localStorage.getItem("bc_books") || (localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(libri))}), localStorage.setItem("bc_status_sod", "reading"), localStorage.setItem("bc_prog_sod", "0.3"));` });
+        const { p } = d;
+        await p.goto(URL_APP);
+        await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+        await p.getByRole("textbox", { name: "Indirizzo del NAS" }).fill(`http://localhost:${PORTA_NAS}/libri`);
+        await p.getByRole("button", { name: "Salva e prova" }).click();
+        await finche(() => testoAvviso(p, /^Il NAS risponde/), 8000, "il NAS non risponde dalle Impostazioni");
+        await p.getByRole("button", { name: "🔍 Guarda cosa c'è sul NAS" }).click();
+        await finche(() => testoAvviso(p, /un libro della biblioteca ha il file sul NAS/), 8000, "il controllo del NAS non trova il libro");
+        nas.goccia = { byte: 256 * 1024, ms: 400 };
+        await p.goto(URL_APP);
+        await p.getByRole("button", { name: /Riprendi/ }).first().click();
+        const stato = p.getByRole("status").filter({ hasText: "Seed of Destruction" });
+        await stato.waitFor({ timeout: 5000 }).catch(() => {
+          throw new Error("lo scaricamento dal NAS non si vede nella barra dei lavori");
+        });
+        await p.waitForTimeout(5500);
+        const dopo = (await stato.innerText().catch(() => "")).replace(/\s+/g, " ");
+        if (!/ [1-9][\d.]* (MB|GB) di /.test(dopo)) throw new Error(`a scaricamento in corso la barra non dice a che punto e': «${dopo}»`);
+        await p.getByRole("button", { name: /Riprendi/ }).first().click();
+        const ancora = await finche(() => testoAvviso(p, /Sto già prendendo/), 3000, "il secondo tocco non dice niente");
+        await finche(() => p.locator("img[data-pagina]").count(), 40000, "il fumetto preso dal NAS non si apre");
+        if (await stato.count()) throw new Error("la barra dello scaricamento resta dopo l'apertura");
+        const richieste = nas.viste.filter((v) => v.startsWith("GET") && v.endsWith(".cbz")).length;
+        if (richieste !== 1) throw new Error(`il secondo tocco ha chiesto di nuovo il file: ${richieste} richieste`);
+        return { guasti: d.guasti, nota: `«${dopo}» · «${ancora}»` };
+      } finally {
+        await nas.chiudi();
+      }
+    },
+  },
+  {
     // I FUMETTI ADATTI AL KINDLE (chiesto dal lettore): sul NAS un CBZ con
     // una tavola grande a colori coi bordi bianchi, una piccola e una rotta,
     // e un CBR. Dalle Impostazioni «Prepara i fumetti per il Kindle»: le

@@ -2449,22 +2449,43 @@ export default function App() {
   // dalla porta di sempre, nella sua scheda, e si apre appena e' qui
   // (`apriPresto`, con un tetto: un'importazione andata storta non lascia
   // un libro in attesa di aprirsi per sempre)
+  // Lo scaricamento si vede nella barra dei lavori col suo conto finche'
+  // dura, e si ferma da li' (un omnibus da un NAS lontano scende per minuti:
+  // con l'avviso di pochi secondi sembrava che il libro non si aprisse, e un
+  // secondo tocco non diceva niente: «Come mai non mi apre il fumetto?»)
   const [apriPresto, setApriPresto] = useState(null);
+  const [scende, setScende] = useState(null);
   const nasInCorso = useRef(null);
   async function prendiDalNasEApri(b, base, voce) {
-    if (nasInCorso.current) return;
-    nasInCorso.current = b.id;
+    if (nasInCorso.current) {
+      const s = nasInCorso.current;
+      notify(`Sto già prendendo «${s.titolo}» dal NAS: lo apro appena è qui`);
+      return;
+    }
+    const ctl = new AbortController();
+    nasInCorso.current = { id: b.id, titolo: b.title, ctl };
+    setScende({ titolo: b.title, ricevuti: 0, totale: voce.byte || 0 });
     notify(`⬇ Prendo «${b.title}» dal NAS…`);
+    let ultimo = 0;
     try {
-      const file = await prendiDalNas(base, voce);
+      const file = await prendiDalNas(base, voce, {
+        segnale: ctl.signal,
+        onByte: (ricevuti, totale) => {
+          const ora = Date.now();
+          if (ora - ultimo < 250 && ricevuti < totale) return;
+          ultimo = ora;
+          setScende({ titolo: b.title, ricevuti, totale });
+        },
+      });
       setApriPresto(b.id);
       setTimeout(() => setApriPresto((p) => (p === b.id ? null : p)), APRI_DAL_NAS_ENTRO);
       daFuori([file], b.id);
     } catch (e) {
       notify(fraseNas(e));
-      setOpenId(b.id);
+      if (e?.motivo !== "fermato") setOpenId(b.id);
     } finally {
       nasInCorso.current = null;
+      setScende(null);
     }
   }
   useEffect(() => {
@@ -2888,8 +2909,10 @@ export default function App() {
         )}
       </main>
       </div>
-      {(lavoro || importo || hdd || lex || fan || imm || ill || wikt || completa || restanti.length > 0) && (
+      {(lavoro || importo || hdd || scende || lex || fan || imm || ill || wikt || completa || restanti.length > 0) && (
         <BarraLavoro
+          scende={scende}
+          onFermaScende={() => nasInCorso.current?.ctl.abort()}
           completa={completa}
           onFermaCompleta={() => {
             filoCompleta.current = null;
