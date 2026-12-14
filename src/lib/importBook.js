@@ -42,6 +42,10 @@ async function enrichEpub(meta, file) {
   const { default: ePub } = await import("epubjs");
   const buffer = await file.arrayBuffer();
   const book = ePub();
+  // L'import usa solo metadati e copertina. Un indice mancante lascerebbe
+  // book.ready in attesa per sempre. Il reader usa una propria istanza.
+  const loadNavigation = book.loadNavigation.bind(book);
+  book.loadNavigation = () => loadNavigation({});
   try {
     await book.open(buffer);
     // epub.js continua a caricare la navigazione anche dopo i metadati.
