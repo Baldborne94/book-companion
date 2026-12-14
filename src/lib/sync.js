@@ -19,15 +19,20 @@ const PREFS_UPD_KEY = "bc_prefs_upd";
 export const getLastSync = () => parseInt(localStorage.getItem(LAST_SYNC_KEY), 10) || 0;
 export const touchPrefs = () => localStorage.setItem(PREFS_UPD_KEY, String(Date.now()));
 
-const uploaded = () => {
+const uploaded = (key) => {
   try {
-    return new Set(JSON.parse(localStorage.getItem(UPLOADED_KEY)) || []);
+    return new Set(JSON.parse(localStorage.getItem(key)) || []);
   } catch {
     return new Set();
   }
 };
-const markUploaded = (id) =>
-  localStorage.setItem(UPLOADED_KEY, JSON.stringify([...uploaded(), id]));
+const uploadedKey = (uid) => UPLOADED_KEY + ":" + uid;
+const markUploaded = (uid, id) => {
+  const key = uploadedKey(uid);
+  const files = uploaded(key);
+  files.add(id);
+  localStorage.setItem(key, JSON.stringify([...files]));
+};
 
 const filePath = (uid, book) => `${uid}/${book.id}.${book.fileType || "epub"}`;
 const coverPath = (uid, id) => `${uid}/${id}.cover`;
@@ -189,24 +194,26 @@ export async function syncNow({ onProgress } = {}) {
   }
   if (!degraded) localStorage.setItem(REPUSH_KEY, "done");
 
-  const already = uploaded();
+  const already = new Set([...uploaded(UPLOADED_KEY), ...uploaded(uploadedKey(uid))]);
   const localFiles = new Set(await listFileIds());
-  for (const row of push) {
-    if (row.deleted || already.has(row.id)) continue;
-    const book = books.find((b) => b.id === row.id);
-    if (!book || !localFiles.has(row.id)) continue;
-    const blob = await getFile(row.id);
+  const deleted = new Set([...removeLocal, ...push.filter((row) => row.deleted).map((row) => row.id)]);
+  // Il file può essere ancora da inviare anche se i metadati sono già sincronizzati.
+  for (const book of books) {
+    if (deleted.has(book.id) || already.has(book.id) || !localFiles.has(book.id)) continue;
+    const blob = await getFile(book.id);
     if (!blob) continue;
     say(`Carico «${book.title}»…`);
     const { error: sErr } = await sb.storage
       .from(BUCKET)
       .upload(filePath(uid, book), blob, { upsert: true, contentType: blob.type || undefined });
     if (sErr && sErr.statusCode !== "409") throw sErr;
-    const cover = await getCover(row.id);
+    const cover = await getCover(book.id);
     if (cover) {
-      await sb.storage.from(BUCKET).upload(coverPath(uid, row.id), cover, { upsert: true });
+      const { error: coverError } = await sb.storage.from(BUCKET)
+        .upload(coverPath(uid, book.id), cover, { upsert: true });
+      if (coverError && coverError.statusCode !== "409") throw coverError;
     }
-    markUploaded(row.id);
+    markUploaded(uid, book.id);
   }
 
   if (pull.length || removeLocal.length) say("Ricevo le novità…");
@@ -263,6 +270,7 @@ export async function ensureLocalFile(book) {
   const { data, error } = await sb.storage.from(BUCKET).download(filePath(session.user.id, book));
   if (error || !data) return null;
   await putFile(book.id, data);
+  markUploaded(session.user.id, book.id);
   return data;
 }
 
