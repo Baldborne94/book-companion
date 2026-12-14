@@ -159,6 +159,8 @@ export function fraseNas(guasto) {
   if (m === "server") return "Il NAS ha risposto con un guasto: riprova fra poco.";
   if (m === "senzaCasa") return "Il NAS risponde, ma qui dentro non c'è la cartella «book-companion»: scrivi l'indirizzo di quella che la contiene, o il suo.";
   if (m === "tagliato") return "Il file è arrivato dal NAS a metà: riprova.";
+  if (m === "fermo") return "Il NAS ha smesso di mandare il file: controlla la rete (fuori casa, Tailscale) e riprova.";
+  if (m === "fermato") return "Fermato: il libro non è sceso dal NAS.";
   return "Il NAS non ha risposto come doveva.";
 }
 
@@ -242,21 +244,75 @@ const TIPI = { epub: "application/epub+zip", pdf: "application/pdf", cbz: "appli
 // UN LIBRO SCENDE DAL NAS come un file scelto dal lettore: un `File` col suo
 // nome, che entra dalla porta di sempre. Un peso diverso da quello del
 // controllo vuol dire un file cambiato o tagliato a meta': non entra.
-export async function prendiDalNas(base, voce, { chiedi = globalThis.fetch, FileCtor = globalThis.File, permessi } = {}) {
+// Si legge a pezzi e si dice a che punto e' (`onByte`: un omnibus da un NAS
+// lontano scende per minuti, e in silenzio sembrava che non si aprisse),
+// con un tetto all'attesa di un pezzo (`FERMO_NAS`: un NAS che smette di
+// mandare non tiene il libro in attesa per sempre) e il fermo del lettore
+// (`segnale`). I pezzi si raccolgono in Blob (`RACCOLTA`): mai l'intero
+// volume nella memoria di JavaScript.
+export const FERMO_NAS = 30_000;
+const RACCOLTA = 8 * 1024 * 1024;
+export async function prendiDalNas(base, voce, { chiedi = globalThis.fetch, FileCtor = globalThis.File, permessi, onByte = () => {}, segnale, fermoDopo = FERMO_NAS } = {}) {
   let r;
   try {
-    r = await chiedi(urlNas(base, voce.pezzi));
+    r = await chiedi(urlNas(base, voce.pezzi), segnale ? { signal: segnale } : undefined);
   } catch (e) {
+    if (segnale?.aborted) throw new GuastoNas("fermato");
     throw await guastoDiRete(e, permessi);
   }
   if (r.status === 401 || r.status === 403) throw new GuastoNas("rifiuta", String(r.status));
   if (r.status === 404) throw new GuastoNas("manca", voce.pezzi.join("/"));
   if (!r.ok) throw new GuastoNas("server", String(r.status));
-  const blob = await r.blob();
+  const totale = voce.byte || Number(r.headers?.get?.("content-length")) || 0;
+  const blob = await corpoAPezzi(r, { totale, onByte, segnale, fermoDopo });
   if (voce.byte && blob.size !== voce.byte) throw new GuastoNas("tagliato", `${blob.size} invece di ${voce.byte}`);
   const nome = voce.pezzi.at(-1);
   const est = (/\.([a-z0-9]+)$/i.exec(nome)?.[1] || "").toLowerCase();
   return new FileCtor([blob], nome, { type: TIPI[est] || blob.type || "application/octet-stream" });
+}
+
+async function corpoAPezzi(r, { totale, onByte, segnale, fermoDopo }) {
+  const lettore = r.body?.getReader?.();
+  if (!lettore) return r.blob();
+  const blobs = [];
+  let sciolti = [];
+  let inSciolti = 0;
+  let ricevuti = 0;
+  const via = new Promise((_, no) => {
+    if (!segnale) return;
+    if (segnale.aborted) no(new GuastoNas("fermato"));
+    segnale.addEventListener?.("abort", () => no(new GuastoNas("fermato")), { once: true });
+  });
+  via.catch(() => {});
+  onByte(0, totale);
+  for (;;) {
+    let tetto;
+    const fermo = new Promise((_, no) => {
+      tetto = setTimeout(() => no(new GuastoNas("fermo")), fermoDopo);
+    });
+    let pezzo;
+    try {
+      pezzo = await Promise.race([lettore.read(), fermo, via]);
+    } catch (e) {
+      lettore.cancel?.().catch?.(() => {});
+      if (e instanceof GuastoNas) throw e;
+      throw new GuastoNas(segnale?.aborted ? "fermato" : "tagliato", String(e?.message || e));
+    } finally {
+      clearTimeout(tetto);
+    }
+    if (pezzo.done) break;
+    sciolti.push(pezzo.value);
+    inSciolti += pezzo.value.byteLength;
+    ricevuti += pezzo.value.byteLength;
+    if (inSciolti >= RACCOLTA) {
+      blobs.push(new Blob(sciolti));
+      sciolti = [];
+      inSciolti = 0;
+    }
+    onByte(ricevuti, totale);
+  }
+  if (sciolti.length) blobs.push(new Blob(sciolti));
+  return new Blob(blobs);
 }
 
 // LA CASA DEI LIBRI SUL NAS: la cartella «book-companion», come sul disco.
