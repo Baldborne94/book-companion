@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { C, F, R } from "../data/constants.js";
 import { utenteKindle, salvaUtenteKindle } from "../lib/sync.js";
-import { PASSWORD_MIN, ultimiDalKindle, ultimoDalKindle, fraseUltimoDalKindle } from "../lib/kosync.js";
+import { PASSWORD_MIN, ultimiDalKindle, ultimoDalKindle, fraseUltimoDalKindle, kindleDaFuori } from "../lib/kosync.js";
 import { loadBooks } from "../lib/library.js";
 import { fraseDaCopiare, fraseInLettura } from "../lib/fumettiKindle.js";
 import { ultimoDelleNote, fraseNoteKindle } from "../lib/noteKindle.js";
@@ -154,6 +154,13 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
           sincronizzazione personalizzato» lo stesso indirizzo del catalogo, col «:8099» (http://&lt;NAS&gt;:8099); poi «Registrati / Accedi», e «Accedi»
           con «{chi.utente}» e la password scelta qui.
           Il NAS dimentica la password: se la perdi, scegline un'altra qui.
+        </p>
+      )}
+      {chi.utente && kindleDaFuori() && (
+        <p style={testo}>
+          Anche fuori casa, con Tailscale acceso sul Kindle: al posto dell'indirizzo di casa usa {kindleDaFuori()}, per il catalogo e per la
+          sincronizzazione, e in KOReader accendi il proxy di Tailscale (Impostazioni, Rete, «Proxy HTTP»: http://localhost:1055). Funziona anche in
+          casa, purché Tailscale sia acceso.
         </p>
       )}
       {chi.utente && (
