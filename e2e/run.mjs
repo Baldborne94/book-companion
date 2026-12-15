@@ -211,6 +211,58 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome: "integrità e ricevute Kindle: EPUB e PDF, file danneggiati, cronologia",
+    async fai({ browser, db }) {
+      const { p, guasti } = await dispositivo(browser, { misura: TABLET, sessione: true });
+      await importa(p, "La nebbia.epub", await epub(), "application/epub+zip");
+      await importa(p, "Carte.pdf", pdf(3), "application/pdf");
+      const libri = await libriDi(p);
+      const id = libri.find(b => b.title === "Carte").id;
+      db.tabella("kosync_ricevute", [{ user_id: "u1", libro: id, ricevuto: "2026-01-10", posizione: "2026-01-10", percentuale: 0.67 }]);
+      await p.evaluate(id => {
+        localStorage.setItem("bc_cfi_" + id, "3");
+        localStorage.setItem("bc_posizioni_" + id, JSON.stringify([{ ora: Date.now(), cfi: "2", progresso: 0.67 }]));
+      }, id);
+      await p.goto(URL_APP + "?apri=libreria");
+      await p.getByText("Carte", { exact: true }).first().click();
+      await p.getByText("Conferme dal Kindle").click();
+      await p.getByText(/Ultima posizione accettata: 67%/).waitFor({ timeout: 5000 });
+      await p.getByText("Cronologia delle posizioni").click();
+      await p.getByRole("button", { name: /Pagina 2/ }).click();
+      await p.locator("canvas:visible").first().waitFor({ timeout: 10000 });
+      await finche(() => p.evaluate(id => localStorage.getItem("bc_cfi_" + id) === "2", id), 10000, "pagina non recuperata");
+      const controlla = async n => {
+        await p.goto(URL_APP + "?apri=libreria");
+        await p.getByRole("button", { name: /Manutenzione/ }).first().click();
+        await p.getByText("Integrità della libreria").click();
+        await p.getByRole("button", { name: "Verifica libreria" }).click();
+        await p.getByText("Controllo completato · Verificati: " + n + " · Da controllare: " + (2-n)).waitFor({ timeout: 10000 });
+      };
+      await controlla(2);
+      const altera = async rimuovi => p.evaluate(async ({ libri, rimuovi }) => {
+        const db = await new Promise((ok, ko) => {
+          const r = indexedDB.open("bc_library");
+          r.onsuccess = () => ok(r.result);
+          r.onerror = () => ko(r.error);
+        });
+        const tx = db.transaction("files", "readwrite");
+        for (const b of libri) {
+          if (rimuovi) tx.objectStore("files").delete(b.id);
+          else tx.objectStore("files").put(new Blob(["guasto"]), b.id);
+        }
+        await new Promise((ok, ko) => { tx.oncomplete = ok; tx.onerror = ko; });
+        db.close();
+      }, { libri, rimuovi });
+      await altera(false);
+      await controlla(0);
+      if (await p.getByText(/Errore di lettura:/).count() !== 2) throw Error("File non segnalati");
+      await altera(true);
+      await controlla(0);
+      if (await p.getByText(/File assente qui/).count() !== 2) throw Error("Assenze non segnalate");
+      return { guasti };
+    },
+  },
+  {
     nome: "stato Kindle: un errore delle note conserva gli ultimi scambi e sparisce dopo il recupero",
     async fai({ browser, db }) {
       db.tabella("kosync_utenti", [{ user_id: "u1", utente: "lettore" }]);

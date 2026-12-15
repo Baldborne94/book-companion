@@ -178,6 +178,35 @@ end
 
 -- Tutto quel che aspetta: i libri in coda e le parole, se sono cambiate.
 -- Torna { libri, parole, errore }.
+local function chiaveRicevute(cred)
+    return "ricevute_" .. md5(cred.server .. "|" .. cred.utente)
+end
+
+local function conferma(mem, cred, evento)
+    if not cred or not (evento.documento or evento.libro) then return end
+    local chiave = chiaveRicevute(cred)
+    local coda = mem:readSetting(chiave) or {}
+    local id = evento.documento or evento.libro
+    if evento.progresso or not coda[id] then coda[id] = evento end
+    mem:saveSetting(chiave, coda)
+    mem:flush()
+end
+
+local function inviaRicevute(mem, cred)
+    local chiave = chiaveRicevute(cred)
+    local eventi = {}
+    for _, evento in pairs(mem:readSetting(chiave) or {}) do
+        eventi[#eventi + 1] = evento
+    end
+    if #eventi == 0 then return end
+    local json = require("rapidjson")
+    local codice, testo = manda(cred.server .. "/bookcompanion/ricevute", json.encode({ eventi = json.array(eventi) }), cred)
+    if codice == 200 and json.decode(testo).ok then
+        mem:saveSetting(chiave, {})
+        mem:flush()
+    end
+end
+
 function BookCompanion:mandaTutto()
     local esito = { libri = 0, parole = nil, errore = nil }
     local cred = self:credenziali()
@@ -189,6 +218,7 @@ function BookCompanion:mandaTutto()
         esito.errore = _("Niente rete: parte tutto quando torna.")
         return esito
     end
+    pcall(inviaRicevute, self.memoria, cred)
     local mandati = self.memoria:readSetting("mandati") or {}
     local coda = self.memoria:readSetting("coda") or {}
     for documento, corpo in pairs(coda) do
@@ -618,10 +648,14 @@ function BookCompanion:scarica(lista, cred)
         for _, l in ipairs(fatto.lavori) do
             if lfs.attributes(l.file, "mode") == "file" then
                 scaricati[l.id] = os.time()
+                if l.peso == 0 or lfs.attributes(l.file, "size") == l.peso then
+                    pcall(conferma, mem, cred, { libro = l.id })
+                end
                 arrivati[#arrivati + 1] = l.titolo
             end
         end
         mem:saveSetting("scaricati", scaricati)
+        self:pianifica(self.manda_parole, 2)
         mem:flush()
         if #arrivati == 0 then return end
         UIManager:show(Notification:new{
@@ -874,6 +908,22 @@ function BookCompanion:pianifica(cosa, secondi)
 end
 
 function BookCompanion:onReaderReady()
+    local sync = self.ui.kosync
+    local documento = self:documento()
+    local cred = self:credenziali()
+    pcall(conferma, self.memoria, cred, { documento = documento })
+    if documento and sync and sync.syncToProgress and not sync.bc_conferma then
+        local originale = sync.syncToProgress
+        sync.bc_conferma = true
+        sync.syncToProgress = function(istanza, progresso, ...)
+            local esito = originale(istanza, progresso, ...)
+            if progresso and esito ~= false then
+                pcall(conferma, self.memoria, self:credenziali(), { documento = documento, progresso = tostring(progresso) })
+                self:pianifica(self.manda_parole, 2)
+            end
+            return esito
+        end
+    end
     self:ricordaTitolo()
     self:preparaNote()
     self:pianifica(self.manda_parole, 3)

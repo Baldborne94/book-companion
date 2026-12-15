@@ -349,6 +349,46 @@ drop trigger if exists kosync_ora on public.kosync_parole;
 create trigger kosync_ora before insert or update on public.kosync_parole
   for each row execute function public.kosync_ora();
 
+-- Conferme esplicite del plugin. Una GET del catalogo non prova la consegna.
+create table if not exists public.kosync_ricevute (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  libro uuid not null references public.books(id) on delete cascade,
+  ricevuto timestamptz not null default now(),
+  posizione timestamptz,
+  percentuale double precision,
+  primary key(user_id, libro)
+);
+alter table public.kosync_ricevute enable row level security;
+drop policy if exists "ricevute proprie" on public.kosync_ricevute;
+create policy "ricevute proprie" on public.kosync_ricevute for select using (auth.uid() = user_id);
+grant select on public.kosync_ricevute to authenticated;
+
+create or replace function public.kosync_ricevute_put(json) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  chi uuid := public.kosync_chi();
+begin
+  if chi is null then
+    perform set_config('response.status','401',true);
+    return json_build_object('ok',false);
+  end if;
+  insert into public.kosync_ricevute as r(user_id,libro,posizione,percentuale)
+  select distinct on (b.id) chi,b.id,
+    case when p.documento is not null then now() end,p.percentuale
+  from json_to_recordset($1->'eventi') e(libro text, documento text, progresso text)
+  left join public.kosync_documenti d on d.user_id=chi and d.documento=e.documento
+  join public.books b on b.user_id=chi and b.id::text=coalesce(d.libro,e.libro)
+  left join public.kosync_progressi p on p.user_id=chi and p.documento=d.documento
+    and p.progresso=e.progresso and p.dispositivo_id like 'bc:%'
+  order by b.id,p.ora desc nulls last
+  on conflict(user_id,libro) do update set ricevuto=now(),
+    posizione=coalesce(excluded.posizione,r.posizione),
+    percentuale=coalesce(excluded.percentuale,r.percentuale);
+  return json_build_object('ok',true);
+end $$;
+revoke all on function public.kosync_ricevute_put(json) from public;
+grant execute on function public.kosync_ricevute_put(json) to anon;
+
 -- PUT /bookcompanion/note: { document, annotations: [...] }
 create or replace function public.kosync_note_put(json) returns json
 language plpgsql security definer set search_path = public as $$

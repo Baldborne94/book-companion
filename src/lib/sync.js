@@ -17,7 +17,7 @@ import {
   getStarted, getFinished, setDates, getSchedaAt, posaScheda, getLetturaAt, posaLettura, versoDelLibro,
 } from "./library.js";
 import {
-  getCfi, setCfi, removeAnnotations, setJump,
+  getCfi, setCfi, conservaPosizione, removeAnnotations, setJump,
   segnalibriInteri, evidenziazioniIntere, posaSegnalibri, posaEvidenziazioni, cambiaEvidenziazioni,
 } from "./annotations.js";
 import { getBookMusic, setBookMusic } from "./music.js";
@@ -197,8 +197,8 @@ function writeLocalState(id, state) {
   if (state.started || state.finished) {
     setDates(id, { started: state.started, finished: state.finished });
   }
-  setProgress(id, state.progress);
   if (state.cfi) setCfi(id, state.cfi);
+  setProgress(id, state.progress);
   // SI FONDONO, NON SI SOSTITUISCONO: qui prima si scriveva addosso al
   // locale quello che arrivava dal cloud, e chi aveva evidenziato di qua
   // fra due sincronizzazioni perdeva tutto senza un avviso.
@@ -271,7 +271,11 @@ async function giroDelKindle(sb, uid) {
     qui: {
       letturaAt: getLetturaAt,
       esiste: (id) => libri.has(id),
-      applica: (id, riga) => applicaDalKindle(libri.get(id), riga, { setCfi, setProgress, getStatus, setStatus, setDates, posaLettura }),
+      applica: (id, riga) => {
+        // Per gli EPUB il CFI viene tradotto solo alla prossima apertura.
+        if (libri.get(id)?.fileType === "epub") conservaPosizione(id);
+        applicaDalKindle(libri.get(id), riga, { setCfi, setProgress, getStatus, setStatus, setDates, posaLettura });
+      },
     },
     dispositivo: dispositivo(),
   });
