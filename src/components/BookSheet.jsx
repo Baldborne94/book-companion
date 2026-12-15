@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { cronologia, getCfi } from "../lib/annotations.js";
+import Ricevuta from "./Ricevuta.jsx";
 import Stars from "./Stelle.jsx";
 import { fraseDelPasso } from "../lib/convertiCbr.js";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
@@ -24,7 +26,7 @@ import { segnaAMano } from "../lib/copertinaGrande.js";
 import { caricaCopertina } from "../lib/sync.js";
 import { chiaveGlossario, vociDi, salvaVoci, togli } from "../lib/glossarioMio.js";
 import { statoLexicanum, del40k, loreAMano, scriviLoreAMano, FANDOM } from "../lib/lexicanum.js";
-import { getCfi } from "../lib/annotations.js";
+
 import { fraseDalKindle, ultimiDalKindle } from "../lib/kosync.js";
 import { frontiera } from "../lib/frontiera.js";
 import { soloDellaSerie, perchePrimaTace, fraseTace } from "../lib/trama.js";
@@ -432,6 +434,8 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
     setAnno(solo);
     segnaAnnoFine(book.id, solo);
   }
+
+  const posizioni = cronologia(book.id).filter((p) => p.cfi !== getCfi(book.id));
 
   function openBook() {
     onSaveMeta(metaEditata());
@@ -1033,6 +1037,25 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
           </button>
         )}
 
+        <Ricevuta key={book.id} id={book.id} />
+        {posizioni.length > 0 && (
+          <details style={{ color: C.text, fontSize: F.nota }}>
+            <summary style={{ cursor: "pointer", padding: "10px 0" }}>Cronologia delle posizioni</summary>
+            <p style={{ color: C.muted }}>Scegli un punto salvato su questo dispositivo per riprendere la lettura.</p>
+            <div style={{ maxHeight: 220, overflowY: "auto" }}>
+              {posizioni.map((p) => (
+                <button key={p.cfi} style={{ display: "block", width: "100%", textAlign: "left", color: C.text, minHeight: 44 }}
+                  onClick={() => {
+                    onSaveMeta(metaEditata());
+                    onRead(book.id, p.cfi);
+                  }}>
+                  {new Date(p.ora).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "medium" })}
+                  {" · "}{/^\d+$/.test(p.cfi) ? "Pagina " + p.cfi : Math.round(p.progresso * 100) + "%"}
+                </button>
+              ))}
+            </div>
+          </details>
+        )}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           {/* SENZA EBOOK NON SI APRE: si sceglie il file (chiesto dal
               lettore: «portarmi alle cartelle locali»), e la ragione resta

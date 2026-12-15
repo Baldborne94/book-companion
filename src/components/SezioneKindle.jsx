@@ -207,6 +207,7 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
           ⬇ Scarica il plugin per KOReader
         </a>
       )}
+      {chi.utente && <p style={testo}>Per vedere le conferme nella scheda del libro, aggiorna la cartella bookcompanion.koplugin in koreader/plugins e riavvia KOReader.</p>}
       {chi.utente && note && <p style={testo}>{note}</p>}
       {chi.utente && minutiKindle > 0 && <p style={testo}>Letto sul Kindle quest'anno: {durata(minutiKindle)}, contato nel diario.</p>}
       {fumetti}

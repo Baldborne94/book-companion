@@ -43,6 +43,7 @@ import EmptyState from "./EmptyState.jsx";
 import { partenza, dopoIlDisegno, segnaTempo, vocePerTempo } from "../lib/tempi.js";
 import { leggiVoti, scriviVoti, segnaVoto, votoMio, votoDaMostrare, mediaDeiVolumi, dettoVoto, puoEssereVotata, daSegnare } from "../lib/votiRaccolte.js";
 import { leggiFuori, scriviFuori, segnaFuori, raccolteFuori, eFuori } from "../lib/fuoriDalKindle.js";
+import Integrita from "./Integrita.jsx";
 import Stars from "./Stelle.jsx";
 import { leggiDispositivi, scriviDispositivi, altroveDa, sulDispositivo, aggiornaDisco, sulDiscoDa } from "../lib/dispositivi.js";
 import { daLiberare, senzaCopiaNota, pesoTotale } from "../lib/liberaSpazio.js";
@@ -3128,6 +3129,7 @@ export default function Library({
               alignItems: "center",
             }}
           >
+            <Integrita books={books} disco={discoNoto.ids} />
             {/* Il richiamo dei tomi: c'e' solo se qualcosa e' rimasto lassu',
                 e il numero E IL PESO stanno nel tasto perche' chi lo tocca
                 sappia in anticipo quanta connessione e quanto tablet ci

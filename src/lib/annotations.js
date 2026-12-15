@@ -1,4 +1,4 @@
-import { timbraLettura } from "./library.js";
+import { getLetturaAt, getProgress, timbraLettura } from "./library.js";
 
 const leggiTutti = (key) => {
   try {
@@ -12,8 +12,27 @@ const leggiTutti = (key) => {
 const touch = (id) => localStorage.setItem(`bc_upd_${id}`, String(Date.now()));
 
 export const getCfi = (id) => localStorage.getItem(`bc_cfi_${id}`) || null;
+// Sul dispositivo restano gli ultimi 20 punti distinti per libro.
+export function cronologia(id) {
+  return leggiTutti(`bc_posizioni_${id}`).filter((p) => typeof p?.cfi === "string" && p.cfi && Number.isFinite(p.ora) && Number.isFinite(p.progresso));
+}
+
+export function conservaPosizione(id) {
+  const cfi = getCfi(id);
+  if (!cfi) return;
+  const prima = cronologia(id);
+  if (prima[0]?.cfi === cfi) return;
+  const punto = { cfi, ora: getLetturaAt(id) || Date.now(), progresso: getProgress(id) };
+  try {
+    localStorage.setItem(`bc_posizioni_${id}`, JSON.stringify([punto, ...prima.filter((p) => p.cfi !== cfi)].slice(0, 20)));
+  } catch {
+    // Con poco spazio ha priorità il punto corrente.
+  }
+}
+
 // `timbra` falso: il punto arriva da fuori con la sua ora (il Kindle)
 export const setCfi = (id, cfi, timbra = true) => {
+  if (getCfi(id) !== cfi) conservaPosizione(id);
   localStorage.setItem(`bc_cfi_${id}`, cfi);
   if (timbra) timbraLettura(id);
 };
@@ -143,6 +162,7 @@ export const clearJump = (id) => localStorage.removeItem(`bc_jump_${id}`);
 
 export function removeAnnotations(id) {
   localStorage.removeItem(`bc_jump_${id}`);
+  localStorage.removeItem(`bc_posizioni_${id}`);
   localStorage.removeItem(`bc_cfi_${id}`);
   localStorage.removeItem(`bc_marks_${id}`);
   localStorage.removeItem(`bc_hl_${id}`);
