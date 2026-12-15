@@ -92,7 +92,7 @@ export default async (t) => {
     const p = await browser.newPage();
     await p.addScriptTag({ content: pacco.outputFiles[0].text });
     await p.addScriptTag({ content: PROVA });
-    const righe = readFileSync(qui("kosync-crengine.tsv"), "utf8").trim().split("\n").map((l) => l.split("\t"));
+    const righe = readFileSync(qui("kosync-crengine.tsv"), "utf8").trim().split(/\r?\n/).map((l) => l.split("\t"));
     // come in Fulgrim: un'immagine primo figlio del suo span, che KOReader
     // scrive coll'elemento e il suo «.0»
     righe.push(["/body/DocFragment[5]/body/p[3]/span/img.0", ""]);

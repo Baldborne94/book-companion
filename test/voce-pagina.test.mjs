@@ -3,8 +3,8 @@
 // paragrafo tagliato dal bordo della pagina si portava dietro il suo a
 // capo, e la frase a meta' veniva detta come finita (misurato sull'app
 // intera: «…and the night» e poi, girata la pagina, «was long and cold»).
-import { readFileSync, existsSync } from "node:fs";
-import { Saltato } from "./aiuto.mjs";
+import { readFileSync } from "node:fs";
+import { apriChromium } from "./aiuto.mjs";
 
 const CORPO = `
   <h2 id="tit">Capitolo primo</h2>
@@ -15,24 +15,7 @@ const CORPO = `
 `;
 
 export default async function (t) {
-  let chromium;
-  try {
-    ({ chromium } = await import("playwright"));
-  } catch {
-    throw new Saltato("manca playwright");
-  }
-  const casa = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  const strade = [{}, casa && existsSync(`${casa}/chromium`) ? { executablePath: `${casa}/chromium` } : null].filter(Boolean);
-  let browser = null;
-  for (const s of strade) {
-    try {
-      browser = await chromium.launch(s);
-      break;
-    } catch {
-      /* la prossima strada */
-    }
-  }
-  if (!browser) throw new Saltato("nessun Chromium da lanciare");
+  const browser = await apriChromium();
   try {
     const p = await browser.newPage();
     await p.setContent(`<!doctype html><html><body>${CORPO}</body></html>`);

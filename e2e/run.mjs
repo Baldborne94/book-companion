@@ -211,6 +211,78 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome: "un upload interrotto sul NAS riparte al giro successivo",
+    async fai({ browser }) {
+      const file = { "book-companion/Libri/La nebbia.epub": await epub() };
+      const nas = await avviaNas(PORTA_NAS, { file });
+      try {
+        const iniziali = [{ id: "nb", title: "La nebbia", author: "Autore di Prova", fileType: "epub", fileTolto: true, addedAt: 1 }];
+        const { p, ctx, guasti } = await dispositivo(browser, {
+          misura: TABLET,
+          prima: `if (!localStorage.getItem("bc_books")) localStorage.setItem("bc_books", ${JSON.stringify(JSON.stringify(iniziali))});`,
+        });
+        await ctx.route("**/config.js", (r) => r.fulfill({
+          contentType: "application/javascript",
+          body: `window.__BC_CONFIG__ = { libri: "http://localhost:${PORTA_NAS}/libri/" };`,
+        }));
+        const memoria = () => p.evaluate(() => JSON.parse(localStorage.getItem("bc_nas_libri")));
+        const riallinea = async () => {
+          await p.evaluate(() => {
+            const m = JSON.parse(localStorage.getItem("bc_nas_libri"));
+            localStorage.setItem("bc_nas_libri", JSON.stringify({ ...m, quando: 1 }));
+          });
+          await p.reload();
+        };
+        await p.goto(`${URL_APP}?apri=libreria`);
+        await finche(async () => (await memoria())?.quando, 15000, "il NAS non è pronto");
+        const volume = await epub({ titolo: "Il secondo" });
+        await importa(p, "Il secondo.epub", volume, "application/epub+zip");
+        const id = (await libriDi(p)).find((b) => b.title === "Il secondo").id;
+        let tentativi = 0;
+        await ctx.route("**/*.epub", (r) => {
+          if (r.request().method() === "PUT" && ++tentativi === 1) return r.abort("connectionreset");
+          return r.continue();
+        });
+        await riallinea();
+        await finche(async () => (await memoria())?.daCaricare?.includes(id), 15000, "upload perso dopo il guasto");
+        // Al secondo giro conta solo la coda, anche se il libro non è più nuovo.
+        await p.evaluate((id) => {
+          const libri = JSON.parse(localStorage.getItem("bc_books"));
+          libri.find((b) => b.id === id).addedAt = 1;
+          localStorage.setItem("bc_books", JSON.stringify(libri));
+        }, id);
+        await riallinea();
+        await finche(async () => (await memoria())?.libri?.[id]?.pezzi, 15000, "upload non ripreso");
+        const copie = Object.values(file).filter((bytes) => Buffer.from(bytes).equals(volume));
+        if (tentativi !== 2 || copie.length !== 1 || (await memoria()).daCaricare.includes(id)) {
+          throw new Error("il secondo tentativo deve salvare una sola copia e svuotare la coda");
+        }
+        return { guasti };
+      } finally {
+        await nas.chiudi();
+      }
+    },
+  },
+  {
+    nome: "un ePub con indice mancante non blocca il PDF successivo",
+    async fai({ browser }) {
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(await epub());
+      zip.remove("OEBPS/nav.xhtml");
+      const d = await dispositivo(browser);
+      await d.p.goto(`${URL_APP}?apri=libreria`);
+      await d.p.setInputFiles('input[multiple][accept^=".epub"]', [
+        { name: "Primo.epub", mimeType: "application/epub+zip", buffer: await zip.generateAsync({ type: "nodebuffer" }) },
+        { name: "Secondo.pdf", mimeType: "application/pdf", buffer: pdf() },
+      ]);
+      await finche(async () => {
+        const libri = await libriDi(d.p);
+        return libri.some((b) => b.title === "La nebbia") && libri.some((b) => b.fileType === "pdf");
+      }, 20000, "importazione multipla incompleta");
+      return { guasti: d.guasti };
+    },
+  },
+  {
     nome: "la saga scritta sul PC arriva sul tablet, e il tablet lo dice",
     async fai({ browser, db }) {
       // IL CATALOGO RISPONDE DOPO LA MANO (trovato in CI con la rete vera):
@@ -2091,7 +2163,7 @@ const SCENE = [
       const id = (await libriDi(d.p)).find((b) => b.title === "Prova").id;
       // l'impronta che KOReader ha dato al file (partialMD5), mai quella del ricucito
       const DOC = "d60fb5fd8ee18b83111b5621d96cc5a1";
-      const veri = readFileSync(new URL("../test/kosync-evidenziazioni.tsv", import.meta.url), "utf8").trim().split("\n").map((l) => l.split("\t"));
+      const veri = readFileSync(new URL("../test/kosync-evidenziazioni.tsv", import.meta.url), "utf8").trim().split(/\r?\n/).map((l) => l.split("\t"));
       const riga = (testo) => veri.find((r) => r[2] === testo);
       const [g0, g1] = riga("corsivo e grassetto annidato");
       const [n0, n1] = riga("Nota fuori linea");

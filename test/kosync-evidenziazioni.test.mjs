@@ -91,7 +91,7 @@ export default async (t) => {
     const p = await browser.newPage();
     await p.addScriptTag({ content: pacco.outputFiles[0].text });
     await p.addScriptTag({ content: PROVA });
-    const righe = readFileSync(qui("kosync-evidenziazioni.tsv"), "utf8").trim().split("\n").map((l) => l.split("\t"));
+    const righe = readFileSync(qui("kosync-evidenziazioni.tsv"), "utf8").trim().split(/\r?\n/).map((l) => l.split("\t"));
     t.c("le evidenziazioni di KOReader ci sono", righe.length >= 20, righe.length);
     t.c("e anche le difficili", ["text()[", "/body/text()", "strong/em", "p[8]", "DocFragment[4]", "td[2]"].every((s) => righe.some(([a, b]) => (a + b).includes(s))));
 

@@ -4,6 +4,7 @@
 // dell'aggiornamento. Qui la porta nuova, e il guardiano che nessuno torni
 // a chiamare quella vecchia.
 import { readFileSync, readdirSync, statSync } from "fs";
+import { fileURLToPath } from "node:url";
 import { join } from "path";
 import { chiudiPdf } from "../src/lib/pdfChiudi.js";
 
@@ -35,7 +36,7 @@ export default async function (t) {
       else if (/\.(js|jsx)$/.test(n) && !n.startsWith("pdfChiudi")) file.push(p);
     }
   };
-  giro(new URL("../src", import.meta.url).pathname);
+  giro(fileURLToPath(new URL("../src", import.meta.url)));
   const colpevoli = file.filter((p) => /\b(pdf|pdfRef\.current\??)\.destroy\(/.test(readFileSync(p, "utf8")));
   t.eq("nessuno chiama ancora pdf.destroy()", colpevoli.join(", "), "");
 }
