@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { C, F, R } from "../data/constants.js";
-import { utenteKindle, salvaUtenteKindle } from "../lib/sync.js";
+import { eventoKindle, utenteKindle, salvaUtenteKindle } from "../lib/sync.js";
 import { PASSWORD_MIN, ultimiDalKindle, ultimoDalKindle, fraseUltimoDalKindle, kindleDaFuori } from "../lib/kosync.js";
 import { loadBooks } from "../lib/library.js";
 import { fraseDaCopiare, fraseInLettura } from "../lib/fumettiKindle.js";
@@ -11,6 +11,24 @@ import { leggiTempo, durata } from "../lib/tempo.js";
 // IL PUNTO DI LETTURA CONDIVISO COL KINDLE (`lib/kosync.js`): l'utente con
 // cui KOReader entra nel NAS. La password si scrive qui e se ne va: il NAS
 // tiene la sua impronta, che e' quel che KOReader manda
+function StatoKindle({ giro, testo }) {
+  const data = (ms) => ms ? new Date(ms).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "in attesa";
+  const problemi = giro?.errori || [];
+  return (
+    <div style={{ ...testo, lineHeight: 1.65 }} aria-live="polite">
+      <strong style={{ color: C.text }}>
+        {problemi.length ? "Sincronizzazione Kindle incompleta" : giro?.verifica ? "Servizio Kindle sul NAS raggiungibile" : "Kindle configurato"}
+      </strong>
+      {giro?.verifica && <div>Ultima verifica · {data(giro.verifica)}</div>}
+      {problemi.length > 0 && (
+        <p role="alert">Errore durante la sincronizzazione di {problemi.join(", ")}. Riprova da Sincronizza.</p>
+      )}
+      <div>Posizione ricevuta dal Kindle · {data(giro?.ricezione)}</div>
+      <div>Posizione inviata al NAS per il Kindle · {data(giro?.invio)}</div>
+    </div>
+  );
+}
+
 export default function SezioneKindle({ onCopie, contaCopie }) {
   const [chi, setChi] = useState(null); // { utente } o { senza }
   const [utente, setUtente] = useState("");
@@ -54,6 +72,14 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
     };
   }, []);
 
+  useEffect(() => {
+    function aggiorna({ detail }) {
+      setChi((attuale) => attuale?.uid === detail.uid ? { ...attuale, giro: detail.giro } : attuale);
+    }
+    window.addEventListener(eventoKindle, aggiorna);
+    return () => window.removeEventListener(eventoKindle, aggiorna);
+  }, []);
+
   async function salva() {
     if (salvo) return;
     setSalvo(true);
@@ -62,7 +88,7 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
       setStato({ ok: r.ok, frase: r.ok ? `Fatto: sul Kindle entra come «${r.utente}» con questa password.` : r.frase });
       if (r.ok) {
         setPassword("");
-        setChi({ utente: r.utente });
+        setChi({ ...chi, utente: r.utente });
       }
     } finally {
       setSalvo(false);
@@ -147,6 +173,7 @@ export default function SezioneKindle({ onCopie, contaCopie }) {
         </button>
       </div>
       {stato && <p style={{ ...testo, color: stato.ok ? C.text : C.muted }}>{stato.frase}</p>}
+      {chi.utente && <StatoKindle giro={chi.giro} testo={testo} />}
       {ultimo && <p style={testo}>{ultimo}</p>}
       {chi.utente && (
         <p style={testo}>

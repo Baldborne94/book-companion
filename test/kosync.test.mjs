@@ -8,7 +8,7 @@ import {
   aCrengine, daCrengine, frammentoDi, paginaDa, controllaUtenteKindle, chiaveKindle,
   segnaPerKoreader, daMandare, mandati, righeDaMandare, puntiDaPrendere, giroKoreader,
   posaPuntoKoreader, puntoKoreader, fattiKoreader, puntoDalKindle, ATTESA_MAX, PREFISSO_APP, DISPOSITIVO,
-  statoDalKindle, applicaDalKindle, ricordaDalKindle, ultimiDalKindle, ultimoDalKindle, quandoDalKindle, fraseDalKindle, fraseUltimoDalKindle, FINITO,
+  statoGiroKindle, statoDalKindle, applicaDalKindle, ricordaDalKindle, ultimiDalKindle, ultimoDalKindle, quandoDalKindle, fraseDalKindle, fraseUltimoDalKindle, FINITO,
 } from "../src/lib/kosync.js";
 
 // i file delle prove: gli stessi byte dati a KOReader per le impronte qui sotto
@@ -182,6 +182,14 @@ export default async (t0) => {
   t.eq("poi no", puntoKoreader("l1", 50001, sp), null);
   posaPuntoKoreader("l1", { xp: "4", ora: 60 }, sp);
   t.eq("e non un punto che non e' un xpointer", puntoKoreader("l1", 0, sp), null);
+
+  const ricevuto = statoGiroKindle({}, { presi: 1 }, 1000);
+  const inviato = statoGiroKindle(ricevuto, { mandati: 2 }, 2000);
+  const errore = statoGiroKindle(inviato, { errori: ["posizione di lettura"] }, 3000);
+  t.eq("il guasto non sposta gli ultimi scambi", [errore.ricezione, errore.invio, errore.verifica], [1000, 2000, 3000]);
+  t.eq("il problema è indicato", errore.errori, ["posizione di lettura"]);
+  const recupero = statoGiroKindle(errore, { mandati: 0, presi: 0 }, 4000);
+  t.eq("il giro senza novità risolve l'avviso e conserva gli orari", [recupero.errori, recupero.ricezione, recupero.invio], [[], 1000, 2000]);
 
   // --- il giro intero ---
   const sg = memoria();

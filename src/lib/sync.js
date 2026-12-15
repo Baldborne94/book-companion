@@ -38,7 +38,7 @@ import { aGruppi } from "./aGruppi.js";
 import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
 import { giroNoteKindle, completaParoleDelKindle } from "./noteKindle.js";
-import { giroKoreader, applicaDalKindle, documentiPerLibro, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
+import { statoGiroKindle, giroKoreader, applicaDalKindle, documentiPerLibro, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
 // `contaSpazio` viveva qui ed e' passata in `syncCore` con le altre
@@ -236,7 +236,18 @@ function localPrefs() {
 // `kosync_progressi` dal NAS, l'app li' legge e scrive. La tabella delle
 // impronte si chiede solo per i documenti che servono, a lotti nell'indirizzo
 export const LOTTO_KOSYNC = 100;
+export const eventoKindle = "bc-stato-kindle";
+
+function ultimoGiroKindle(uid) {
+  try {
+    return JSON.parse(localStorage.getItem("bc_giro_kindle_" + uid)) || {};
+  } catch {
+    return {};
+  }
+}
+
 async function giroDelKindle(sb, uid) {
+  const errori = [];
   const libri = new Map(loadBooks().map((b) => [b.id, b]));
   const errore = (r) => {
     if (r?.error) throw r.error;
@@ -286,7 +297,7 @@ async function giroDelKindle(sb, uid) {
       scriviQuaderno,
     });
   } catch {
-    /* il giro dopo riprova */
+    errori.push("note e vocabolario");
   }
   // IL TEMPO LETTO SUL KINDLE (`tempoKindle.js`): un cassetto del registro
   // del tempo, che poi viaggia col resto; un NAS senza la tabella tace
@@ -298,12 +309,12 @@ async function giroDelKindle(sb, uid) {
       scriviTempo,
     });
   } catch {
-    /* il giro dopo riprova */
+    errori.push("tempo di lettura");
   }
   // le parole senza definizione si chiedono al dizionario dopo, senza
   // tenere ferma la sincronizzazione
   completaParoleDelKindle({ cerca: cercaNelDizionario, leggiQuaderno, scriviQuaderno }).catch(() => {});
-  return { ...punti, note };
+  return { ...punti, note, errori };
 }
 
 // la voce del quaderno per una parola del Kindle, dal dizionario dell'app;
@@ -324,7 +335,7 @@ export async function utenteKindle() {
   const sb = await getClient();
   const { data, error } = await sb.from("kosync_utenti").select("utente").eq("user_id", session.user.id).maybeSingle();
   if (error) return { senza: fraseKindle(error) };
-  return { utente: data?.utente || "" };
+  return { utente: data?.utente || "", uid: session.user.id, giro: ultimoGiroKindle(session.user.id) };
 }
 export async function salvaUtenteKindle(utente, password) {
   const male = controllaUtenteKindle(utente, password);
@@ -387,14 +398,20 @@ export async function syncNow({ onProgress, onLibri } = {}) {
   const uid = session.user.id;
   const say = (m) => onProgress?.(m);
   // il Kindle prima di tutto: un punto preso da li' parte con la sua scheda
-  // in questo stesso giro. Un intoppo (o un server senza le sue tabelle)
-  // tace: il resto della sincronizzazione non aspetta
-  let kindle = null;
+  // in questo stesso giro. Un errore del Kindle non ferma la biblioteca.
+  let kindle;
   try {
     kindle = await giroDelKindle(sb, uid);
   } catch {
-    /* il giro dopo riprova */
+    kindle = { errori: ["posizione di lettura"] };
   }
+  const giro = statoGiroKindle(ultimoGiroKindle(uid), kindle);
+  try {
+    localStorage.setItem("bc_giro_kindle_" + uid, JSON.stringify(giro));
+  } catch {
+    // Lo stato resta visibile anche se lo spazio locale è esaurito.
+  }
+  window.dispatchEvent(new CustomEvent(eventoKindle, { detail: { uid, giro } }));
   say("Leggo la biblioteca…");
   const books = loadBooks();
   const localRows = books.map((b) =>
