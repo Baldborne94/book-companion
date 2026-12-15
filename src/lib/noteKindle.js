@@ -104,6 +104,9 @@ export function fondiDalKindle(intere, note, documento, opzioni = {}) {
       aggiunte.push(k);
       nuove += 1;
     } else if (c.kindle?.ora !== k.kindle.ora || !stessiCapi(c, k)) {
+      // Un dispositivo tornato online può ripresentare una revisione precedente.
+      const arrivo = oraDelKindle(k.kindle.ora);
+      if (arrivo && arrivo < oraDelKindle(c.kindle?.ora)) continue;
       // cambiata sul Kindle: vince lui. Il CFI gia' tradotto resta se i capi
       // sono gli stessi
       per.set(k.id, { ...k, cfi: k.cfi ?? (stessiCapi(c, k) ? c.cfi : null) });

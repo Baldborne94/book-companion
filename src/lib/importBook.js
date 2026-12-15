@@ -804,9 +804,14 @@ export function resoconto({
 
 async function enrichEpub(meta, file) {
   const { default: ePub } = await import("epubjs");
-  const book = ePub(await file.arrayBuffer());
+  const book = ePub();
+  // Solo per l'import: epub.js resta in attesa se l'indice dichiarato manca.
+  const loadNavigation = book.loadNavigation.bind(book);
+  book.loadNavigation = () => loadNavigation({});
   const esito = { titolo: false, copertina: false };
   try {
+    await book.open(await file.arrayBuffer());
+    await book.ready;
     const md = await book.loaded.metadata;
     if (md?.title?.trim()) {
       meta.title = md.title.trim();

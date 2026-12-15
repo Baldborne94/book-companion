@@ -103,6 +103,9 @@ export default async (t) => {
   const ritoccata = { ...A, updated: "2026-12-06 20:00:00", color: "red" };
   const r1 = fondiDalKindle([...tradotte, mia], [ritoccata, B], "d1");
   const h1 = r1.lista.find((h) => h.id === tradotte[0].id);
+  const arretrate = fondiDalKindle(r1.lista, [A, B], "d1");
+  t.eq("il vecchio stato arrivato offline non annulla il ritocco", arretrate.cambiate, 0);
+  t.eq("resta il colore più recente", arretrate.lista.find((h) => h.id === h1.id).color, h1.color);
   t.eq("cambiata sul Kindle: si aggiorna", r1.cambiate, 1);
   t.eq("col colore nuovo", h1.color, "#c26565");
   t.eq("e coi capi uguali il CFI resta", h1.cfi, "epubcfi(/6/0)");
