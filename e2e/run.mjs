@@ -211,6 +211,29 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome: "stato Kindle: un errore delle note conserva gli ultimi scambi e sparisce dopo il recupero",
+    async fai({ browser, db }) {
+      db.tabella("kosync_utenti", [{ user_id: "u1", utente: "lettore" }]);
+      db.guasta("/rest/v1/kosync_note", { message: "Bad Gateway" }, 502);
+      const { p, guasti } = await dispositivo(browser, {
+        sessione: true, misura: TABLET,
+        prima: `if (!localStorage.getItem("bc_giro_kindle_u1")) localStorage.setItem("bc_giro_kindle_u1", JSON.stringify({ ricezione: 1000, invio: 2000 }));`,
+      });
+      const apri = async () => {
+        await p.goto(URL_APP);
+        await p.getByRole("button", { name: /^Impostazioni/ }).first().click();
+      };
+      await apri();
+      await p.getByText(/Errore durante la sincronizzazione di note e vocabolario/).waitFor();
+      const stato = await p.evaluate(() => JSON.parse(localStorage.getItem("bc_giro_kindle_u1")));
+      if (stato.ricezione !== 1000 || stato.invio !== 2000) throw new Error("orari persi");
+      db.guasta("/rest/v1/kosync_note", [], 200);
+      await apri();
+      await p.getByText("Servizio Kindle sul NAS raggiungibile").waitFor();
+      return { guasti };
+    },
+  },
+  {
     nome: "un upload interrotto sul NAS riparte al giro successivo",
     async fai({ browser }) {
       const file = { "book-companion/Libri/La nebbia.epub": await epub() };

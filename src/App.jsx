@@ -1286,7 +1286,9 @@ export default function App() {
       });
       // quel che e' arrivato si dice anche dal giro silenzioso dell'avvio
       const arrivi = avvisoArrivi(racconto);
-      if (arrivi) notify(arrivi);
+      if (!quiet && res.kindle?.errori?.length) {
+        notify("Sincronizzazione Kindle incompleta. Controlla Impostazioni → Il Kindle.");
+      } else if (arrivi) notify(arrivi);
       else if (!quiet && racconto.length) notify(`Biblioteca sincronizzata ✨ ${fraseGiro(racconto)}`);
     } catch (e) {
       // IL TESTO GREZZO DI POSTGRES NON ARRIVA PIÙ SULLO SCHERMO: qui

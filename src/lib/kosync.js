@@ -465,6 +465,14 @@ export function ricordaDalKindle(righe, documenti, st = globalThis.localStorage)
   return cambiati;
 }
 const DUE = (n) => String(n).padStart(2, "0");
+// Gli orari descrivono il passaggio dal NAS, non una conferma di lettura sul Kindle.
+export function statoGiroKindle(prima, giro, ora = Date.now()) {
+  const stato = { ...prima, verifica: ora, errori: giro?.errori || [] };
+  if (giro?.mandati) stato.invio = ora;
+  if (giro?.presi) stato.ricezione = ora;
+  return stato;
+}
+
 export function quandoDalKindle(ora, adesso = Date.now()) {
   const d = new Date(ora * 1000);
   const giorno = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
