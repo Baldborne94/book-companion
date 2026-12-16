@@ -243,6 +243,28 @@ drop trigger if exists kosync_ora on public.kosync_progressi;
 create trigger kosync_ora before insert or update on public.kosync_progressi
   for each row execute function public.kosync_ora();
 
+-- Ora della lettura distinta dalla ricezione. Il controllo sotto lock
+-- protegge anche due upsert che hanno letto la stessa versione precedente.
+alter table public.kosync_progressi add column if not exists modifica_ms bigint;
+create or replace function public.kosync_conflitto() returns trigger
+language plpgsql set search_path = public as $$
+declare
+  adesso bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+begin
+  if new.dispositivo_id not like 'bc:%' or new.modifica_ms is null then
+    new.modifica_ms := adesso;
+  else
+    new.modifica_ms := least(new.modifica_ms, adesso);
+    if tg_op = 'UPDATE' and new.modifica_ms < coalesce(old.modifica_ms, old.ora * 1000) then
+      return null;
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists kosync_conflitto on public.kosync_progressi;
+create trigger kosync_conflitto before insert or update on public.kosync_progressi
+  for each row execute function public.kosync_conflitto();
+
 -- chi bussa: le intestazioni x-auth-user e x-auth-key di KOReader, che
 -- PostgREST passa in request.headers
 create or replace function public.kosync_chi() returns uuid
@@ -304,7 +326,20 @@ begin
   on conflict (user_id, documento) do update set
     progresso = excluded.progresso, percentuale = excluded.percentuale,
     dispositivo = excluded.dispositivo, dispositivo_id = excluded.dispositivo_id
+  -- KOReader rimanda anche vecchie posizioni offline alla riconnessione.
+  -- Conserva il punto dell'app finché il lettore non lo ha accettato.
+  where p.dispositivo_id not like 'bc:%' or excluded.percentuale > p.percentuale
+     or exists (
+       select 1 from public.kosync_documenti m
+       join public.kosync_ricevute v on v.user_id=m.user_id and v.libro::text=m.libro
+       where m.user_id=chi and m.documento=p.documento
+         and v.posizione >= to_timestamp(p.ora)
+         and v.percentuale=p.percentuale
+     )
   returning * into r;
+  if not found then
+    select * into r from public.kosync_progressi where user_id=chi and documento=d->>'document';
+  end if;
   return json_build_object('document', r.documento, 'timestamp', r.ora);
 end $$;
 

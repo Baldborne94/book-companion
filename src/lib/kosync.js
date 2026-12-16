@@ -375,12 +375,13 @@ export function righeDaMandare(attesa, documenti, { dispositivo, ora = Date.now(
       continue;
     }
     fuori.fatti.push(id);
-    // il punto del Kindle piu' recente del libro, su qualunque sua impronta
-    const kindle = Math.max(0, ...suoi.map((d) => remote.get(d.documento)).filter((r) => r && !String(r.dispositivo_id || "").startsWith(PREFISSO_APP)).map((r) => r.ora * 1000));
-    if (kindle > (p.ora || 0)) continue;
+    // Confronta la lettura, non l'arrivo di una coda offline sul NAS.
+    const recente = Math.max(0, ...suoi.map(d => remote.get(d.documento))
+      .filter(Boolean).map(r => Number(r.modifica_ms) || r.ora * 1000));
+    if (recente > (p.ora || 0)) continue;
     for (const d of suoi) {
       const progresso = p.originale && d.documento !== p.impronta ? p.originale : p.progresso;
-      fuori.righe.push({ documento: d.documento, progresso, percentuale: p.percentuale, dispositivo: DISPOSITIVO, dispositivo_id: `${PREFISSO_APP}${dispositivo || "?"}` });
+      fuori.righe.push({ documento: d.documento, progresso, modifica_ms: p.ora, percentuale: p.percentuale, dispositivo: DISPOSITIVO, dispositivo_id: `${PREFISSO_APP}${dispositivo || "?"}` });
     }
   }
   return fuori;

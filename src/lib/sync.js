@@ -254,6 +254,17 @@ function inFilaKindle(lavoro) {
   return giro;
 }
 
+async function pubblicaPosizioni(sb, uid, righe) {
+  const invia = dati => sb.from("kosync_progressi").upsert(dati, { onConflict: "user_id,documento" });
+  const dati = righe.map(r => ({ ...r, user_id: uid }));
+  const esito = await invia(dati);
+  // Durante un aggiornamento l'app può precedere la migrazione del NAS.
+  if (esito.error?.code === "PGRST204" && esito.error.message?.includes("modifica_ms")) {
+    return invia(dati.map(({ modifica_ms, ...r }) => r));
+  }
+  return esito;
+}
+
 export function inviaPuntoKindle(id) {
   return inFilaKindle(async () => {
     const punto = daMandare()[id];
@@ -265,17 +276,17 @@ export function inviaPuntoKindle(id) {
       .select("documento,libro").eq("user_id", uid).eq("libro", id);
     if (error) throw error;
     if (!documenti.length) return;
-    const remoto = await sb.from("kosync_progressi").select("documento,dispositivo_id,ora")
+    const remoto = await sb.from("kosync_progressi").select("*")
       .eq("user_id", uid).in("documento", documenti.map(d => d.documento));
     if (remoto.error) throw remoto.error;
     if (daMandare()[id]?.ora !== punto.ora) return;
     // Un punto più recente resta da ricevere al prossimo giro completo.
-    if (remoto.data.some(r => r.ora * 1000 > punto.ora)) return;
     const attesa = { [id]: punto };
-    const { righe } = righeDaMandare(attesa, documenti, { dispositivo: dispositivo() });
+    const { righe } = righeDaMandare(attesa, documenti, {
+      dispositivo: dispositivo(), remote: new Map(remoto.data.map(r => [r.documento, r])),
+    });
     if (!righe.length) return;
-    const esito = await sb.from("kosync_progressi").upsert(
-      righe.map(r => ({ ...r, user_id: uid })), { onConflict: "user_id,documento" });
+    const esito = await pubblicaPosizioni(sb, uid, righe);
     if (esito.error) throw esito.error;
     mandati(attesa, [id]);
     localStorage.setItem("bc_giro_kindle_" + uid, JSON.stringify({ ...ultimoGiroKindle(uid), invio: Date.now() }));
@@ -301,9 +312,9 @@ async function giroDelKindle(sb, uid) {
   };
   const punti = await giroKoreader({
     leggiProgressi: async () =>
-      errore(await aPagine((da, a) => sb.from("kosync_progressi").select("documento,progresso,percentuale,dispositivo,dispositivo_id,ora").eq("user_id", uid).order("documento").range(da, a))),
+      errore(await aPagine((da, a) => sb.from("kosync_progressi").select("*").eq("user_id", uid).order("documento").range(da, a))),
     documentiPer,
-    scrivi: async (righe) => errore(await sb.from("kosync_progressi").upsert(righe.map((r) => ({ ...r, user_id: uid })), { onConflict: "user_id,documento" })),
+    scrivi: async (righe) => errore(await pubblicaPosizioni(sb, uid, righe)),
     qui: {
       letturaAt: getLetturaAt,
       esiste: (id) => libri.has(id),
@@ -888,6 +899,7 @@ export async function syncNow({ onProgress, onLibri } = {}) {
     // i file che non sono saliti: si contano e si dicono, non alzano piu'
     falliti,
     prefsGuaste,
+    uid,
     books: loadBooks(),
   };
 }

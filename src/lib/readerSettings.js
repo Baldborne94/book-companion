@@ -169,6 +169,13 @@ export function loadReaderSettings(shortSide) {
   }
 }
 
+// Solo opzioni note del lettore, senza token, account o indirizzi del NAS.
+export function preferenzeArchivio(valori = loadReaderSettings(800)) {
+  return Object.fromEntries(Object.entries(deviceDefaults(800)).filter(([k, v]) =>
+    typeof valori?.[k] === typeof v && ["string", "boolean", "number"].includes(typeof v)
+  ).map(([k]) => [k, valori[k]]));
+}
+
 export function saveReaderSettings(settings) {
   localStorage.setItem(KEY, JSON.stringify(settings));
   localStorage.setItem("bc_prefs_upd", String(Date.now()));

@@ -89,6 +89,10 @@ async function byteDelLibro(src, book) {
 
 // `cosa` dice quali parti prendere. Le melodie di un archivio vecchio non
 // tornano: la musica del dispositivo e' stata tolta (la musica e' BaldMusic).
+import { leggiVoti, scriviVoti, fondiVoti } from "./votiRaccolte.js";
+import { leggiPreferite, scriviPreferite, fondiPreferite } from "./raccoltePreferite.js";
+import { saveReaderSettings, preferenzeArchivio } from "./readerSettings.js";
+
 export async function restoreLibrary(archivio, { onProgress, cosa } = {}) {
   const prendi = { libri: true, diario: true, ...(cosa || {}) };
   const say = (m) => onProgress?.(m);
@@ -150,6 +154,12 @@ export async function restoreLibrary(archivio, { onProgress, cosa } = {}) {
       scriviGlossari(esito.glossari);
       termini = esito.nuove;
     }
+  }
+
+  if (prendi.libri) {
+    if (Array.isArray(data.votiRaccolte)) scriviVoti(fondiVoti(leggiVoti(), data.votiRaccolte));
+    if (Array.isArray(data.raccoltePreferite)) scriviPreferite(fondiPreferite(leggiPreferite(), data.raccoltePreferite));
+    if (data.preferenze && !localStorage.getItem("bc_reader")) saveReaderSettings(preferenzeArchivio(data.preferenze));
   }
 
   // Il diario ha la sua casella: non e' fatto di libri ne' di musica, e chi

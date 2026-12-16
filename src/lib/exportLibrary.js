@@ -17,6 +17,10 @@ import { pianoPezzi, nomePezzo, mappaPezzi, costruisciPezzo } from "./archivioPe
 // Da v5 porta anche il diario: quaderno delle parole, lista «Da prendere»,
 // tempo di lettura, obiettivo dell'anno e racconti spuntati — viaggiavano
 // nel cloud e non qui, e chi si affidava al solo archivio li perdeva.
+import { leggiPreferite } from "./raccoltePreferite.js";
+import { leggiVoti } from "./votiRaccolte.js";
+import { preferenzeArchivio } from "./readerSettings.js";
+
 export const ARCHIVE_VERSION = 5;
 
 // DA QUANTO NON FAI UN ARCHIVIO.
@@ -105,6 +109,9 @@ export function indiceSoloSchede(ora = new Date()) {
     exportedAt: ora.toISOString(),
     // «Ripristina» lo dice prima: i file dei libri qui non ci sono
     soloSchede: true,
+    preferenze: preferenzeArchivio(),
+    votiRaccolte: leggiVoti(),
+    raccoltePreferite: leggiPreferite(),
     books: loadBooks().map(voceDelLibro),
     glossari: tuttiIGlossari(),
     diario: diarioPerArchivio(),

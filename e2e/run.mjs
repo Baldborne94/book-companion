@@ -211,6 +211,36 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome: "backup NAS automatico dopo la sincronizzazione, una volta al giorno",
+    async fai({ browser }) {
+      const { p, guasti } = await dispositivo(browser, { sessione: true, misura: TABLET });
+      await importa(p, "Carte.pdf", pdf(3), "application/pdf");
+      let put = 0, bytes;
+      await p.route("**/config.js", r => r.fulfill({ contentType: "application/javascript",
+        body: 'window.__BC_CONFIG__ = { libri: "/libri/book-companion/" };' }));
+      await p.route("**/libri/book-companion/_Copie/automatiche/*.zip", async r => {
+        if (r.request().method() === "PUT") {
+          put++;
+          bytes = r.request().postDataBuffer();
+          return r.fulfill({ status: 201, body: "" });
+        }
+        await r.fulfill({ status: 200, body: bytes });
+      });
+      const verifica = () => p.evaluate(() => JSON.parse(localStorage.getItem("bc_backup_nas") || "{}").libri);
+      await p.goto(URL_APP);
+      await finche(async () => await verifica() === 1, 20000, "backup mancante");
+      const { default: JSZip } = await import("jszip");
+      const zip = await JSZip.loadAsync(bytes);
+      const indice = JSON.parse(await zip.file("biblioteca.json").async("text"));
+      if (indice.books[0].title !== "Carte" || !indice.soloSchede) throw Error("indice incompleto");
+      await p.reload();
+      await p.getByRole("button", { name: "Libreria", exact: true }).waitFor();
+      await aspetta(1500);
+      if (put !== 1) throw Error("backup ripetuto");
+      return { guasti };
+    },
+  },
+  {
     nome: "invio automatico Kindle con EPUB aperto e primo tentativo fallito",
     async fai({ browser, db }) {
       const { p, guasti } = await dispositivo(browser, { sessione: true, misura: TABLET });

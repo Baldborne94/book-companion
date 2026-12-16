@@ -1,0 +1,1 @@
+return { fullname = "Book Companion - Recupero automatico", description = "Controlla il NAS a libro aperto con Wi-Fi attivo e sincronizzazione automatica in avanti." }

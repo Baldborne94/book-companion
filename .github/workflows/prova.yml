@@ -72,6 +72,13 @@ jobs:
 
       - run: npm test
 
+      - name: Conflitti PostgreSQL e aggiornamento KOReader
+        run: |
+          npm install --prefix "$RUNNER_TEMP/controlli-kindle" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.3 fengari@0.1.5 luaparse@0.3.1
+          export NODE_PATH="$RUNNER_TEMP/controlli-kindle/node_modules"
+          node scripts/testConflitti.cjs
+          node scripts/testAggiornamento.cjs
+
       - run: npm run build
 
       # LE PROVE SULL'APP INTERA (`e2e/run.mjs`): l'app costruita, puntata

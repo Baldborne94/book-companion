@@ -14,6 +14,8 @@ on:
     branches: [main]
     paths:
       - src/**
+      - kindle/**
+      - scripts/pluginKindle.mjs
       - public/**
       - index.html
       - package.json
