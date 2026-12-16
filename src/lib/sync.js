@@ -38,7 +38,7 @@ import { aGruppi } from "./aGruppi.js";
 import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
 import { giroNoteKindle, completaParoleDelKindle } from "./noteKindle.js";
-import { statoGiroKindle, giroKoreader, applicaDalKindle, documentiPerLibro, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
+import { daMandare, mandati, righeDaMandare, statoGiroKindle, giroKoreader, applicaDalKindle, documentiPerLibro, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
 // `contaSpazio` viveva qui ed e' passata in `syncCore` con le altre
@@ -246,6 +246,42 @@ function ultimoGiroKindle(uid) {
   }
 }
 
+// Un solo scambio Kindle alla volta, anche quando si chiude il libro durante l'invio.
+let codaKindle = Promise.resolve();
+function inFilaKindle(lavoro) {
+  const giro = codaKindle.then(lavoro);
+  codaKindle = giro.catch(() => {});
+  return giro;
+}
+
+export function inviaPuntoKindle(id) {
+  return inFilaKindle(async () => {
+    const punto = daMandare()[id];
+    if (!punto || !isSyncConfigured()) return;
+    const uid = (await getSession())?.user.id;
+    if (!uid) return;
+    const sb = await getClient();
+    const { data: documenti, error } = await sb.from("kosync_documenti")
+      .select("documento,libro").eq("user_id", uid).eq("libro", id);
+    if (error) throw error;
+    if (!documenti.length) return;
+    const remoto = await sb.from("kosync_progressi").select("documento,dispositivo_id,ora")
+      .eq("user_id", uid).in("documento", documenti.map(d => d.documento));
+    if (remoto.error) throw remoto.error;
+    if (daMandare()[id]?.ora !== punto.ora) return;
+    // Un punto più recente resta da ricevere al prossimo giro completo.
+    if (remoto.data.some(r => r.ora * 1000 > punto.ora)) return;
+    const attesa = { [id]: punto };
+    const { righe } = righeDaMandare(attesa, documenti, { dispositivo: dispositivo() });
+    if (!righe.length) return;
+    const esito = await sb.from("kosync_progressi").upsert(
+      righe.map(r => ({ ...r, user_id: uid })), { onConflict: "user_id,documento" });
+    if (esito.error) throw esito.error;
+    mandati(attesa, [id]);
+    localStorage.setItem("bc_giro_kindle_" + uid, JSON.stringify({ ...ultimoGiroKindle(uid), invio: Date.now() }));
+  });
+}
+
 async function giroDelKindle(sb, uid) {
   const errori = [];
   const libri = new Map(loadBooks().map((b) => [b.id, b]));
@@ -405,7 +441,7 @@ export async function syncNow({ onProgress, onLibri } = {}) {
   // in questo stesso giro. Un errore del Kindle non ferma la biblioteca.
   let kindle;
   try {
-    kindle = await giroDelKindle(sb, uid);
+    kindle = await inFilaKindle(() => giroDelKindle(sb, uid));
   } catch {
     kindle = { errori: ["posizione di lettura"] };
   }

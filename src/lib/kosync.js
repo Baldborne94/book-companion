@@ -323,6 +323,7 @@ export const chiaveKindle = (password) => md5Testo(String(password));
 
 export const DISPOSITIVO = "Book Companion";
 export const PREFISSO_APP = "bc:";
+export const PUNTO_PRONTO = "bc:punto-kindle";
 const CHIAVE_MANDARE = "bc_kosync_mandare";
 const CHIAVE_FATTI = "bc_kosync_fatti";
 const chiavePunto = (id) => `bc_kosync_${id}`;
@@ -346,6 +347,8 @@ export function segnaPerKoreader(id, { progresso, percentuale, originale, impron
   const punto = { progresso: String(progresso), percentuale, ora };
   if (originale) Object.assign(punto, { originale: String(originale), impronta });
   st.setItem(CHIAVE_MANDARE, JSON.stringify({ ...leggiJson(st, CHIAVE_MANDARE, {}), [id]: punto }));
+  if (typeof window !== "undefined" && st === window.localStorage && window.dispatchEvent)
+    window.dispatchEvent(new CustomEvent(PUNTO_PRONTO, { detail: id }));
 }
 export const daMandare = (st = globalThis.localStorage) => leggiJson(st, CHIAVE_MANDARE, {});
 // via solo i punti mandati: uno segnato a giro in corso resta per il giro dopo
