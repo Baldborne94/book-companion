@@ -1195,6 +1195,19 @@ export default function App() {
     };
   }, []);
 
+  // Anche se la finestra resta aperta per giorni: solo dopo un giro riuscito.
+  const utenteBackup = useRef(null);
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      if (!utenteBackup.current || document.hidden || occupato.current) return;
+      try {
+        const uid = (await getSession())?.user.id;
+        if (uid === utenteBackup.current) await (await import("./lib/backupNas.js")).backupNas(uid);
+      } catch { /* riprova al prossimo giro */ }
+    }, 3600000);
+    return () => clearInterval(timer);
+  }, []);
+
   // una scheda cambiata parte da sola dopo un attimo (`lib/presto.js`)
   const occupato = useRef(false);
   occupato.current = sync.busy;
@@ -1299,6 +1312,10 @@ export default function App() {
         onProgress: (message) => setSync((s) => ({ ...s, message, dettaglio: null })),
       });
       if (res.books) setBooks(res.books);
+      if (res.uid) {
+        utenteBackup.current = res.uid;
+        import("./lib/backupNas.js").then(m => m.backupNas(res.uid)).catch(() => {});
+      }
       setLocalIds(await localFileIds());
       // DETTO LIBRO PER LIBRO (`raccontaGiro`): «Aggiornati 12 elementi»
       // non diceva se la saga scritta sul PC fosse arrivata

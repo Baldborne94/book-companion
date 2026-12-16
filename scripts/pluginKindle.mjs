@@ -6,6 +6,15 @@
 // sono fisse: la stessa cartella fa lo stesso zip.
 import { readdirSync, readFileSync } from "node:fs";
 import JSZip from "jszip";
+import { createHash } from "node:crypto";
+
+// Un unico file Lua: la sostituzione sul Kindle avviene con una sola rename.
+export function aggiornamentoKindle() {
+  const sorgente = nome => readFileSync(new URL("kindle/bookcompanion.koplugin/" + nome + ".lua", qui), "utf8").replaceAll("\r", "");
+  const codice = sorgente("main").replace(/require\("(bookcompanion_\w+)"\)/g,
+    (_, nome) => "(function()\n" + sorgente(nome) + "\nend)()");
+  return { formato: 1, codice, sha256: createHash("sha256").update(codice).digest("hex") };
+}
 
 const qui = new URL("../", import.meta.url);
 const NOME = "bookcompanion.koplugin";
@@ -25,6 +34,7 @@ export function pluginKindle() {
   return {
     name: "plugin-kindle",
     async generateBundle() {
+      this.emitFile({ type: "asset", fileName: "kindle/aggiornamento.json", source: JSON.stringify(aggiornamentoKindle()) });
       this.emitFile({ type: "asset", fileName: PERCORSO, source: await zipDelPlugin() });
     },
     configureServer(server) {

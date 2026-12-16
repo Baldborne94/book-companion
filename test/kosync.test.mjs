@@ -148,7 +148,9 @@ export default async (t0) => {
   const sopra = righeDaMandare(attesa, documenti, { remote: new Map([["d1", { documento: "d1", ora: 6, dispositivo_id: "kindle" }], ["d1b", { documento: "d1b", ora: 4, dispositivo_id: "kindle" }]]) });
   t.eq("mai sotto un punto del Kindle piu' nuovo, su qualunque impronta del libro", sopra.righe.map((x) => x.documento), []);
   const mio = righeDaMandare(attesa, documenti, { remote: new Map([["d1", { documento: "d1", ora: 99, dispositivo_id: `${PREFISSO_APP}pc` }]]) });
-  t.eq("un punto dell'app lassu' si copre", mio.righe.length, 2);
+  t.eq("un punto più recente di un altro dispositivo resta", mio.righe.length, 0);
+  const coda = righeDaMandare(attesa, documenti, { remote: new Map([["d1", { ora: 99, modifica_ms: 1, dispositivo_id: "bc:pc" }]]) });
+  t.eq("il ritardo della coda offline non prevale", coda.righe.length, 2);
 
   // un ePub ricucito qui: il file di prima prende il punto di prima, lo
   // stesso file (il NAS l'ha preso dall'app) quello di qui

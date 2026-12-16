@@ -1,7 +1,15 @@
 import { useState, useRef, useEffect } from "react";
+import { statoBackup, EVENTO_COPIA } from "../lib/backupNas.js";
+import { nasDelPosto } from "../lib/nas.js";
 import { verificaLibro } from "../lib/integrita.js";
 
 export default function Integrita({ books, disco }) {
+  const [backup, setBackup] = useState(statoBackup);
+  useEffect(() => {
+    const aggiornaBackup = () => setBackup(statoBackup());
+    window.addEventListener(EVENTO_COPIA, aggiornaBackup);
+    return () => window.removeEventListener(EVENTO_COPIA, aggiornaBackup);
+  }, []);
   const lavoro = useRef(null);
   const [nas, usaNas] = useState(false);
   const [stato, aggiorna] = useState(null);
@@ -29,6 +37,11 @@ export default function Integrita({ books, disco }) {
 
   return <details>
     <summary style={{ cursor: "pointer", padding: "12px 0" }}>Integrità della libreria</summary>
+    {nasDelPosto() && <div style={{ overflowWrap: "anywhere" }}>
+      <p>Backup giornaliero sul NAS di schede, progressi, note, valutazioni e preferenze di lettura. Ripristina lo ZIP da _Copie/automatiche.</p>
+      {backup.ora && <p>Ultima copia verificata il {new Date(backup.ora).toLocaleString("it-IT")} · {backup.libri} libri · {backup.nome}</p>}
+      {backup.errore && <p role="alert">Backup non riuscito. Riproverò automaticamente.</p>}
+    </div>}
     <p>Verifica i capitoli EPUB e l’apertura delle pagine PDF senza modificare i libri.</p>
     <label><input type="checkbox" checked={nas} disabled={!!lavoro.current} onChange={e => usaNas(e.target.checked)} />
       Scarica per la verifica anche i libri disponibili solo sul NAS (può consumare molti dati)</label>
