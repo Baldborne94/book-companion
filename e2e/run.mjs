@@ -211,6 +211,42 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome: "invio automatico Kindle con EPUB aperto e primo tentativo fallito",
+    async fai({ browser, db }) {
+      const { p, guasti } = await dispositivo(browser, { sessione: true, misura: TABLET });
+      await importa(p, "La nebbia.epub", await epub(), "application/epub+zip");
+      const id = (await libriDi(p)).find(b => b.title === "La nebbia").id;
+      const documento = "d60fb5fd8ee18b83111b5621d96cc5a1";
+      db.tabella("kosync_documenti", [{ user_id: "u1", documento, libro: id }]);
+      db.tabella("kosync_progressi", []);
+      const invii = [];
+      await p.route("**/rest/v1/kosync_progressi*", async r => {
+        if (r.request().method() !== "POST") return r.continue();
+        invii.push(r.request().postDataJSON());
+        await r.fulfill({ status: invii.length === 1 ? 400 : 201, json: {} });
+      });
+      await p.goto(URL_APP + "?apri=libreria");
+      await p.getByText("La nebbia").first().click();
+      await p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().click();
+      await finche(async () => {
+        for (const f of p.frames()) if ((await f.evaluate(() => document.body?.innerText || "").catch(() => "")).includes(FRASE)) return true;
+        return false;
+      }, 20000, "EPUB non aperto");
+      const punto = () => p.evaluate(id => JSON.parse(localStorage.getItem("bc_kosync_mandare") || "{}")[id], id);
+      await finche(async () => {
+        await p.keyboard.press("ArrowRight");
+        await aspetta(1800);
+        return punto();
+      }, 15000, "posizione non salvata");
+      const atteso = await punto();
+      await finche(async () => invii.length >= 2 && !(await punto()), 24000, "invio automatico non riuscito");
+      const [riga] = invii.at(-1);
+      if (riga.documento !== documento || riga.progresso !== atteso.progresso || riga.user_id !== "u1"
+          || !riga.dispositivo_id.startsWith("bc:")) throw Error("posizione errata");
+      return { guasti };
+    },
+  },
+  {
     nome: "integrità e ricevute Kindle: EPUB e PDF, file danneggiati, cronologia",
     async fai({ browser, db }) {
       const { p, guasti } = await dispositivo(browser, { misura: TABLET, sessione: true });

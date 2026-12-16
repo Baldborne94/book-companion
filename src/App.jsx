@@ -54,7 +54,8 @@ import { leggiDispositivi, altroveDa, percheNonSiApre } from "./lib/dispositivi.
 import { scegliDalDisco } from "./lib/sceltaFile.js";
 import { erroreDelLink } from "./lib/accesso.js";
 import { tipiDaScegliere } from "./lib/importBook.js";
-import { getSession, syncNow, localFileIds, onAuthChange, togliFileDalCloud, convertiLibroInCbz, caricaCopertina, impronteDelNas } from "./lib/sync.js";
+import { PUNTO_PRONTO } from "./lib/kosync.js";
+import { inviaPuntoKindle, getSession, syncNow, localFileIds, onAuthChange, togliFileDalCloud, convertiLibroInCbz, caricaCopertina, impronteDelNas } from "./lib/sync.js";
 import { schedaSenzaFile, giaSulloScaffale, copertinaDalCatalogo, fraseAggiunte } from "./lib/senzaFile.js";
 import { preparaCopertina } from "./lib/copertina.js";
 import { rifaiCammino } from "./lib/cammino.js";
@@ -1167,6 +1168,32 @@ export default function App() {
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), action ? 8000 : 4500);
   }
+
+  useEffect(() => {
+    if (!isSyncConfigured()) return;
+    const timer = new Map();
+    let attivo = true;
+    function programma(id, attesa = 3000, tentativo = 0) {
+      clearTimeout(timer.get(id));
+      timer.set(id, setTimeout(async () => {
+        timer.delete(id);
+        try {
+          await inviaPuntoKindle(id);
+        } catch {
+          // Il giro ordinario recupera la coda anche dopo un riavvio.
+          if (attivo && !timer.has(id) && tentativo < 2)
+            programma(id, attesa * 3, tentativo + 1);
+        }
+      }, attesa));
+    }
+    const pronto = e => programma(e.detail);
+    window.addEventListener(PUNTO_PRONTO, pronto);
+    return () => {
+      attivo = false;
+      window.removeEventListener(PUNTO_PRONTO, pronto);
+      timer.forEach(t => clearTimeout(t));
+    };
+  }, []);
 
   // una scheda cambiata parte da sola dopo un attimo (`lib/presto.js`)
   const occupato = useRef(false);
