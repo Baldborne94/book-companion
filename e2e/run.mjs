@@ -211,6 +211,36 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome: "preparazione viaggio: diagnostica e PDF offline dal NAS",
+    async fai({ browser }) {
+      const file = pdf(3);
+      const { p, guasti } = await dispositivo(browser, { misura: TABLET });
+      await p.route("https://nas.test/**", route => route.request().url().endsWith(".pdf")
+        ? route.fulfill({ body: file, contentType: "application/pdf", headers: { "Access-Control-Allow-Origin": "*" } })
+        : route.fulfill({ json: [], headers: { "Access-Control-Allow-Origin": "*" } }));
+      await p.goto(URL_APP);
+      await p.evaluate(byte => {
+        localStorage.setItem("bc_books", JSON.stringify([{ id:"viaggio", title:"Prova viaggio", author:"Ada", fileType:"pdf", addedAt:Date.now() }]));
+        localStorage.setItem("bc_status_viaggio", "reading");
+        localStorage.setItem("bc_nas", "https://nas.test/");
+        localStorage.setItem("bc_nas_libri", JSON.stringify({ quando: Date.now(), libri:{ viaggio:{ pezzi:["libro.pdf"], byte } } }));
+      }, file.length);
+      await p.goto(URL_APP + "?apri=libreria");
+      await p.getByRole("button", { name: /Manutenzione/ }).first().click();
+      await p.getByText("Diagnostica connessioni", { exact:true }).click();
+      await p.getByText("Verifica NAS e Kindle", { exact:true }).click();
+      await p.getByText("NAS · raggiungibile", { exact:true }).waitFor();
+      await p.getByText("Lettura offline", { exact:true }).click();
+      await p.getByRole("button", { name:/Scarica per la lettura offline \(1\)/ }).click();
+      await p.getByText(/Terminato · Scaricati: 1/).waitFor();
+      await p.route("https://nas.test/**", route => route.abort());
+      await p.reload();
+      await p.getByText("Prova viaggio", { exact:true }).first().click();
+      await finche(() => testoAvviso(p, /Pagina 1 della prova/), 25000, "PDF locale non disponibile");
+      return { guasti };
+    },
+  },
+  {
     nome: "backup NAS automatico dopo la sincronizzazione, una volta al giorno",
     async fai({ browser }) {
       const { p, guasti } = await dispositivo(browser, { sessione: true, misura: TABLET });
@@ -5357,6 +5387,10 @@ const SCENE = [
       // la coppia: la Manutenzione la vede e la unisce
       await d.p.getByRole("button", { name: /Manutenzione/ }).first().click();
       await d.p.getByRole("button", { name: /Un volume ha una copia in più/ }).first().click({ timeout: 15000 });
+      const copia = d.p.locator("select").filter({ hasText: "Conserva tutte" }).first();
+      await copia.selectOption("");
+      if (!await d.p.getByRole("button", { name: /Unisci i doppioni/ }).first().isDisabled()) throw new Error("Conserva tutte non protegge le copie");
+      await copia.selectOption(conFile);
       await d.p.getByRole("button", { name: /Unisci i doppioni/ }).first().click();
       const quests = await finche(async () => {
         const q = (await libriDi(d.p)).filter((b) => b.title === "Dragonquest");

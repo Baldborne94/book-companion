@@ -2891,6 +2891,7 @@ export default function App() {
         {section === "library" && (
           <Suspense fallback={null}>
           <Library
+            sync={sync}
             onCambiate={() => presto.current?.()}
             onKindle={indirizzoNas() ? rifaiIlKindle : null}
             onTogliEbook={togliEbook}

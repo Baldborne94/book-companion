@@ -251,6 +251,17 @@ const piatto = (s) =>
 // combacia, e il titolo e' quello che cerchi quasi sempre.
 export const CAMPI_RICERCA = ["title", "author", "saga", "series", "genre", "notes"];
 
+// Indicizza solo alla prima ricerca, senza rallentare l'apertura.
+export function indiceLibri(books) {
+  let campi;
+  return query => {
+    const q = piatto(query).trim();
+    if (!q) return books;
+    campi ??= books.map(b => CAMPI_RICERCA.map(c => piatto(b[c])));
+    return books.filter((_, i) => campi[i].some(s => s.includes(q)));
+  };
+}
+
 export function combacia(book, query) {
   const q = piatto(query).trim();
   if (!q) return true;

@@ -1,6 +1,8 @@
+import Preparazione from "./Preparazione.jsx";
+import { firma, selezione } from "../lib/prepara.js";
 import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
-import { getProgress, getStatus, setStatus, combacia, vistaValida, scriviVista, timbraScheda, scaffaleVuoto, TIPI, delTipo, tipiDi, tipoDi, tipiPresenti, pdfDiFumetti } from "../lib/library.js";
+import { getProgress, getStatus, setStatus, indiceLibri, vistaValida, scriviVista, timbraScheda, scaffaleVuoto, TIPI, delTipo, tipiDi, tipoDi, tipiPresenti, pdfDiFumetti } from "../lib/library.js";
 import { disponi, aEtichette, criterioVoto, criterioStato, altezzaStimata, ALTEZZA_SCHEDA, COLONNA_CSS, SPAZIO_COLONNE, SPAZIO_RIGHE, inRaccolte, copertinaDi, contoRaccolta, nellOrdineScelto } from "../lib/ripiani.js";
 import { leggiPreferite, scriviPreferite, preferiteVive, segnaPreferita, puoEssereFavorita, ePreferito } from "../lib/raccoltePreferite.js";
 import { GUAI, grave, esamina, fattiDaEpub } from "../lib/visita.js";
@@ -998,6 +1000,7 @@ export default function Library({
   onImportati,
   focusSaga,
   collegato,
+  sync,
   onFileLocali,
   spazioCambiato = 0,
   aggiorna,
@@ -1137,6 +1140,8 @@ export default function Library({
   };
   const [importing, setImporting] = useState(false);
   const [vediDoppi, setVediDoppi] = useState(false);
+  const [scelte, scegli] = useState({});
+  const scelti = vediDoppi ? selezione(doppi, scelte) : [];
   const [vediLibera, setVediLibera] = useState(false);
   const [liberando, setLiberando] = useState(false);
   const [pesi, setPesi] = useState(null);
@@ -2459,10 +2464,9 @@ export default function Library({
   if (giroScaffale.current.q === query) giroScaffale.current.n += 1;
   else giroScaffale.current.q = query;
 
-  const visible = books
-    .filter((b) => combacia(b, cercata))
-    .filter((b) => filter === "all" || (filter === "fav" ? ePreferito(b, preferite) : getStatus(b.id) === filter))
-    .filter((b) => delTipo(b, tipo, tipi))
+  const cerca = useMemo(() => indiceLibri(books), [books]);
+  const trovati = useMemo(() => cerca(cercata), [cerca, cercata]);
+  const ordinati = useMemo(() => trovati.slice()
     .sort((a, b) =>
       sort === "preferiti"
         ? Number(!!b.fav) - Number(!!a.fav) || a.title.localeCompare(b.title, "it")
@@ -2471,7 +2475,10 @@ export default function Library({
         : sort === "author"
           ? (a.author || "~").localeCompare(b.author || "~", "it")
           : b.addedAt - a.addedAt
-    );
+    ), [trovati, sort]);
+  const visible = ordinati
+    .filter((b) => filter === "all" || (filter === "fav" ? ePreferito(b, preferite) : getStatus(b.id) === filter))
+    .filter((b) => delTipo(b, tipo, tipi));
 
   const scaffale = useMemo(
     () => (
@@ -2907,7 +2914,7 @@ export default function Library({
             nomeFiltro: leve.join(" · "),
             // quanti risponderebbero alla SOLA ricerca: è il numero che
             // dice «la ricerca trova, è il filtro a nascondere»
-            conLaSolaRicerca: cercata ? books.filter((b) => combacia(b, cercata)).length : null,
+            conLaSolaRicerca: cercata ? trovati.length : null,
           });
           return (
             <div style={{ textAlign: "center", padding: "32px 0" }}>
@@ -3129,6 +3136,7 @@ export default function Library({
               alignItems: "center",
             }}
           >
+            <Preparazione books={books} localIds={localIds} aggiorna={onFileLocali} sync={sync} />
             <Integrita books={books} disco={discoNoto.ids} />
             {/* Il richiamo dei tomi: c'e' solo se qualcosa e' rimasto lassu',
                 e il numero E IL PESO stanno nel tasto perche' chi lo tocca
@@ -3857,44 +3865,52 @@ export default function Library({
             {doppi.length > 0 && vediDoppi && (
               <div style={{ flexBasis: "100%", padding: 12, borderRadius: R.piccolo, border: `1px solid ${C.border}`, background: C.surface }}>
                 <p style={{ margin: "0 0 8px", color: C.text, fontSize: F.nota, lineHeight: 1.45 }}>
-                  Di ogni volume resta una scheda sola: quella che ha il file, poi quella che stai leggendo, poi il CBZ con la copertina; una
-                  scheda senza ebook nello stesso posto di un libro vero se ne va lei. Le altre se ne vanno.
+                  Scegli quale copia conservare. Le altre schede, i loro file locali, le note e i progressi separati verranno rimossi. Per confrontarle più tardi scegli «Conserva tutte».
                 </p>
                 <ul style={{ margin: "0 0 10px", padding: 0, listStyle: "none", maxHeight: px(200), overflowY: "auto" }}>
                   {doppi.map((g) => {
-                    // le copie che se ne vanno si dicono per nome quando non
-                    // sono lo stesso titolo: due «The Crystal Shard» si
-                    // distinguono dall'autore, «Kagurabachi, Vol. 1» dal titolo
-                    const di = (id) => books.find((b) => b.id === id);
-                    const tieni = di(g.tieni);
-                    const chi = (b) => [b?.author, b?.saga && b.saga !== tieni?.saga ? `in «${b.saga}»` : "", b?.fileType === "nessuno" ? "senza ebook" : ""].filter(Boolean).join(", ");
-                    const via = g.via.map(di).filter(Boolean);
-                    const parlante = via.some((b) => b.title !== tieni?.title || b.author !== tieni?.author || b.saga !== tieni?.saga);
-                    return (
-                      <li key={g.tieni} style={{ fontSize: F.piccolo, color: C.muted, padding: "2px 0", overflowWrap: "anywhere" }}>
-                        <span style={{ color: C.text }}>{g.titolo}</span>
-                        {parlante ? (
-                          <>
-                            {tieni?.author ? ` (${tieni.author})` : ""} · via: {via.map((b) => `«${b.title}»${chi(b) ? ` (${chi(b)})` : ""}`).join(", ")}
-                          </>
-                        ) : (
-                          <> · {g.via.length === 1 ? "una copia" : `${g.via.length} copie`} in più</>
-                        )}
-                      </li>
-                    );
+                    const key = firma(g);
+                    const scelta = scelte[key] ?? g.tieni;
+                    const di = id => books.find(b => b.id === id);
+                    const tieni = di(scelta);
+                    const via = [g.tieni, ...g.via].filter(id => id !== scelta).map(di).filter(Boolean);
+                    const descrivi = b => {
+                      const chi = [b.author, b.saga && b.saga !== tieni?.saga && "in «" + b.saga + "»", b.fileType === "nessuno" && "senza ebook"].filter(Boolean);
+                      return "«" + b.title + "»" + (chi.length ? " (" + chi.join(", ") + ")" : "");
+                    };
+                    return <li key={key} style={{ marginBottom: 10, overflowWrap: "anywhere" }}>
+                      {tieni && <div>{tieni.title}{tieni.author ? " (" + tieni.author + ")" : ""} · via: {via.map(descrivi).join(", ")}</div>}
+                      <label>{g.titolo} · Conserva
+                        <select style={{ display: "block", maxWidth: "100%", minHeight: 44 }}
+                          value={scelta}
+                          onChange={e => scegli({ ...scelte, [key]: e.target.value })}>
+                          <option value="">Conserva tutte</option>
+                          {[g.tieni, ...g.via].map((id, i) => {
+                            const b = books.find(x => x.id === id);
+                            return <option key={id} value={id}>
+                              {[i + 1, b?.title, b?.author, b?.fileType, localIds?.has(id) ? "locale" : "senza file locale",
+                                Math.round(getProgress(id) * 100) + "%", b?.notes?.slice(0, 40), !i && "consigliata"].filter(Boolean).join(" · ")}
+                            </option>;
+                          })}
+                        </select>
+                      </label>
+                    </li>;
                   })}
                 </ul>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button
+                    disabled={!scelti.length}
                     onClick={async () => {
-                      await onUnisciDoppioni?.(doppi);
+                      if (!scelti.length) return;
+                      await onUnisciDoppioni?.(scelti);
+                      scegli({});
                       setVediDoppi(false);
                     }}
                     style={{ minHeight: 44, padding: "8px 16px", borderRadius: R.piccolo, border: `1px solid ${C.accent}88`, color: C.accent, fontSize: F.nota }}
                   >
                     Unisci i doppioni
                   </button>
-                  <button onClick={() => setVediDoppi(false)} style={{ minHeight: 44, padding: "8px 16px", color: C.muted, fontSize: F.nota }}>
+                  <button onClick={() => { scegli({}); setVediDoppi(false); }} style={{ minHeight: 44, padding: "8px 16px", color: C.muted, fontSize: F.nota }}>
                     Lascia stare
                   </button>
                 </div>
