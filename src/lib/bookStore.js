@@ -60,6 +60,7 @@ async function withStore(name, mode, fn) {
 // diversa da «riprova»: fare posto, o togliere l'ebook di un libro finito.
 export const spazioEsaurito = (e) => e?.name === "QuotaExceededError" || /quota/i.test(e?.message || "");
 
+export const aggiungiOffline = (id, blob) => withStore("files", "readwrite", s => s.add(blob, id));
 export const putFile = (id, blob) => withStore("files", "readwrite", (s) => s.put(blob, id));
 export const getFile = (id) => withStore("files", "readonly", (s) => s.get(id));
 // chi scrive o toglie una copertina fa dimenticare quella che lo scaffale
