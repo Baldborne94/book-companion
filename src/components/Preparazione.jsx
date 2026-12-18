@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { indirizzoNas, leggiLibriSulNas, provaNas, prendiDalNas } from "../lib/nas.js";
+import { fmtGoogle } from "../lib/bytes.js";
+import { indirizzoNas, urlNas, leggiLibriSulNas, provaNas, prendiDalNas } from "../lib/nas.js";
 import { aggiungiOffline, spazioEsaurito } from "../lib/bookStore.js";
 import { R } from "../data/constants.js";
 import { getStatus } from "../lib/library.js";
@@ -11,7 +12,7 @@ import { utenteKindle } from "../lib/sync.js";
 const data = t => t ? new Date(t).toLocaleString("it-IT") : "nessun dato";
 const tasto = { padding: "8px 14px", border: "1px solid currentColor", borderRadius: R.piccolo, color: "inherit", minHeight: 44 };
 
-export default function Preparazione({ books, localIds, aggiorna, sync }) {
+export default function Preparazione({ books, localIds, aggiorna, sync, pesi, pulizia, cambiaPulizia }) {
   const [rapporto, mostra] = useState(null);
   const [attivo, imposta] = useState(false);
   const [esito, scrivi] = useState("");
@@ -44,10 +45,20 @@ export default function Preparazione({ books, localIds, aggiorna, sync }) {
         if (c.signal.aborted) break;
         scrivi("Scarico " + b.title);
         try {
-          const file = await prendiDalNas(base, catalogo[b.id], { segnale: c.signal });
+          let etag;
+          const file = await prendiDalNas(base, catalogo[b.id], {
+            segnale: c.signal,
+            chiedi: async (url, opts) => {
+              const risposta = await fetch(url, opts);
+              if (!risposta.redirected) etag = risposta.headers.get("etag");
+              return risposta;
+            },
+          });
           if (c.signal.aborted) break;
           if (!file.size) throw new Error("File vuoto");
-          await aggiungiOffline(b.id, file);
+          await aggiungiOffline(b.id, file, etag ? {
+            etag, byte: file.size, url: urlNas(base, catalogo[b.id].pezzi),
+          } : null);
           ok++;
         } catch (e) {
           if (c.signal.aborted) break;
@@ -68,6 +79,12 @@ export default function Preparazione({ books, localIds, aggiorna, sync }) {
   return <div style={{ flexBasis: "100%", lineHeight: 1.6, overflowWrap: "anywhere" }}>
     <details>
       <summary style={{ cursor: "pointer", paddingBlock: 10 }}>Lettura offline</summary>
+      <div>Ebook sul dispositivo · {pesi ? fmtGoogle([...pesi.values()].reduce((a,b) => a+b, 0)) : "calcolo…"}</div>
+      <label style={{ display: "block", paddingBlock: 8 }}>
+        <input type="checkbox" checked={pulizia} onChange={e => cambiaPulizia(e.target.checked)} />
+        Libera automaticamente le copie offline dei libri letti
+      </label>
+      <p>Solo per i nuovi download da qui, dopo aver verificato la copia sul NAS. Schede, progressi e originali restano disponibili.</p>
       In lettura e prossimo volume per saga · su questo dispositivo: {localIds ? elenco.length - mancanti.length : "…"} di {elenco.length}
       <ul>{mancanti.map(b => <li key={b.id}>{b.title} · {catalogo[b.id] ? "dal NAS" : "assente dal catalogo NAS"}</li>)}</ul>
       <button style={tasto} disabled={!attivo && (!localIds || !pronti.length)}

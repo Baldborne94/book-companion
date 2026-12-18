@@ -1,3 +1,6 @@
+import { Collegamenti, Filtri } from "./Strumenti.jsx";
+import { corrisponde, PULIZIA } from "../lib/strumenti.js";
+import { usePulizia } from "../lib/puliziaOffline.js";
 import Preparazione from "./Preparazione.jsx";
 import { firma, selezione } from "../lib/prepara.js";
 import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1051,6 +1054,20 @@ export default function Library({
   const [dentro, setDentro] = useState(null);
   const vivo = useRef(null);
   const [filter, setFilter] = useState("all");
+  const [filtri, cambiaFiltri] = useState({});
+  const [strumentiAperti, apriStrumenti] = useState(false);
+  const avanzati = Object.values(filtri).some(Boolean);
+  function azzeraFiltri() {
+    cambiaFiltri({});
+    setTipo("tutti");
+    setFilter("all");
+  }
+  const [pulizia, impostaPulizia] = useState(() => localStorage.getItem(PULIZIA) === "1");
+  function cambiaPulizia(si) {
+    localStorage.setItem(PULIZIA, si ? "1" : "0");
+    impostaPulizia(si);
+  }
+  usePulizia(pulizia, books, localIds, onFileLocali, notify, sync?.at);
   // libri o fumetti: un filtro come lo stato, e come lo stato non si ricorda
   const [tipo, setTipo] = useState("tutti");
   // Come avevi lasciato lo scaffale. Il filtro NO, ed è voluto: una
@@ -2478,7 +2495,7 @@ export default function Library({
     ), [trovati, sort]);
   const visible = ordinati
     .filter((b) => filter === "all" || (filter === "fav" ? ePreferito(b, preferite) : getStatus(b.id) === filter))
-    .filter((b) => delTipo(b, tipo, tipi));
+    .filter((b) => delTipo(b, tipo, tipi) && corrisponde(b, filtri, localIds));
 
   const scaffale = useMemo(
     () => (
@@ -2495,7 +2512,7 @@ export default function Library({
         onCammino={onCammino}
         // CHI CERCA VUOLE IL VOLUME, NON LA CARTELLA: con una ricerca in
         // corso le raccolte si aprono tutte, e «v07» trova il settimo
-        raccolte={aspetto === "raccolte" && !cercata.trim()}
+        raccolte={aspetto === "raccolte" && !cercata.trim() && !avanzati}
         aperta={raccolta}
         onApri={onRaccolta}
         preferite={preferite}
@@ -2513,7 +2530,7 @@ export default function Library({
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [giroScaffale.current.n, cercata]
+    [giroScaffale.current.n, cercata, filtri]
   );
 
   return (
@@ -2669,7 +2686,11 @@ export default function Library({
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 20 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: stretto ? 6 : 20 }}>
+        <div hidden={stretto && !strumentiAperti} id="strumenti-libreria" style={{ flexBasis: "100%", minWidth: 0 }}>
+          <Collegamenti sync={sync} />
+          <Filtri books={books} filtri={filtri} cambia={cambiaFiltri} azzera={azzeraFiltri} quanti={visible.length} />
+        </div>
         {/* SUL TELEFONO I FILTRI STANNO IN UNA FILA CHE SCORRE DI LATO:
             andando a capo erano quattro righe, e i libri cominciavano a meta'
             schermo (misurato a 360 px). Altrove la fila non esiste
@@ -2681,6 +2702,11 @@ export default function Library({
               : { display: "contents" }
           }
         >
+        {stretto && <button aria-controls="strumenti-libreria" aria-expanded={strumentiAperti}
+          style={{ flexShrink: 0, color: sync?.fallita ? C.accent : C.arcane, fontSize: F.nota, minHeight: 44, paddingInline: 6 }}
+          onClick={() => apriStrumenti(v => !v)}>
+          {strumentiAperti ? "Chiudi" : "Filtri e sync"}{avanzati ? " •" : ""}{sync?.fallita ? " ⚠" : sync?.busy ? " ↻" : ""}
+        </button>}
         {FILTERS.map((f) => {
           const active = filter === f.id;
           return (
@@ -2904,13 +2930,14 @@ export default function Library({
           // il tipo e' una leva come lo stato: allo scaffale vuoto si
           // dicono tutt'e due per nome, e «Mostra tutti i tomi» le molla insieme
           const leve = [
+            avanzati ? "Filtri avanzati" : null,
             filter !== "all" ? FILTERS.find((f) => f.id === filter)?.label : null,
             tipo !== "tutti" ? TIPI.find((f) => f.id === tipo)?.label : null,
           ].filter(Boolean);
           const vuoto = scaffaleVuoto({
             totale: books.length,
             query: cercata,
-            filtro: leve.length ? (filter !== "all" ? filter : tipo) : "all",
+            filtro: leve.length ? (filter !== "all" ? filter : avanzati ? "avanzati" : tipo) : "all",
             nomeFiltro: leve.join(" · "),
             // quanti risponderebbero alla SOLA ricerca: è il numero che
             // dice «la ricerca trova, è il filtro a nascondere»
@@ -2926,8 +2953,7 @@ export default function Library({
                     onClick={() => {
                       if (v.id === "query") setQuery("");
                       else {
-                        setFilter("all");
-                        setTipo("tutti");
+                        azzeraFiltri();
                       }
                     }}
                     style={{
@@ -2986,7 +3012,7 @@ export default function Library({
               {collane.catalogo ? "🌐 Chiedo al catalogo" : "🔖 Guardo"} «{collane.titolo}» — {collane.i + 1} di {collane.totale}
             </span>
           ) : (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               {books.length} {books.length === 1 ? "libro custodito" : "libri custoditi"}
               {/* IL PESO NON STA PIU' QUI, ed e' la cura di un numero che
                   diceva il falso per posizione: «286 libri custoditi · 978
@@ -2999,6 +3025,11 @@ export default function Library({
                   sempre»). Adesso sta nella riga sua, qui sotto, col nome
                   del posto che misura. */}
               {` · v. ${typeof __BC_VERSIONE__ !== "undefined" ? __BC_VERSIONE__ : "?"}`}
+              <details style={{ flexBasis: "100%", lineHeight: 1.5 }}>
+                <summary style={{ cursor: "pointer", color: C.arcane }}>Novità della versione{aggiorna?.disponibile ? " · Aggiornamento disponibile" : ""}</summary>
+                <div>Combina saga, autore, formato e disponibilità con lo stato di lettura. Controlla gli scambi con NAS e Kindle sopra i filtri. In Manutenzione → Lettura offline puoi liberare le copie dei libri finiti.</div>
+                <div>{aggiorna?.disponibile ? "Aggiornamento pronto da installare" : agg ? ESITI_CONTROLLO[agg] : "Usa Controlla per cercare aggiornamenti."}</div>
+              </details>
               {aggiorna &&
                 (agg ? (
                   <span style={{ color: agg === "nuova" ? C.accent : C.arcane }}>{ESITI_CONTROLLO[agg]}</span>
@@ -3016,7 +3047,7 @@ export default function Library({
                     🔄 Controlla
                   </button>
                 ))}
-            </span>
+            </div>
           )}
           {/* Non un allarme: uno STATO. Sparisce da solo quando il browser
               concede la persistenza — cosa che su Android succede quando la
@@ -3136,7 +3167,7 @@ export default function Library({
               alignItems: "center",
             }}
           >
-            <Preparazione books={books} localIds={localIds} aggiorna={onFileLocali} sync={sync} />
+            <Preparazione pesi={pesi} pulizia={pulizia} cambiaPulizia={cambiaPulizia} books={books} localIds={localIds} aggiorna={onFileLocali} sync={sync} />
             <Integrita books={books} disco={discoNoto.ids} />
             {/* Il richiamo dei tomi: c'e' solo se qualcosa e' rimasto lassu',
                 e il numero E IL PESO stanno nel tasto perche' chi lo tocca

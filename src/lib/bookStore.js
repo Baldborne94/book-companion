@@ -60,8 +60,37 @@ async function withStore(name, mode, fn) {
 // diversa da «riprova»: fare posto, o togliere l'ebook di un libro finito.
 export const spazioEsaurito = (e) => e?.name === "QuotaExceededError" || /quota/i.test(e?.message || "");
 
-export const aggiungiOffline = (id, blob) => withStore("files", "readwrite", s => s.add(blob, id));
-export const putFile = (id, blob) => withStore("files", "readwrite", (s) => s.put(blob, id));
+// La provenienza vale solo per questi byte. Ogni sostituzione la invalida.
+const chiaveCopia = id => "offline_" + id;
+async function scriviFile(id, blob, aggiungi, marca) {
+  const d = await db();
+  const tx = d.transaction(["files", "aux"], "readwrite");
+  const aux = tx.objectStore("aux");
+  if (marca) aux.put(marca, chiaveCopia(id));
+  else aux.delete(chiaveCopia(id));
+  const files = tx.objectStore("files");
+  return attendi(tx, aggiungi ? files.add(blob, id) : files.put(blob, id), "readwrite");
+}
+export const aggiungiOffline = (id, blob, marca) => scriviFile(id, blob, true, marca);
+export const putFile = (id, blob) => scriviFile(id, blob, false);
+export const origineOffline = id => getAux(chiaveCopia(id));
+
+export async function liberaCopia(id, marca, consentito) {
+  const d = await db();
+  const tx = d.transaction(["files", "aux"], "readwrite");
+  const aux = tx.objectStore("aux");
+  const richiesta = aux.get(chiaveCopia(id));
+  let tolta = false;
+  richiesta.onsuccess = () => {
+    const m = richiesta.result;
+    if (!m || m.url !== marca.url || m.etag !== marca.etag || m.byte !== marca.byte || !consentito()) return;
+    tx.objectStore("files").delete(id);
+    aux.delete(chiaveCopia(id));
+    tolta = true;
+  };
+  await attendi(tx, richiesta, "readwrite");
+  return tolta;
+}
 export const getFile = (id) => withStore("files", "readonly", (s) => s.get(id));
 // chi scrive o toglie una copertina fa dimenticare quella che lo scaffale
 // ricordava (`lib/miniature.js`): e' il solo punto da cui passano tutte —
