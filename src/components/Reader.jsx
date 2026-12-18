@@ -232,7 +232,8 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   // `catch` del `display`, che gira fuori dal giro di React.
   const ripiego = useRef(null);
   const fixTimers = useRef([]);
-  const live = useRef({ cfi: startCfi || getCfi(book.id), progress: getProgress(book.id), locReady: false, settings: null });
+  const storico = startCfi?.xp ? startCfi : null;
+  const live = useRef({ cfi: (!storico && startCfi) || getCfi(book.id), progress: getProgress(book.id), locReady: false, settings: null });
   // il passo di lettura di QUESTO libro (`lib/resta.js`): l'ultima
   // posizione vista e quando, per misurare il tratto alla prossima
   const passoRef = useRef({ rec: leggiPasso(book.id), t: null, loc: null });
@@ -1220,20 +1221,23 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         // IL PUNTO DEL KINDLE (`kosync.js`), se e' piu' nuovo della lettura
         // di qui: l'xpointer si traduce sul suo capitolo, con un tetto. Si
         // dice sempre da dove si riprende, e se non si ritrova
-        const dalKindle = !startCfi && puntoKoreader(book.id, getLetturaAt(book.id));
+        const dalKindle = storico || (!startCfi && puntoKoreader(book.id, getLetturaAt(book.id)));
         if (dalKindle) {
-          dimenticaPuntoKoreader(book.id);
+          if (!storico) dimenticaPuntoKoreader(book.id);
           const f = await conAttesa(suFile, ATTESA).catch(() => null);
           const mappa = suturePer(f, dalKindle.documento);
           const t = await conAttesa(cfiDaXpointer(eb, dalKindle.xp, ePub.CFI, mappa), ATTESA).catch(() => null);
           if (dead) return;
-          const da = dalKindle.dispositivo || "Kindle";
+          const da = storico ? "questo segno salvato" : dalKindle.dispositivo || "Kindle";
           if (t?.cfi && cfiLeggibile(ePub.CFI, t.cfi)) {
             live.current.cfi = t.cfi;
             // il punto e' del Kindle, e la sua ora e' gia' quella della
             // lettura (`applicaDalKindle`): si tiene senza timbrare, o si
             // rimanderebbe indietro come piu' nuovo
-            setCfi(book.id, t.cfi, false);
+            if (storico) {
+              live.current.progress = storico.percentuale;
+              dimenticaPuntoKoreader(book.id);
+            } else setCfi(book.id, t.cfi, false);
             notify?.(t.vicino ? `Riprendo vicino al punto raggiunto su ${da}` : `Riprendo dal punto raggiunto su ${da}`);
           } else notify?.(`Il punto raggiunto su ${da} non si ritrova in questo libro: riprendo da quello di qui`);
         }

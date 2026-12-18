@@ -36,6 +36,11 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // Il timbro della build cambia a ogni rilascio. Il runtime React
+        // resta nella cache offline anche quando cambia il codice dell'app.
+        manualChunks(id) {
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "react-runtime";
+        },
         // il motore dei PDF esce come «.mjs», che nginx del NAS non conosce
         // (`scripts/tipiDelNas.mjs`): come «.js» parte, e l'indirizzo nuovo
         // toglie dalla cache del service worker la copia col tipo sbagliato

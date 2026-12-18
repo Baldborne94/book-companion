@@ -28,6 +28,8 @@
 // ci arriva dal proxy di tailscaled, che risolve il nome `.ts.net`: l'app
 // servita dal NAS conosce quel nome, e' quello da cui e' arrivata.
 const PORTA_KINDLE = 8099;
+import { registraInvii, registraScambio } from "./scambi.js";
+
 export function kindleDaFuori(origine = globalThis.location?.origin) {
   try {
     const host = new URL(origine).hostname;
@@ -531,6 +533,7 @@ export async function giroKoreader({ leggiProgressi, documentiPer, scrivi, qui, 
   for (const { id, riga } of puntiDaPrendere(nuovi, documenti, { letturaAt: qui.letturaAt, fatti, esiste: qui.esiste })) {
     try {
       qui.applica(id, riga);
+      registraScambio(id, "Kindle → app", riga, st, ora);
       segnaFatto(riga.documento, riga.ora, st);
       presi++;
     } catch {
@@ -538,7 +541,10 @@ export async function giroKoreader({ leggiProgressi, documentiPer, scrivi, qui, 
     }
   }
   const { righe, fatti: andati, scaduti } = righeDaMandare(attesa, documenti, { dispositivo, ora, remote: new Map(remote.map((r) => [r.documento, r])) });
-  if (righe.length) await scrivi(righe);
+  if (righe.length) {
+    await scrivi(righe);
+    registraInvii(righe, documenti, st, ora);
+  }
   mandati(attesa, [...andati, ...scaduti], st);
   return { presi, mandati: righe.length };
 }

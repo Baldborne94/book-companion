@@ -38,6 +38,7 @@ import { aGruppi } from "./aGruppi.js";
 import { spiegaSync, avanziDelSecchio, leggiRigheLeggere, aPagine, fraseCopertine, COPERTINE_INSIEME, leggiRigheIntere, idDaLeggereInteri, completaPull, planSync, mergePrefs, rowFromLocal, localFromRow, normalizeRow, colonnaMancante, senzaColonna, fondiAnnotazioni, upsertBooks, contaSpazio, portaGiu, nonCeLassu, copertineDaScaricare, copertineDaCaricare, mandaCopertine, copertineInAttesa, segnaInAttesa, fondiSchede } from "./syncCore.js";
 import { raccontaGiro } from "./resoconto.js";
 import { giroNoteKindle, completaParoleDelKindle } from "./noteKindle.js";
+import { registraInvii } from "./scambi.js";
 import { daMandare, mandati, righeDaMandare, statoGiroKindle, giroKoreader, applicaDalKindle, documentiPerLibro, impronteDaFare, IMPRONTE_PER_GIRO, unaPerDocumento, improntaSulNas, fattaDi, controllaUtenteKindle, chiaveKindle } from "./kosync.js";
 
 
@@ -288,6 +289,7 @@ export function inviaPuntoKindle(id) {
     if (!righe.length) return;
     const esito = await pubblicaPosizioni(sb, uid, righe);
     if (esito.error) throw esito.error;
+    registraInvii(righe, documenti);
     mandati(attesa, [id]);
     localStorage.setItem("bc_giro_kindle_" + uid, JSON.stringify({ ...ultimoGiroKindle(uid), invio: Date.now() }));
   });
