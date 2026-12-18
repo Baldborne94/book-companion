@@ -163,6 +163,7 @@ export const clearJump = (id) => localStorage.removeItem(`bc_jump_${id}`);
 export function removeAnnotations(id) {
   localStorage.removeItem(`bc_jump_${id}`);
   localStorage.removeItem(`bc_posizioni_${id}`);
+  localStorage.removeItem(`bc_scambi_${id}`);
   localStorage.removeItem(`bc_cfi_${id}`);
   localStorage.removeItem(`bc_marks_${id}`);
   localStorage.removeItem(`bc_hl_${id}`);

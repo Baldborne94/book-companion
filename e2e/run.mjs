@@ -211,6 +211,39 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome: "storico e diario: ritorno al PDF, aspetto persistente e mesi Kindle",
+    async fai({ browser }) {
+      const { p, guasti } = await dispositivo(browser, { misura: TABLET });
+      await importa(p, "Carte.pdf", pdf(3), "application/pdf");
+      const id = (await libriDi(p)).find(b => b.title === "Carte").id;
+      await p.evaluate(id => {
+        localStorage["bc_cfi_" + id] = "3";
+        localStorage["bc_scambi_" + id] = JSON.stringify([{ ora: Date.now(), progresso:"2", percentuale:0.67, direzione:"Kindle → app" }]);
+        const d = new Date();
+        const g = [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
+        localStorage.bc_tempo = JSON.stringify({ "kindle:k":{[g]:1200}, tablet:{[g]:600} });
+      },id);
+      await p.goto(URL_APP+"?apri=libreria");
+      const click = testo => p.getByText(testo,{exact:true}).first().click({timeout:8000});
+      await click("Aspetto della libreria");
+      await p.getByLabel("Dimensione copertine").selectOption("grandi");
+      await p.getByLabel("Spaziatura",{exact:true}).selectOption("fitta");
+      await p.goto(URL_APP+"?apri=libreria");
+      await click("Aspetto della libreria");
+      if (await p.getByLabel("Dimensione copertine").inputValue() !== "grandi" ||
+          await p.getByLabel("Spaziatura",{exact:true}).inputValue() !== "fitta") throw new Error("preferenze perse");
+      await click("Carte");
+      await click("Storico sincronizzazioni");
+      await p.getByRole("button",{name:/Kindle → app.*Pagina 2/}).click();
+      await finche(() => p.evaluate(id => localStorage["bc_cfi_"+id] === "2",id),10000,"pagina storica non ripristinata");
+      await p.goto(URL_APP);
+      await click("Il diario");
+      await click("Andamento degli ultimi 12 mesi");
+      await p.getByText("Kindle 20 min",{exact:true}).waitFor({timeout:5000});
+      return {guasti};
+    },
+  },
+  {
     nome: "strumenti biblioteca: filtri, scambi, novità e pulizia con verifica NAS",
     async fai({ browser }) {
       const file = pdf(3);
@@ -360,6 +393,9 @@ const SCENE = [
       const atteso = await punto();
       await finche(async () => invii.length >= 2 && !(await punto()), 24000, "invio automatico non riuscito");
       const [riga] = invii.at(-1);
+      const storico = await p.evaluate(id => JSON.parse(localStorage["bc_scambi_" + id] || "[]"), id);
+      if (storico.length !== 1 || storico[0].progresso !== atteso.progresso ||
+          storico[0].direzione !== "App → NAS") throw Error("storico incoerente dopo il retry EPUB");
       if (riga.documento !== documento || riga.progresso !== atteso.progresso || riga.user_id !== "u1"
           || !riga.dispositivo_id.startsWith("bc:")) throw Error("posizione errata");
       return { guasti };

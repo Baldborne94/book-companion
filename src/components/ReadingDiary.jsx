@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { C, TEMA, FONT_TITLE, F, R, px } from "../data/constants.js";
 import { getStarted, getFinished, getStatus } from "../lib/library.js";
 import { buildDiary, yearStats, dayCount } from "../lib/diary.js";
+import { ultimiMesi } from "../lib/mesi.js";
 import { leggiTempo, statisticheAnno, durata } from "../lib/tempo.js";
 import {
   leggiObiettivi,
@@ -224,6 +225,23 @@ function IlTuoAnno({ finiti }) {
   );
 }
 
+function Riepilogo({ annate }) {
+  const mesi = useMemo(() => ultimiMesi(leggiTempo(), annate), [annate]);
+  const massimo = Math.max(1, ...mesi.map(m => m.app + m.kindle));
+  return <details style={{ marginBlock: 16, color: C.text }}>
+    <summary style={{ cursor: "pointer", color: C.arcane, paddingBlock: 10 }}>Andamento degli ultimi 12 mesi</summary>
+    {mesi.map(({ data, app, kindle, letti }) => <div key={data.getTime()} style={{ paddingBlock: 8 }}>
+      <strong>{data.toLocaleDateString("it-IT", { month: "long", year: "numeric" })}</strong>
+      {" · "}{durata((app + kindle) / 60)} · {letti === 1 ? "1 libro finito" : letti + " libri finiti"}
+      <div aria-hidden style={{ display: "flex", height: 6, background: C.border, marginBlock: 5 }}>
+        <div style={{ background: C.accent, width: app / massimo * 100 + "%" }} />
+        <div style={{ background: C.arcane, width: kindle / massimo * 100 + "%" }} />
+      </div>
+      <span style={{ color: C.accent }}>App {durata(app / 60)}</span> · <span style={{ color: C.arcane }}>Kindle {durata(kindle / 60)}</span>
+    </div>)}
+  </details>;
+}
+
 export default function ReadingDiary({ books, onClose, onOpenBook }) {
   const diary = useMemo(
     () =>
@@ -297,6 +315,7 @@ export default function ReadingDiary({ books, onClose, onOpenBook }) {
           </section>
         )}
 
+        <Riepilogo annate={diary.years} />
         {diary.years.map(({ year, entries }) => {
           const s = yearStats(entries);
           return (

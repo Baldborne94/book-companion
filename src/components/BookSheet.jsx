@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { cronologia, getCfi } from "../lib/annotations.js";
+import { scambi } from "../lib/scambi.js";
+import { puntoDalKindle } from "../lib/kosync.js";
 import Ricevuta from "./Ricevuta.jsx";
 import Stars from "./Stelle.jsx";
 import { fraseDelPasso } from "../lib/convertiCbr.js";
@@ -1038,6 +1040,22 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
         )}
 
         <Ricevuta key={book.id} id={book.id} />
+        <details>
+          <summary style={{ cursor: "pointer", paddingBlock: 10 }}>Storico sincronizzazioni</summary>
+          <p>Ultimi 20 scambi su questo dispositivo. Tocca una posizione per riprendere da lì. L’invio al NAS non conferma la ricezione sul Kindle.</p>
+          {scambi(book.id).map((r, i) => {
+            let punto;
+            try { punto = puntoDalKindle(book, r); } catch { /* Formato diverso. */ }
+            return <button key={i} disabled={!punto} style={{ display: "block", textAlign: "left", color: C.text, minHeight: 44 }}
+              onClick={() => {
+                onSaveMeta(metaEditata());
+                onRead(book.id, punto.xp || String(punto.pagina));
+              }}>
+              {r.direzione} · {new Date(r.ora).toLocaleString("it-IT")} · {punto?.pagina ? "Pagina " + punto.pagina : Math.round(r.percentuale * 100) + "%"}
+              {!punto && " · posizione non disponibile"}
+            </button>;
+          })}
+        </details>
         {posizioni.length > 0 && (
           <details style={{ color: C.text, fontSize: F.nota }}>
             <summary style={{ cursor: "pointer", padding: "10px 0" }}>Cronologia delle posizioni</summary>

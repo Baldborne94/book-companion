@@ -543,12 +543,24 @@ export const colonnaPer = (larghezza) =>
   Math.max(COLONNA_MIN, Math.min(COLONNA, (Math.max(0, Number(larghezza) || 0) - 2 * SPAZIO_COLONNE) / 3));
 export const COLONNA_CSS = `max(${COLONNA_MIN}px, min(${COLONNA}px, calc((100% - ${2 * SPAZIO_COLONNE}px) / 3)))`;
 
-export function altezzaStimata(quanti, larghezza) {
+export function misureScaffale(taglia, densita) {
+  const lato = taglia === "piccole" ? 88 : taglia === "grandi" ? 148 : COLONNA;
+  const x = densita === "fitta" ? 8 : SPAZIO_COLONNE;
+  const y = densita === "fitta" ? 10 : SPAZIO_RIGHE;
+  const css = lato === COLONNA
+    ? COLONNA_CSS.replace(2 * SPAZIO_COLONNE + "px", 2 * x + "px")
+    : "min(100%, " + lato + "px)";
+  return { lato, x, y, css, altezza: ALTEZZA_SCHEDA + (lato - COLONNA) * 1.5 };
+}
+
+export function altezzaStimata(quanti, larghezza, m = misureScaffale()) {
   const n = Math.max(0, Number(quanti) || 0);
   if (!n) return 0;
-  const colonne = Math.max(1, Math.floor((Math.max(0, Number(larghezza) || 0) + SPAZIO_COLONNE) / (colonnaPer(larghezza) + SPAZIO_COLONNE)));
+  const w = Math.max(0, Number(larghezza) || 0);
+  const c = m.lato === COLONNA ? Math.max(COLONNA_MIN, Math.min(COLONNA, (w - 2 * m.x) / 3)) : m.lato;
+  const colonne = Math.max(1, Math.floor((w + m.x) / (c + m.x)));
   const righe = Math.ceil(n / colonne);
-  return righe * ALTEZZA_SCHEDA + (righe - 1) * SPAZIO_RIGHE;
+  return righe * m.altezza + (righe - 1) * m.y;
 }
 
 // LE RACCOLTE (chiesto dal lettore, col Kindle in mano: «i libri

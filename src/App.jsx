@@ -134,7 +134,9 @@ const Sala = lazy(() => import("./components/Sala.jsx"));
 function precaricaStanze() {
   // una alla volta e a riposo: scaricarle tutte insieme appena partiti
   // toglierebbe al primo disegno proprio il tempo che si voleva liberare
-  const coda = Object.values(STANZE);
+  if (navigator.connection?.saveData || /(^|-)2g$/.test(navigator.connection?.effectiveType || "")) return;
+  // Il service worker conserva anche le altre sezioni per l'uso offline.
+  const coda = [STANZE.Library, STANZE.BookSheet];
   const prossima = () => {
     const f = coda.shift();
     if (!f) return;
@@ -2502,7 +2504,7 @@ export default function App() {
   const [apriPresto, setApriPresto] = useState(null);
   const [scende, setScende] = useState(null);
   const nasInCorso = useRef(null);
-  async function prendiDalNasEApri(b, base, voce) {
+  async function prendiDalNasEApri(b, base, voce, startCfi) {
     if (nasInCorso.current) {
       const s = nasInCorso.current;
       notify(`Sto già prendendo «${s.titolo}» dal NAS: lo apro appena è qui`);
@@ -2523,8 +2525,9 @@ export default function App() {
           setScende({ titolo: b.title, ricevuti, totale });
         },
       });
-      setApriPresto(b.id);
-      setTimeout(() => setApriPresto((p) => (p === b.id ? null : p)), APRI_DAL_NAS_ENTRO);
+      const richiesta = { id: b.id, startCfi };
+      setApriPresto(richiesta);
+      setTimeout(() => setApriPresto((p) => (p === richiesta ? null : p)), APRI_DAL_NAS_ENTRO);
       daFuori([file], b.id);
     } catch (e) {
       notify(fraseNas(e));
@@ -2536,10 +2539,10 @@ export default function App() {
   }
   useEffect(() => {
     if (!apriPresto) return;
-    const b = books.find((x) => x.id === apriPresto);
-    if (b && !b.fileTolto && localIds?.has(apriPresto)) {
+    const b = books.find((x) => x.id === apriPresto.id);
+    if (b && !b.fileTolto && localIds?.has(apriPresto.id)) {
       setApriPresto(null);
-      handleRead(apriPresto);
+      handleRead(apriPresto.id, apriPresto.startCfi);
     }
   }, [apriPresto, books, localIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -2548,7 +2551,7 @@ export default function App() {
     if (!b) return;
     const dalNas = localIds ? daPrendereSulNas(id, localIds.has(id)) : null;
     if (dalNas) {
-      prendiDalNasEApri(b, dalNas.base, dalNas.voce);
+      prendiDalNasEApri(b, dalNas.base, dalNas.voce, startCfi);
       return;
     }
     // un libro svuotato apposta non si apre e non si va a cercare nel

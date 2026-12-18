@@ -3,10 +3,10 @@ import { corrisponde, PULIZIA } from "../lib/strumenti.js";
 import { usePulizia } from "../lib/puliziaOffline.js";
 import Preparazione from "./Preparazione.jsx";
 import { firma, selezione } from "../lib/prepara.js";
-import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
-import { getProgress, getStatus, setStatus, indiceLibri, vistaValida, scriviVista, timbraScheda, scaffaleVuoto, TIPI, delTipo, tipiDi, tipoDi, tipiPresenti, pdfDiFumetti } from "../lib/library.js";
-import { disponi, aEtichette, criterioVoto, criterioStato, altezzaStimata, ALTEZZA_SCHEDA, COLONNA_CSS, SPAZIO_COLONNE, SPAZIO_RIGHE, inRaccolte, copertinaDi, contoRaccolta, nellOrdineScelto } from "../lib/ripiani.js";
+import { getLetturaAt, getProgress, getStatus, setStatus, indiceLibri, vistaValida, scriviVista, timbraScheda, scaffaleVuoto, TIPI, delTipo, tipiDi, tipoDi, tipiPresenti, pdfDiFumetti } from "../lib/library.js";
+import { disponi, aEtichette, criterioVoto, criterioStato, altezzaStimata, misureScaffale, inRaccolte, copertinaDi, contoRaccolta, nellOrdineScelto } from "../lib/ripiani.js";
 import { leggiPreferite, scriviPreferite, preferiteVive, segnaPreferita, puoEssereFavorita, ePreferito } from "../lib/raccoltePreferite.js";
 import { GUAI, grave, esamina, fattiDaEpub } from "../lib/visita.js";
 import { ascoltaCopertine } from "../lib/miniature.js";
@@ -68,10 +68,13 @@ const FILTERS = [
 
 // Il titolo per primo perché è l'ordine di partenza: dentro un ripiano
 // «per data d'ingresso» è l'ordine che l'occhio non riconosce.
+const Misure = createContext(misureScaffale());
 const SORTS = [
   { id: "title", label: "Titolo" },
   { id: "author", label: "Autore" },
   { id: "recent", label: "Recenti" },
+  { id: "lettura", label: "Ultima lettura" },
+  { id: "progresso", label: "Avanzamento" },
   // le raccolte e i libri col cuore in cima, e sotto l'alfabeto: un ordine
   // da scegliere, non un'abitudine dello scaffale (vedi `preferitiPrima`)
   { id: "preferiti", label: "Preferiti prima" },
@@ -145,14 +148,15 @@ function Shelf({ books, onOpenBook, localIds, idLassu, altrove = null, norma = "
   // IndexedDB se una copertina c'è: lo dice qui, e lo scaffale evita di
   // ristampare titolo e autore sotto una copertina che li porta già.
   const [dorsi, setDorsi] = useState({});
+  const m = useContext(Misure);
   const segnaDorso = (id, v) =>
     setDorsi((d) => (d[id] === v ? d : { ...d, [id]: v }));
   return (
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: `repeat(auto-fill, minmax(${COLONNA_CSS}, 1fr))`,
-        gap: `${SPAZIO_RIGHE}px ${SPAZIO_COLONNE}px`,
+        gridTemplateColumns: `repeat(auto-fill, minmax(${m.css}, 1fr))`,
+        gap: `${m.y}px ${m.x}px`,
         // I LIBRI SI ALLINEANO IN ALTO. Un `<button>` più basso della sua
         // riga centra il contenuto — è il browser che lo fa — e da quando la
         // didascalia compare solo sotto le copertine VERE le righe hanno
@@ -188,7 +192,7 @@ function Shelf({ books, onOpenBook, localIds, idLassu, altrove = null, norma = "
               // disegnata una volta, e' una stima — poi il browser ricorda
               // quella vera (`auto`), e scorrendo non salta niente.
               contentVisibility: "auto",
-              containIntrinsicBlockSize: `auto ${ALTEZZA_SCHEDA}px`,
+              containIntrinsicBlockSize: `auto ${m.altezza}px`,
             }}
           >
             <div style={{ position: "relative", opacity: status === "abandoned" ? 0.55 : 1 }}>
@@ -475,6 +479,7 @@ function useVicino() {
 // quando l'autore è uno: le saghe scritte da venti mani, con un nome solo
 // sotto, racconterebbero una bugia.
 function Ripiano({ nome, sotto, quanti, spento, azione = null, children }) {
+  const m = useContext(Misure);
   const [rif, vicino] = useVicino();
   return (
     <section ref={rif} style={{ marginBottom: 26 }}>
@@ -503,7 +508,7 @@ function Ripiano({ nome, sotto, quanti, spento, azione = null, children }) {
         {azione}
         <span style={{ fontSize: F.piccolo, color: C.muted, fontFamily: "inherit" }}>{quanti}</span>
       </h3>
-      {vicino ? children : <div style={{ height: altezzaStimata(quanti, rif.current?.clientWidth || window.innerWidth - 32) }} />}
+      {vicino ? children : <div style={{ height: altezzaStimata(quanti, rif.current?.clientWidth || window.innerWidth - 32, m) }} />}
     </section>
   );
 }
@@ -524,6 +529,7 @@ function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, alt
   // tavola il suo capitolo scivolava in fondo.
   const parteDi = riconosciuti ? (b) => capitoloDi(riconosciuti.get(b.id)) : null;
   // il segno sul dorso dice l'eccezione, e la norma è della biblioteca intera
+  const m = useContext(Misure);
   const norma = normaDelDorso(tutti || books);
   const criterio = GROUPS.find((g) => g.id === group)?.per;
   // il genere si raggruppa per FAMIGLIA: «Fantasy · Grimdark» e «Fantasy ·
@@ -539,6 +545,13 @@ function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, alt
   }[group];
 
   const disposti = criterio ? disponi(books, null, criterio, sort, parteDi) : aEtichette(books, CRITERIO, sort);
+  // Porta avanti il ripiano con il libro più recente/avanzato,
+  // mantenendo la sequenza di lettura dentro ogni saga.
+  if (sort === "lettura" || sort === "progresso") {
+    const posto = new Map(books.map((b, i) => [b.id, i]));
+    const primo = new Map(disposti.map(r => [r, r.libri.reduce((n, b) => Math.min(n, posto.get(b.id) ?? Infinity), Infinity)]));
+    disposti.sort((a,b) => primo.get(a) - primo.get(b));
+  }
   const ripiani = nellOrdineScelto(disposti, sort, preferite);
   // un ripiano disegnato sempre dallo stesso posto, esposto o dentro la sua
   // raccolta: due strade scritte a mano divergerebbero alla prima modifica
@@ -700,8 +713,8 @@ function Grouped({ books, tutti, group, sort, onOpenBook, localIds, idLassu, alt
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: `repeat(auto-fill, minmax(${COLONNA_CSS}, 1fr))`,
-            gap: `${SPAZIO_RIGHE}px ${SPAZIO_COLONNE}px`,
+            gridTemplateColumns: `repeat(auto-fill, minmax(${m.css}, 1fr))`,
+            gap: `${m.y}px ${m.x}px`,
             alignItems: "start",
             marginBottom: 26,
           }}
@@ -1075,6 +1088,9 @@ export default function Library({
   // che ha perso dei libri.
   const vista = useRef(vistaValida(GROUPS, SORTS));
   const [sort, setSort] = useState(vista.current.sort);
+  const [taglia, misura] = useState(() => localStorage.getItem("bc_taglia") || "medie");
+  const [densita, distanzia] = useState(() => localStorage.getItem("bc_densita") || "normale");
+  const misure = useMemo(() => misureScaffale(taglia, densita), [taglia, densita]);
   const [group, setGroup] = useState(vista.current.group);
   // scaffale coi libri esposti o raccolte: si ricorda come il resto
   const [aspetto, setAspetto] = useState(vista.current.aspetto);
@@ -2483,7 +2499,13 @@ export default function Library({
 
   const cerca = useMemo(() => indiceLibri(books), [books]);
   const trovati = useMemo(() => cerca(cercata), [cerca, cercata]);
-  const ordinati = useMemo(() => trovati.slice()
+  const ordinati = useMemo(() => {
+    if (sort === "lettura" || sort === "progresso") {
+      const leggi = sort === "lettura" ? getLetturaAt : getProgress;
+      const valori = new Map(trovati.map(b => [b.id, leggi(b.id)]));
+      return trovati.slice().sort((a,b) => valori.get(b.id) - valori.get(a.id) || a.title.localeCompare(b.title,"it"));
+    }
+    return trovati.slice()
     .sort((a, b) =>
       sort === "preferiti"
         ? Number(!!b.fav) - Number(!!a.fav) || a.title.localeCompare(b.title, "it")
@@ -2492,7 +2514,8 @@ export default function Library({
         : sort === "author"
           ? (a.author || "~").localeCompare(b.author || "~", "it")
           : b.addedAt - a.addedAt
-    ), [trovati, sort]);
+    );
+  }, [trovati, sort, sync?.at]);
   const visible = ordinati
     .filter((b) => filter === "all" || (filter === "fav" ? ePreferito(b, preferite) : getStatus(b.id) === filter))
     .filter((b) => delTipo(b, tipo, tipi) && corrisponde(b, filtri, localIds));
@@ -2689,6 +2712,19 @@ export default function Library({
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: stretto ? 6 : 20 }}>
         <div hidden={stretto && !strumentiAperti} id="strumenti-libreria" style={{ flexBasis: "100%", minWidth: 0 }}>
           <Collegamenti sync={sync} />
+          <details style={{ color: C.arcane, fontSize: F.nota }}>
+            <summary style={{ cursor: "pointer", paddingBlock: 6 }}>Aspetto della libreria</summary>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, paddingBlock: 8 }}>
+              <label>Copertine <select aria-label="Dimensione copertine" style={{ minHeight: 44, color: C.text, background: C.surface }}
+                value={taglia} onChange={e => { misura(e.target.value); localStorage.setItem("bc_taglia", e.target.value); }}>
+                <option value="piccole">Piccole</option><option value="medie">Medie</option><option value="grandi">Grandi</option>
+              </select></label>
+              <label>Spaziatura <select aria-label="Spaziatura" style={{ minHeight: 44, color: C.text, background: C.surface }}
+                value={densita} onChange={e => { distanzia(e.target.value); localStorage.setItem("bc_densita", e.target.value); }}>
+                <option value="normale">Normale</option><option value="fitta">Compatta</option>
+              </select></label>
+            </div>
+          </details>
           <Filtri books={books} filtri={filtri} cambia={cambiaFiltri} azzera={azzeraFiltri} quanti={visible.length} />
         </div>
         {/* SUL TELEFONO I FILTRI STANNO IN UNA FILA CHE SCORRE DI LATO:
@@ -2974,7 +3010,7 @@ export default function Library({
           );
         })()
       ) : (
-        scaffale
+        <Misure.Provider value={misure}>{scaffale}</Misure.Provider>
       )}
 
       {books.length > 0 && (
@@ -3027,7 +3063,7 @@ export default function Library({
               {` · v. ${typeof __BC_VERSIONE__ !== "undefined" ? __BC_VERSIONE__ : "?"}`}
               <details style={{ flexBasis: "100%", lineHeight: 1.5 }}>
                 <summary style={{ cursor: "pointer", color: C.arcane }}>Novità della versione{aggiorna?.disponibile ? " · Aggiornamento disponibile" : ""}</summary>
-                <div>Combina saga, autore, formato e disponibilità con lo stato di lettura. Controlla gli scambi con NAS e Kindle sopra i filtri. In Manutenzione → Lettura offline puoi liberare le copie dei libri finiti.</div>
+                <div>Personalizza copertine, spaziatura e ordine. Nel diario trovi gli ultimi 12 mesi, nella scheda del libro lo storico degli scambi. L’avvio carica meno sezioni in anticipo.</div>
                 <div>{aggiorna?.disponibile ? "Aggiornamento pronto da installare" : agg ? ESITI_CONTROLLO[agg] : "Usa Controlla per cercare aggiornamenti."}</div>
               </details>
               {aggiorna &&
