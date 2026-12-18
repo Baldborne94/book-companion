@@ -36,22 +36,26 @@ function finto() {
     createObjectStore: (n) => stores.set(n, new Map()),
     transaction: (nome) => {
       const tx = {};
-      const m = stores.get(nome);
+      let pendenti = 0;
       const req = (fai) => {
         const r = {};
+        pendenti++;
         setTimeout(() => {
           r.result = fai();
           r.onsuccess?.();
-          tx.oncomplete?.();
+          if (!--pendenti) tx.oncomplete?.();
         });
         return r;
       };
-      tx.objectStore = () => ({
+      tx.objectStore = (chiave = nome) => {
+        const m = stores.get(chiave);
+        return ({
         put: (v, k) => req(() => m.set(k, v)),
         get: (k) => req(() => m.get(k)),
         delete: (k) => req(() => m.delete(k)),
         getAllKeys: () => req(() => [...m.keys()]),
-      });
+        });
+      };
       return tx;
     },
   };

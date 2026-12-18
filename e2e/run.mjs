@@ -211,6 +211,65 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome: "strumenti biblioteca: filtri, scambi, novità e pulizia con verifica NAS",
+    async fai({ browser }) {
+      const file = pdf(3);
+      const { p, guasti } = await dispositivo(browser, { misura: TABLET });
+      let diverso = true, verifiche = 0;
+      await p.route("https://nas.test/**", route => {
+        const head = route.request().method() === "HEAD";
+        if (!route.request().url().endsWith(".pdf")) return route.fulfill({ json: [], headers: { "Access-Control-Allow-Origin":"*" } });
+        if (head) verifiche++;
+        return route.fulfill({ body: file, contentType: "application/pdf", headers: {
+          "Access-Control-Allow-Origin":"*", "Access-Control-Expose-Headers":"ETag",
+          "Content-Length":String(file.length), ETag: head && diverso ? '"altro"' : '"originale"',
+        } });
+      });
+      await p.goto(URL_APP);
+      await p.evaluate(byte => {
+        localStorage.bc_books = JSON.stringify(["Viaggio","Altro"].map((title,i) => ({
+          title, id:"demo"+i, fileType:"pdf", author:i?"Berta":"Ada", saga:"Test", sagaOrder:i+1, addedAt:Date.now()
+        })));
+        localStorage.bc_status_demo0 = "reading";
+        localStorage.bc_nas = "https://nas.test/";
+        localStorage.bc_nas_libri = JSON.stringify({ quando: Date.now(), libri:{demo0:{pezzi:["test.pdf"],byte}} });
+      }, file.length);
+      await p.goto(URL_APP+"?apri=libreria");
+      const click = testo => p.getByText(testo, { exact:true }).first().click();
+      const manutenzione = () => p.getByRole("button", {name:/Manutenzione/}).first().click();
+      await p.getByText(/NAS raggiungibile · Kindle/).first().waitFor();
+      await click("Novità della versione");
+      await click("Filtri avanzati");
+      for (const [k,v] of Object.entries({Saga:"Test",Autore:"Ada",Formato:"pdf",Disponibilità:"no"}))
+        await p.locator('select[aria-label="'+k+'"]').selectOption(v);
+      await p.getByRole("button",{name:"In lettura",exact:true}).first().click();
+      await p.getByText(/4 attivi · risultati 1/).waitFor();
+      await click("Azzera tutti i filtri");
+      await manutenzione();
+      await click("Lettura offline");
+      await p.getByRole("button",{name:/Scarica per la lettura offline/}).click();
+      await p.getByText(/Terminato · Scaricati: 1/).waitFor();
+      await p.evaluate(() => { localStorage.bc_status_demo0 = "read"; });
+      await p.getByLabel(/Libera automaticamente/).check();
+      const presente = () => p.evaluate(() => new Promise(resolve => {
+        const r = indexedDB.open("bc_library");
+        r.onsuccess = () => {
+          const q = r.result.transaction("files").objectStore("files").get("demo0");
+          q.onsuccess = () => { resolve(!!q.result); r.result.close(); };
+        };
+      }));
+      await finche(() => verifiche > 0, 10000, "nessuna verifica del file");
+      await p.waitForFunction(() => performance.getEntriesByType("resource").filter(e => e.name.endsWith("/test.pdf")).length >= 2);
+      if (!await presente()) throw new Error("eliminata copia diversa");
+      diverso = false;
+      await p.goto(URL_APP+"?apri=libreria");
+      await finche(async () => !(await presente()), 12000, "copia verificata non liberata");
+      if ((await libriDi(p)).length !== 2 || await p.evaluate(() => localStorage.bc_status_demo0 !== "read"))
+        throw new Error("schede o stato di lettura modificati");
+      return {guasti};
+    },
+  },
+  {
     nome: "preparazione viaggio: diagnostica e PDF offline dal NAS",
     async fai({ browser }) {
       const file = pdf(3);

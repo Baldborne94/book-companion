@@ -1343,7 +1343,7 @@ export default function App() {
       // fotografia a chi deve ripararlo.
       const guaio = spiegaSync(e);
       if (!eDiRete(e)) annotaErrore(e, { dove: "sincronizzazione" });
-      setSync((s) => ({ ...s, busy: false, message: guaio.frase, dettaglio: guaio.dettaglio }));
+      setSync((s) => ({ ...s, busy: false, fallita: true, message: guaio.frase, dettaglio: guaio.dettaglio }));
       if (!quiet) notify("Sincronizzazione fallita — riprovo più tardi");
     }
   };
@@ -2943,6 +2943,7 @@ export default function App() {
             // nessun libro aperto, quindi installare subito e' lecito —
             // e' l'unico posto dove il reload non costa niente
             aggiorna={{
+              disponibile: !!swReg.current?.waiting,
               cerca: () => cercaNuovaVersione(swReg.current),
               applica: () => mettiLaVersioneNuova(swReg.current?.waiting),
             }}
