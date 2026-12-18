@@ -3095,7 +3095,7 @@ const SCENE = [
         const d = await dispositivo(browser, { misura: TABLET });
         await d.p.goto(URL_APP);
         await d.p.evaluate(() => navigator.serviceWorker.ready);
-        await d.p.reload();
+        await d.p.reload({ waitUntil: "commit" });
         await finche(() => d.p.evaluate(() => !!navigator.serviceWorker.controller), 10000, "il service worker non prende la pagina");
         // la pagina si registra al suo «load», e controlla il sw.js in quel
         // momento: la versione nuova si pubblica dopo, a pagina gia' registrata
@@ -3115,12 +3115,19 @@ const SCENE = [
         const banner = () => d.p.getByText("Una nuova versione della biblioteca è pronta").count();
         await d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
         await finche(banner, 15000, "la versione nuova non arriva");
-        await d.p.reload();
+        // Il cambio di controller ricarica nuovamente la pagina. Attendi
+        // il caricamento completo del documento finale, non di quello intermedio.
+        const precedente = await d.p.evaluate(() => performance.timeOrigin);
+        await d.p.reload({ waitUntil: "commit" });
         await finche(
           () => d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !r.waiting && !r.installing)),
           15000,
           "ricaricata la pagina, la versione nuova resta in attesa"
         );
+        await finche(() => d.p.evaluate(prima =>
+          performance.timeOrigin > prima && document.readyState === "complete" &&
+          !!navigator.serviceWorker.controller && document.body.innerText.includes("Book Companion"),
+          precedente), 30000, "interfaccia non pronta dopo il cambio di versione");
         await d.p.waitForLoadState("load");
         await aspetta(1500);
         if (await banner()) throw new Error("ricaricata la pagina, il banner «Aggiorna» torna");
