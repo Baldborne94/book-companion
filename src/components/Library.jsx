@@ -1055,6 +1055,7 @@ export default function Library({
   const vivo = useRef(null);
   const [filter, setFilter] = useState("all");
   const [filtri, cambiaFiltri] = useState({});
+  const [strumentiAperti, apriStrumenti] = useState(false);
   const avanzati = Object.values(filtri).some(Boolean);
   function azzeraFiltri() {
     cambiaFiltri({});
@@ -2685,8 +2686,8 @@ export default function Library({
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 20 }}>
-        <div style={{ flexBasis: "100%", minWidth: 0 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: stretto ? 6 : 20 }}>
+        <div hidden={stretto && !strumentiAperti} id="strumenti-libreria" style={{ flexBasis: "100%", minWidth: 0 }}>
           <Collegamenti sync={sync} />
           <Filtri books={books} filtri={filtri} cambia={cambiaFiltri} azzera={azzeraFiltri} quanti={visible.length} />
         </div>
@@ -2701,6 +2702,11 @@ export default function Library({
               : { display: "contents" }
           }
         >
+        {stretto && <button aria-controls="strumenti-libreria" aria-expanded={strumentiAperti}
+          style={{ flexShrink: 0, color: sync?.fallita ? C.accent : C.arcane, fontSize: F.nota, minHeight: 44, paddingInline: 6 }}
+          onClick={() => apriStrumenti(v => !v)}>
+          {strumentiAperti ? "Chiudi" : "Filtri e sync"}{avanzati ? " •" : ""}{sync?.fallita ? " ⚠" : sync?.busy ? " ↻" : ""}
+        </button>}
         {FILTERS.map((f) => {
           const active = filter === f.id;
           return (
