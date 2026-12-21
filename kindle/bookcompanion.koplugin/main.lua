@@ -41,6 +41,7 @@ local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local md5 = require("ffi/sha2").md5
 local util = require("util")
+local Aiuto = require("bookcompanion_assistente")
 local Dati = require("bookcompanion_dati")
 local Scaffale = require("bookcompanion_scaffale")
 local Dizionari = require("bookcompanion_dizionari")
@@ -908,6 +909,7 @@ function BookCompanion:pianifica(cosa, secondi)
 end
 
 function BookCompanion:onReaderReady()
+    self:collegaAssistente()
     local sync = self.ui.kosync
     local documento = self:documento()
     local cred = self:credenziali()
@@ -938,6 +940,7 @@ function BookCompanion:onWordLookedUp()
 end
 
 function BookCompanion:onCloseDocument()
+    self.riepilogoBC = nil
     UIManager:unschedule(self.manda_note)
     self:preparaNote()
     self:mandaTutto()
@@ -976,6 +979,212 @@ function BookCompanion:mandaAMano()
     end)
 end
 
+local function avviso(testo)
+    UIManager:show(InfoMessage:new{ text = testo })
+end
+
+local function paginaTesto(titolo, testo)
+    UIManager:show(require("ui/widget/textviewer"):new{ title = titolo, text = testo })
+end
+
+local function menuBC(titolo, voci)
+    if #voci == 0 then return avviso("Nessuna voce. Apri Book Companion sul PC per aggiornare il catalogo.") end
+    local menu
+    menu = require("ui/widget/menu"):new{
+        title = titolo, item_table = voci, is_popout = true,
+        width = math.floor(Device.screen:getWidth() * 0.96),
+        height = math.floor(Device.screen:getHeight() * 0.88),
+        close_callback = function() UIManager:close(menu) end,
+    }
+    UIManager:show(menu)
+end
+
+local function azione(testo, f)
+    return { text = testo, callback = function()
+        UIManager:nextTick(function()
+            local ok, err = pcall(f)
+            if not ok then
+                logger.warn("Book Companion: operazione non disponibile", type(err))
+                avviso("Operazione non disponibile in questa versione di KOReader.")
+            end
+        end)
+    end }
+end
+
+function BookCompanion:prendiVolume(v)
+    if not Aiuto.scaricabile(v) then return avviso("Copia per Kindle non disponibile.") end
+    NetworkMgr:runWhenConnected(function()
+        local cred = self:credenziali()
+        if not cred then return avviso("Configura prima il server di sincronizzazione.") end
+        if scaricamento then return avviso("Download in corso. Riprova alla fine.") end
+        local n = self:scarica({v}, cred)
+        avviso(n > 0 and ("Download avviato: "..v.titolo) or "File già presente o download non avviato.")
+    end)
+end
+
+function BookCompanion:schedaVolume(s, v)
+    local righe = {}
+    local function gruppo(campo, etichetta)
+        local nome = Aiuto.gruppo(v,campo)
+        if nome ~= "" then
+            righe[#righe+1] = azione(etichetta..nome, function() self:volumi(s,campo,nome) end)
+        end
+    end
+    local id = type(s.seguito) == "table" and s.seguito[v.id]
+    local prossimo = id and Scaffale.indice(s).perId[id]
+    if prossimo then
+        righe[#righe+1] = azione("Scarica il seguito · "..prossimo.titolo, function() self:prendiVolume(prossimo) end)
+    end
+    gruppo("saga","Ordine della saga · ")
+    gruppo("serie","Ordine della serie · ")
+    gruppo("autore","Altri libri · ")
+    righe[#righe+1] = azione("Scarica questo volume", function() self:prendiVolume(v) end)
+    menuBC(v.titolo, righe)
+end
+
+function BookCompanion:volumi(s,campo,valore)
+    local righe = {}
+    for _,v in ipairs(Aiuto.elenco(s,campo,valore)) do
+        local n = tonumber(v.ordine or v.posto)
+        local prefisso = n and (campo == "saga" or campo == "serie") and (n..". ") or ""
+        righe[#righe+1] = azione(prefisso..v.titolo, function() self:schedaVolume(s,v) end)
+    end
+    menuBC((campo == "saga" or campo == "serie" or campo == "autore") and valore or "Biblioteca",righe)
+end
+
+function BookCompanion:catalogoBC(aperto)
+    local s = self:prendiLoScaffale(self:credenziali())
+    if not s then return avviso("Catalogo assente. Collega il Wi-Fi e aggiorna la biblioteca.") end
+    if aperto then
+        local file = self.ui.document.file
+        local v = Scaffale.riconosci({md5=self:documento(),peso=file and lfs.attributes(file,"size")},Scaffale.indice(s))
+        if v then return self:schedaVolume(s,v) end
+        return avviso("Volume non riconosciuto. Cercalo nella biblioteca per saga o autore.")
+    end
+    local function categoria(titolo,campo)
+        return azione(titolo,function()
+            local voci, viste = {}, {}
+            for _,v in ipairs(s.libri) do
+                local nome = Aiuto.gruppo(v,campo)
+                if nome ~= "" and not viste[nome] then
+                    viste[nome] = true
+                    voci[#voci+1] = azione(nome,function() self:volumi(s,campo,nome) end)
+                end
+            end
+            table.sort(voci,function(a,b) return a.text:lower() < b.text:lower() end)
+            menuBC(titolo,voci)
+        end)
+    end
+    menuBC("Biblioteca · "..#s.libri,{
+        azione("In lettura",function() self:volumi(s,"stato","reading") end),
+        azione("Preferiti",function() self:volumi(s,"preferito",true) end),
+        categoria("Saghe","saga"), categoria("Serie","serie"), categoria("Autori","autore"),
+        azione("Tutti i titoli",function() self:volumi(s) end),
+    })
+end
+
+function BookCompanion:interoBC(doc, pagina)
+    if self.riepilogoBC then
+        self.riepilogoBC = nil
+        return avviso("Riepilogo interrotto.")
+    end
+    local turno, da, blocco, righe = {}, 1, {}, {}
+    self.riepilogoBC = turno
+    local passo = math.max(12,math.ceil((pagina-1)/12))
+    local function avanti()
+        if self.riepilogoBC ~= turno or self.ui.document ~= doc then return end
+        local fino = math.min(da+2, pagina-1)
+        for _, p in ipairs(Aiuto.blocco(doc,da,fino)) do blocco[#blocco+1] = p end
+        if fino % passo < 3 or #blocco >= 24 or fino == pagina-1 then
+            local pezzo = Aiuto.estratti(blocco,nil,1)
+            if pezzo ~= "" then righe[#righe+1] = pezzo end
+            blocco = {}
+        end
+        da = fino+1
+        if da < pagina then return UIManager:scheduleIn(0.06,avanti) end
+        self.riepilogoBC = nil
+        if #righe == 0 then return avviso("Nessun testo leggibile.") end
+        paginaTesto("Dall’inizio a p. "..(pagina-1),"Passaggi chiave in ordine di lettura · testo originale\n\n"..table.concat(righe,"\n\n"))
+    end
+    UIManager:show(Notification:new{ text="Preparo il riepilogo. Per interrompere scegli di nuovo Dall’inizio." })
+    UIManager:scheduleIn(0.1,avanti)
+end
+
+function BookCompanion:ricapitola(termine, tutto)
+    local doc = self.ui.document
+    local pagina = self.ui.view and self.ui.view.state and self.ui.view.state.page
+    if self.ui.rolling and doc.getCurrentPage then pagina = doc:getCurrentPage() end
+    pagina = tonumber(pagina)
+    if not pagina or pagina < 2 then return avviso("Nessuna pagina precedente da riassumere.") end
+    if tutto then return self:interoBC(doc,pagina) end
+    local pagine = Aiuto.passato(doc,pagina)
+    if termine == true then
+        local voci = {}
+        for _,nome in ipairs(Aiuto.nomi(pagine)) do
+            voci[#voci+1] = azione(nome,function()
+                local voce = Aiuto.estratti(pagine,nome)
+                paginaTesto(nome,voce ~= "" and voce or "Nessun passaggio completo. Seleziona il nome nel testo per consultare i dizionari.")
+            end)
+        end
+        if #voci == 0 then return avviso("Nessun nome ricorrente nelle ultime pagine. Seleziona un nome nel libro per cercarlo.") end
+        return menuBC("Nomi ricorrenti · ultime 24 pagine",voci)
+    end
+    local testo = Aiuto.estratti(pagine,termine)
+    if testo == "" then return avviso(termine and "Nessun riferimento nelle ultime 24 pagine leggibili." or "Testo insufficiente. Serve un EPUB o un PDF con testo selezionabile.") end
+    paginaTesto(termine or "Riassunto senza anticipazioni",
+        "Passaggi chiave dalle pagine "..pagine[1].n.."–"..(pagina-1).." · testo originale\n\n"..testo)
+end
+
+function BookCompanion:parolaBC(selezione)
+    local testo = util.cleanupSelectedText(selezione.text or "")
+    if testo == "" then return avviso("Seleziona una parola o un nome nel libro.") end
+    local doc = self.ui.document
+    local contesto = testo
+    if doc.getPrevVisibleWordStart and selezione.pos0 and doc.getTextFromXPointers then
+        local ok, prima = pcall(function()
+            local inizio = selezione.pos0
+            for _i=1,20 do
+                local p = doc:getPrevVisibleWordStart(inizio)
+                if not p then break end
+                inizio = p
+            end
+            return doc:getTextFromXPointers(inizio,selezione.pos0,false)
+        end)
+        if ok and type(prima) == "string" and #prima < 1500 then contesto = prima.." "..testo end
+    end
+    local function traduci(s)
+        NetworkMgr:runWhenConnected(function()
+            require("ui/translator"):showTranslation(s,true,"auto","it")
+        end)
+    end
+    local voci = {
+        azione("Definizione nei dizionari locali",function() self.ui.dictionary:onLookupWord(testo,true) end),
+        azione("Traduci in italiano · online",function() traduci(testo) end),
+        azione("Nel libro finora · riferimenti precedenti",function() self:ricapitola(testo) end),
+        azione("Enciclopedia 40K · possibili spoiler",function()
+            self.ui.dictionary:stardictLookup(testo,{"Lexicanum (Book Companion)","Fandom 40K (Book Companion)"},false)
+        end),
+    }
+    if contesto ~= testo then
+        table.insert(voci,3,azione("Traduci con il contesto precedente · online",function() traduci(contesto) end))
+    end
+    menuBC("Book Companion",voci)
+end
+
+function BookCompanion:collegaAssistente()
+    local h = self.ui.highlight
+    if not (h and h.addToHighlightDialog) then return end
+    h:addToHighlightDialog("12_book_companion",function(this)
+        return { text = "Book Companion", callback = function()
+            local selezione = this.selected_text
+            if not selezione then return avviso("Seleziona prima il testo.") end
+            local copia = { text=selezione.text, pos0=selezione.pos0 }
+            this:onClose()
+            self:parolaBC(copia)
+        end }
+    end)
+end
+
 function BookCompanion:addToMainMenu(menu_items)
     local leva = function(chiave)
         return {
@@ -1004,6 +1213,21 @@ function BookCompanion:addToMainMenu(menu_items)
         text = _("Book Companion"),
         sorting_hint = "tools",
         sub_item_table = {
+            azione("Biblioteca personalizzata",function() self:catalogoBC(false) end),
+            { text = "Ordine di lettura e seguito", enabled_func = function() return self.ui.document ~= nil end,
+              callback = function() self:catalogoBC(true) end },
+            { text = "Enciclopedia · nomi ricorrenti", enabled_func = function() return self.ui.document ~= nil end,
+              callback = function() self:ricapitola(true) end },
+            { text = "Riassunto senza anticipazioni", enabled_func = function() return self.ui.document ~= nil end,
+              callback = function()
+                  menuBC("Riassunto senza anticipazioni",{
+                      azione("Ultime 24 pagine",function() self:ricapitola() end),
+                      azione(self.riepilogoBC and "Interrompi" or "Dall’inizio alla pagina precedente",function() self:ricapitola(nil,true) end),
+                  })
+              end },
+            azione("Assistente · "..Aiuto.versione,function()
+              avviso("Seleziona il testo e tocca Book Companion. Solo la traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
+            end),
             { text = _("Manda evidenziazioni, parole e tempo letto"), callback = function() self:mandaAMano() end },
             { text = _("Prendi adesso il seguito, i libri in lettura e i dizionari"), callback = function() self:scaricaAMano() end, separator = true },
             scarica,
