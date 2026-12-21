@@ -41,6 +41,7 @@ local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local md5 = require("ffi/sha2").md5
 local util = require("util")
+local Offline = require("bookcompanion_offline")
 local Aiuto = require("bookcompanion_assistente")
 local Dati = require("bookcompanion_dati")
 local Scaffale = require("bookcompanion_scaffale")
@@ -78,6 +79,7 @@ function BookCompanion:init()
     self.memoria = laMemoria()
     self.manda_note = function() self:preparaNote() self:mandaTutto() end
     self.manda_parole = function() self:mandaTutto() end
+    self.offlineBC = function() if self.ui.document then self:scaricaOfflineBC(false) end end
     self.giro_scaffale = function() self:giroDelloScaffale() end
     self.giro_dizionari = function() self:giroDeiDizionari() end
     if self.ui and self.ui.menu then self.ui.menu:registerToMainMenu(self) end
@@ -908,7 +910,60 @@ function BookCompanion:pianifica(cosa, secondi)
     UIManager:scheduleIn(secondi, cosa)
 end
 
+local function fileBC(doc)
+    return DataStorage:getSettingsDir().."/bc-offline-"..doc..".json"
+end
+
+function BookCompanion:pacchettoBC()
+    local doc=self:documento()
+    if not Offline.valido(doc) then return end
+    local a=Offline.leggi(util.readFromFile(fileBC(doc),"rb"),doc)
+    if not a then return end
+    local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
+    if s then return Offline.filtra(a,Scaffale.indice(s)) end
+end
+
+function BookCompanion:scaricaOfflineBC(manuale)
+    local doc=self:documento()
+    local cred=self:credenziali()
+    local function esito(t)
+        if manuale then UIManager:show(InfoMessage:new{text=t}) end
+    end
+    if not Offline.valido(doc) or not cred or not NetworkMgr:isConnected() then
+        return esito("Apri il libro con il Wi-Fi attivo e la sincronizzazione configurata.")
+    end
+    if self.offlineInCorso then return esito("Download in corso.") end
+    local file=fileBC(doc)
+    local pid=ffiutil.runInSubProcess(function()
+        local codice, corpo=prendi(cred.server.."/bookcompanion/offline/"..doc..".json")
+        if codice~=200 or not Offline.leggi(corpo,doc) then return end
+        local f=io.open(file..".part","wb")
+        if not f then return end
+        local ok=f:write(corpo)
+        if f:close() and ok then os.rename(file..".part",file) end
+    end)
+    if not pid then return esito("Impossibile avviare il download.") end
+    self.offlineInCorso=true
+    local function pronto()
+        if not ffiutil.isSubProcessDone(pid) then return UIManager:scheduleIn(2,pronto) end
+        self.offlineInCorso=nil
+        if not manuale or self:documento()~=doc then return end
+        local a=self:pacchettoBC()
+        if a then
+            esito("Disponibile offline · "..#a.volumi.." volumi precedenti · "..os.date("%d/%m %H:%M",lfs.attributes(file,"modification")))
+        else
+            esito("Riepilogo non ancora disponibile. Controlla che il libro sia in lettura nell’app e aggiorna la biblioteca.")
+        end
+    end
+    UIManager:scheduleIn(2,pronto)
+end
+
+function BookCompanion:onResume()
+    if self.ui.document then self:pianifica(self.offlineBC,25) end
+end
+
 function BookCompanion:onReaderReady()
+    self:pianifica(self.offlineBC,25)
     self:collegaAssistente()
     local sync = self.ui.kosync
     local documento = self:documento()
@@ -940,6 +995,7 @@ function BookCompanion:onWordLookedUp()
 end
 
 function BookCompanion:onCloseDocument()
+    UIManager:unschedule(self.offlineBC)
     self.riepilogoBC = nil
     UIManager:unschedule(self.manda_note)
     self:preparaNote()
@@ -953,12 +1009,14 @@ function BookCompanion:onEndOfBook()
 end
 
 function BookCompanion:onNetworkConnected()
+    if self.ui.document then self:pianifica(self.offlineBC,25) end
     self:pianifica(self.manda_parole, 2)
     self:pianifica(self.giro_scaffale, ATTESA_SCAFFALE)
     self:pianifica(self.giro_dizionari, ATTESA_SCAFFALE * 2)
 end
 
 function BookCompanion:onCloseWidget()
+    UIManager:unschedule(self.offlineBC)
     UIManager:unschedule(self.manda_note)
     UIManager:unschedule(self.manda_parole)
     UIManager:unschedule(self.giro_scaffale)
@@ -1083,26 +1141,60 @@ function BookCompanion:catalogoBC(aperto)
     })
 end
 
-function BookCompanion:interoBC(doc, pagina)
+local function enciclopediaBC(indice)
+    local voci={}
+    for nome in pairs(indice) do
+        voci[#voci+1]=azione(nome,function()
+            paginaTesto(nome,Offline.voce(indice,nome))
+        end)
+    end
+    table.sort(voci,function(a,b) return a.text<b.text end)
+    if #voci==0 then return avviso("Nessuna voce precedente disponibile.") end
+    menuBC("Enciclopedia offline · "..#voci,voci)
+end
+
+function BookCompanion:interoBC(doc, pagina, modalita)
     if self.riepilogoBC then
         self.riepilogoBC = nil
         return avviso("Riepilogo interrotto.")
+    end
+    local dati=self:pacchettoBC()
+    local saga=modalita=="saga"
+    local indice=modalita=="indice" and Offline.indice(dati) or nil
+    if (saga or indice) and not dati then
+        return avviso("Pacchetto assente. Aggiorna i riepiloghi con il Wi-Fi attivo.")
+    end
+    if pagina==1 then
+        if indice then return enciclopediaBC(indice) end
+        if saga then return paginaTesto("Volumi precedenti",Offline.saga(dati)) end
+        return avviso("Nessuna pagina precedente.")
     end
     local turno, da, blocco, righe = {}, 1, {}, {}
     self.riepilogoBC = turno
     local passo = math.max(12,math.ceil((pagina-1)/12))
     local function avanti()
         if self.riepilogoBC ~= turno or self.ui.document ~= doc then return end
+        local ora=self.ui.view and self.ui.view.state and self.ui.view.state.page
+        if self.ui.rolling and doc.getCurrentPage then ora=doc:getCurrentPage() end
+        if tonumber(ora)~=pagina then
+            self.riepilogoBC=nil
+            return avviso("Pagina cambiata. Riapri il riepilogo.")
+        end
         local fino = math.min(da+2, pagina-1)
         for _, p in ipairs(Aiuto.blocco(doc,da,fino)) do blocco[#blocco+1] = p end
         if fino % passo < 3 or #blocco >= 24 or fino == pagina-1 then
-            local pezzo = Aiuto.estratti(blocco,nil,1)
+            local pezzo = Offline.pagine(dati,blocco,indice) or Aiuto.estratti(blocco,nil,1)
             if pezzo ~= "" then righe[#righe+1] = pezzo end
             blocco = {}
         end
         da = fino+1
         if da < pagina then return UIManager:scheduleIn(0.06,avanti) end
         self.riepilogoBC = nil
+        if indice then return enciclopediaBC(indice) end
+        if saga then
+            local testo=Offline.saga(dati).."\n\nLibro in corso · fino a p. "..(pagina-1).."\n"
+            return paginaTesto("La saga finora",testo..(#righe>0 and table.concat(righe,"\n\n") or "Nessun testo leggibile."))
+        end
         if #righe == 0 then return avviso("Nessun testo leggibile.") end
         paginaTesto("Dall’inizio a p. "..(pagina-1),"Passaggi chiave in ordine di lettura · testo originale\n\n"..table.concat(righe,"\n\n"))
     end
@@ -1115,6 +1207,14 @@ function BookCompanion:ricapitola(termine, tutto)
     local pagina = self.ui.view and self.ui.view.state and self.ui.view.state.page
     if self.ui.rolling and doc.getCurrentPage then pagina = doc:getCurrentPage() end
     pagina = tonumber(pagina)
+    if pagina and pagina>=1 and type(tutto)=="string" then
+        if tutto=="segni" then
+            local testo=Offline.segni(self.ui,pagina)
+            if testo=="" then return avviso("Nessuna evidenziazione prima di questa pagina.") end
+            return paginaTesto("Evidenziazioni precedenti",testo)
+        end
+        return self:interoBC(doc,pagina,tutto)
+    end
     if not pagina or pagina < 2 then return avviso("Nessuna pagina precedente da riassumere.") end
     if tutto then return self:interoBC(doc,pagina) end
     local pagine = Aiuto.passato(doc,pagina)
@@ -1216,12 +1316,16 @@ function BookCompanion:addToMainMenu(menu_items)
             azione("Biblioteca personalizzata",function() self:catalogoBC(false) end),
             { text = "Ordine di lettura e seguito", enabled_func = function() return self.ui.document ~= nil end,
               callback = function() self:catalogoBC(true) end },
-            { text = "Enciclopedia · nomi ricorrenti", enabled_func = function() return self.ui.document ~= nil end,
+            { text = "Nomi ricorrenti · ultime 24 pagine", enabled_func = function() return self.ui.document ~= nil end,
               callback = function() self:ricapitola(true) end },
             { text = "Riassunto senza anticipazioni", enabled_func = function() return self.ui.document ~= nil end,
               callback = function()
                   menuBC("Riassunto senza anticipazioni",{
                       azione("Ultime 24 pagine",function() self:ricapitola() end),
+                      azione("La saga finora",function() self:ricapitola(nil,"saga") end),
+                      azione("Enciclopedia offline",function() self:ricapitola(nil,"indice") end),
+                      azione("Evidenziazioni precedenti",function() self:ricapitola(nil,"segni") end),
+                      azione("Aggiorna riepiloghi dal NAS",function() self:scaricaOfflineBC(true) end),
                       azione(self.riepilogoBC and "Interrompi" or "Dall’inizio alla pagina precedente",function() self:ricapitola(nil,true) end),
                   })
               end },

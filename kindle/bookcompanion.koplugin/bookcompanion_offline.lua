@@ -1,0 +1,119 @@
+local M = {}
+local json = require("rapidjson")
+local sha = require("ffi/sha2").sha256
+local function chiave(testo)
+    return sha((testo:lower():gsub("[^a-z0-9]", ""))):sub(1,24)
+end
+
+function M.valido(doc)
+    return type(doc)=="string" and #doc==32 and not doc:find("[^a-f0-9]")
+end
+
+function M.leggi(corpo,doc)
+    if not M.valido(doc) or type(corpo)~="string" or #corpo>2000000 then return end
+    local ok, a = pcall(json.decode,corpo)
+    if ok and type(a)=="table" and a.versione==1 and a.documento==doc and
+       type(a.frasi)=="table" and type(a.nomi)=="table" and type(a.volumi)=="table" then return a end
+end
+
+-- Anche da offline il catalogo locale può essere più recente del riepilogo.
+-- Una raccolta esclusa, riordinata o riaperta non deve trapelare dalla cache.
+function M.filtra(a,ind)
+    local attuale = ind and ind.perDocumento[a.documento]
+    if not attuale or attuale.id~=a.id then return end
+    local volumi = {}
+    local function nome(s) return type(s)=="string" and s or "" end
+    for _,v in ipairs(a.volumi) do
+        local b = ind.perId[v.id]
+        if b and b.stato=="read" and b.id~=a.id and nome(b.saga)~="" and b.saga==attuale.saga
+           and nome(b.serie)==nome(attuale.serie) and b.ordine==v.ordine
+           and tonumber(b.ordine) and b.ordine>0 and b.ordine<(tonumber(attuale.ordine) or 0) then
+            volumi[#volumi+1]=v
+        end
+    end
+    a.volumi=volumi
+    return a
+end
+
+function M.saga(a)
+    local righe={}
+    for _,v in ipairs(a.volumi) do
+        righe[#righe+1]=v.ordine..". "..v.titolo.."\n"..table.concat(v.sintesi,"… ")
+    end
+    if #righe==0 then righe[1]="Nessun volume precedente completato con testo disponibile." end
+    if (tonumber(a.esclusi) or 0)>0 then righe[#righe+1]="Volumi senza testo disponibile: "..a.esclusi end
+    return table.concat(righe,"\n\n")
+end
+
+local function aggiungi(indice,nome,fonte,frase)
+    local voce=indice[nome] or {testi={},fonti={}}
+    indice[nome]=voce
+    if voce.fonti[fonte] or #voce.testi>=32 then return end
+    voce.fonti[fonte]=true
+    voce.testi[#voce.testi+1]=fonte.." · "..frase
+end
+
+function M.indice(a)
+    local indice={}
+    for _,v in ipairs(a and a.volumi or {}) do
+        for nome,frase in pairs(v.indice) do aggiungi(indice,nome,v.ordine..". "..v.titolo,frase) end
+    end
+    return indice
+end
+
+function M.pagine(a,blocco,indice)
+    local migliore
+    for _,p in ipairs(blocco) do
+        for f in p.testo:gmatch("[^%.!?]+[%.!?]") do
+            if #f>=25 and #f<=420 then
+                if not migliore and a and a.frasi[chiave(f)] then migliore="p. "..p.n.." · "..f end
+                if indice then
+                    for n in f:gmatch("%u%l%l%l+") do
+                        if indice[n] or (a and a.nomi[chiave(n)]) then
+                            aggiungi(indice,n,"p. "..p.n,f)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return migliore
+end
+
+function M.voce(indice,nome)
+    local voce=indice[nome]
+    local altri, visti={},{}
+    for _,testo in ipairs(voce.testi) do
+        for n in testo:gmatch("%u%l%l%l+") do
+            if n~=nome and indice[n] and not visti[n] then
+                visti[n]=true
+                altri[#altri+1]=n
+            end
+        end
+    end
+    table.sort(altri)
+    local testo=table.concat(voce.testi,"\n\n")
+    if #altri>0 then testo=testo.."\n\nNelle stesse citazioni: "..table.concat(altri,", ") end
+    return testo
+end
+
+-- Solo evidenziazioni che terminano prima della pagina aperta.
+function M.segni(ui,pagina)
+    local righe={}
+    for _,h in ipairs(ui.annotation and ui.annotation.annotations or {}) do
+        if h.drawer and type(h.text)=="string" and h.pos1 then
+            local fine
+            if type(h.pos1)=="table" then fine=tonumber(h.pos1.page)
+            elseif type(h.pos1)=="string" and ui.document.getPageFromXPointer then
+                local ok,n=pcall(ui.document.getPageFromXPointer,ui.document,h.pos1)
+                if ok then fine=tonumber(n) end
+            end
+            if fine and fine>0 and fine<pagina then
+                righe[#righe+1]="p. "..fine.." · "..h.text
+                if #righe==40 then break end
+            end
+        end
+    end
+    return table.concat(righe,"\n\n")
+end
+return M

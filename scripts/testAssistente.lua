@@ -12,6 +12,7 @@ package.loaded["gettext"]=function(s)return s end
 package.loaded["util"]={cleanupSelectedText=function(s)return s end}
 package.loaded["libs/libkoreader-lfs"]={attributes=function()return 12 end}
 for _,k in ipairs({"rapidjson","luasettings","ffi/util","ffi/sha2","logger"}) do package.loaded[k]={} end
+package.loaded["ffi/sha2"].sha256=function(s)return s end
 local bc=(function()
 --BUNDLE
 end)()
@@ -53,6 +54,35 @@ scegli("Ahriman")
 assert(ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
 bc:ricapitola(nil,true)
 assert(ultimo.text:find("Ahriman") and max==5 and not ultimo.text:find("Spoiler"))
+local id=string.rep("a",32)
+bc.documento=function()return id end
+package.loaded.util.readFromFile=function(f)return f end
+local primo={id="p",stato="read",ordine=1,saga="S",serie="T"}
+package.loaded.rapidjson.decode=function(f)
+    if f:find("offline") then
+        return {versione=1,id="c",documento=id,nomi={ahriman=true},frasi={},volumi={
+            {id="p",ordine=1,titolo="Primo",sintesi={"Inizio"},indice={}},
+            {id="f",ordine=3,titolo="Spoiler",sintesi={"Spoiler"},indice={}}}}
+    end
+    return {libri={primo,{id="c",documento=id,ordine=2,saga="S",serie="T"},
+        {id="f",ordine=3,saga="S",serie="T",stato="read"}}}
+end
+bc:ricapitola(nil,"saga")
+assert(ultimo.text:find("Inizio") and ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
+primo.stato="reading"
+bc:ricapitola(nil,"saga")
+assert(not ultimo.text:find("Inizio"))
+bc:ricapitola(nil,"indice")
+scegli("Ahriman")
+assert(ultimo.text:find("page 1") and not ultimo.text:find("Spoiler"))
+bc.ui.annotation={annotations={{drawer=true,pos1={page=4},text="Prima"},{drawer=true,pos1={page=5},text="Spoiler"}}}
+bc:ricapitola(nil,"segni")
+assert(ultimo.text:find("Prima") and not ultimo.text:find("Spoiler"))
+doc.getCurrentPage=function()return 3 end
+bc:ricapitola(nil,"indice")
+scegli("Ahriman")
+assert(not ultimo.text:find("page 3"))
+doc.getCurrentPage=function()return 5 end
 local a={id="a",titolo="Alpha",ordine=2,serie="Serie",saga="Saga",autore="Ada",stato="reading",documento="a1"}
 local b={id="b",titolo="Beta",ordine=1,serie="Serie",saga="Saga",autore="Ada",preferito=true,percorso="/libri/test.epub"}
 local s={libri={a,b},seguito={a="b"}}

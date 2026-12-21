@@ -1,4 +1,5 @@
 const fs=require("fs"),{lua,lauxlib,lualib,to_luastring,to_jsstring}=require("fengari"), L=lauxlib.luaL_newstate();lualib.luaL_openlibs(L)
+require("node:child_process").execFileSync(process.platform==="win32"?"py":"python3",["-B","scripts/testRiepiloghi.py"],{stdio:"inherit"})
 const src=fs.readFileSync("kindle/bcautopull.koplugin/bc_update.lua","utf8")
 const run=`
 local files={["plugins/bookcompanion.koplugin/main.lua"]="old"}

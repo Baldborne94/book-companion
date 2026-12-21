@@ -20,6 +20,16 @@ Con un libro aperto, seleziona un nome o una frase e scegli Book Companion. Le d
 
 Il riepilogo è estrattivo, in lingua originale. Cerca frasi significative dalle pagine precedenti, anche dall’inizio, senza consultare wiki o servizi esterni. Non include la pagina corrente. Non ricostruisce le pagine effettivamente lette se si salta avanti. Serve testo selezionabile. Per interrompere la lettura dall’inizio, riapri la voce del riassunto e scegli Interrompi.
 
+### Riepiloghi offline senza IA
+
+Il NAS controlla il catalogo ogni cinque minuti. Per gli EPUB e PDF con testo in lettura e con impronta univoca prepara un pacchetto. Apri il libro con Wi-Fi attivo e attendi il download. In Strumenti → Book Companion → Riassunto senza anticipazioni puoi poi consultarlo anche senza rete.
+
+- Dall’inizio mostra estratti in ordine di lettura. Il NAS seleziona frasi e nomi del libro corrente salvandone solo le impronte. Il Kindle cerca corrispondenze nelle pagine precedenti a quella aperta.
+- La saga finora aggiunge estratti dei volumi precedenti della stessa saga e serie segnati come letti. Controlla ordine e stato prima della sincronizzazione. Offline vale l’ultimo catalogo scaricato.
+- L’enciclopedia mostra citazioni e nomi che compaiono insieme. Le evidenziazioni locali si vedono solo se terminano prima della pagina aperta.
+
+Il testo resta nella lingua originale. Le scansioni senza testo non sono supportate. Le ricerche wiki sono separate e possono contenere anticipazioni.
+
 ## Aggiornamenti Wi-Fi
 
 Alla prima installazione copia `kindle/bcautopull.koplugin` in `koreader/plugins` accanto a `bookcompanion.koplugin`. Nella cartella di bcautopull crea `nas.txt` con il solo nome DNS Tailscale del NAS fidato, senza schema o porta. Il server di KOReader deve corrispondere a quel nome con HTTP sulla porta 8099. Abilita la sincronizzazione automatica e la ricezione silenziosa dei progressi più recenti. Il proxy locale usa la porta 1055.

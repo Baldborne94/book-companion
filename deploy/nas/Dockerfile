@@ -6,6 +6,10 @@ COPY . .
 RUN npm run build
 
 FROM nginx:stable-alpine
+RUN apk add --no-cache python3 poppler-utils
+COPY deploy/nas/riepiloghi.py /opt/riepiloghi.py
+COPY deploy/nas/riepiloghi.sh /docker-entrypoint.d/45-riepiloghi.sh
+RUN chmod 755 /docker-entrypoint.d/45-riepiloghi.sh
 # I processi di nginx leggono la Biblioteca come root: la cartella condivisa di
 # UGOS (permessi ACL) all'utente «nginx» del container rispondeva 403. Da
 # quando l'app scrive sul NAS (spostare, rinominare, aggiungere) il montaggio e'
