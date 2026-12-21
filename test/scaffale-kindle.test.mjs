@@ -43,6 +43,11 @@ const fai = (opz = {}) => scaffaleDelKindle(libri, sulNas, { base: BASE, stato, 
 export default async (t) => {
   const s = fai();
   const per = new Map(s.libri.map((v) => [v.id, v]));
+  t.eq("autore sul Kindle", per.get("d2").autore, "Terry Pratchett");
+  t.eq("saga sul Kindle", per.get("d2").saga, "Discworld");
+  t.eq("ordine sul Kindle", per.get("d2").ordine, 2);
+  t.eq("stato sul Kindle", per.get("d2").stato, "reading");
+  t.c("download manuale disponibile", per.get("d2").scaricabile);
   t.eq("c'e' la versione", s.versione, 1);
   t.eq("sullo scaffale i libri che il Kindle apre, col file sul NAS", [...per.keys()].sort().join(","), "d1,d2,d3,d4,h1,k1,k2,m1,p1");
 
@@ -117,7 +122,10 @@ export default async (t) => {
 
   // una raccolta tolta dal Kindle non c'e' da nessuna parte
   const fuori = fai({ fuori: new Set(["d1", "d2", "d3", "d4"]) });
-  t.c("una raccolta fuori dal Kindle non c'e' nello scaffale", !fuori.libri.some((v) => v.saga || v.id.startsWith("d")));
+  t.c("una raccolta fuori dal Kindle non c'e' nello scaffale", !fuori.libri.some((v) => v.saga === "Discworld" || v.raccolta === "Discworld" || v.id.startsWith("d")));
+  t.c("le saghe non escluse restano consultabili", fuori.libri.some(v => v.saga === "Mistborn"));
+  const preferiti = scaffaleDelKindle(libri.map(b => ({ ...b, fav: b.id === "d2" })), sulNas, { base: BASE });
+  t.eq("solo i preferiti espliciti", preferiti.libri.filter(v => v.preferito).map(v => v.id).join(","), "d2");
   t.c("ne' da tenere", !fuori.tenere.some((id) => id.startsWith("d")));
   t.c("ne' come seguito", !Object.keys(fuori.seguito).length);
 

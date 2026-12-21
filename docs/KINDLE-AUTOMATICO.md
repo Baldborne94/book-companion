@@ -12,6 +12,14 @@ Dopo la sincronizzazione con account attivo, l’app servita dal NAS verifica la
 
 In **Manutenzione → Integrità della libreria** si trova la data dell’ultima copia riletta e confrontata byte per byte. Da **Ripristina** seleziona lo ZIP in `_Copie/automatiche`. Il ripristino aggiunge le schede mancanti e conserva le preferenze di lettura già presenti. L’archivio include le note personali, quindi limita l’accesso alla cartella condivisa. Conserva separatamente gli ebook e le credenziali. Le copie precedenti restano sul NAS.
 
+## Assistente KOReader
+
+Nel menu Strumenti → Book Companion trovi la versione dell’assistente e la biblioteca personalizzata. L’app aggiorna il catalogo quando allinea il NAS. Per autore, saga, serie, stato e preferiti serve un catalogo generato dalla nuova versione dell’app. Senza Wi-Fi si consulta l’ultima copia disponibile. Dalla scheda di un volume si può scaricare la copia o il prossimo libro disponibile. Il seguito dipende dall’ordine e dallo stato pubblicati dall’app.
+
+Con un libro aperto, seleziona un nome o una frase e scegli Book Companion. Le definizioni usano i dizionari installati. La traduzione online invia il testo scelto al servizio di traduzione di KOReader, con fino a 20 parole precedenti se richiesto e disponibili. Le voci di Lexicanum e Fandom 40K richiedono i relativi dizionari scaricati e possono contenere anticipazioni. Per altre saghe sono disponibili i riferimenti precedenti nel libro.
+
+Il riepilogo è estrattivo, in lingua originale. Cerca frasi significative dalle pagine precedenti, anche dall’inizio, senza consultare wiki o servizi esterni. Non include la pagina corrente. Non ricostruisce le pagine effettivamente lette se si salta avanti. Serve testo selezionabile. Per interrompere la lettura dall’inizio, riapri la voce del riassunto e scegli Interrompi.
+
 ## Aggiornamenti Wi-Fi
 
 Alla prima installazione copia `kindle/bcautopull.koplugin` in `koreader/plugins` accanto a `bookcompanion.koplugin`. Nella cartella di bcautopull crea `nas.txt` con il solo nome DNS Tailscale del NAS fidato, senza schema o porta. Il server di KOReader deve corrispondere a quel nome con HTTP sulla porta 8099. Abilita la sincronizzazione automatica e la ricezione silenziosa dei progressi più recenti. Il proxy locale usa la porta 1055.

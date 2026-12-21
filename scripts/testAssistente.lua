@@ -1,0 +1,87 @@
+-- Esegue il pacchetto OTA vero con le interfacce di KOReader simulate.
+local ultimo, tradotto, diz, richiesta, hook, ricerca
+local widget = { new=function(_,t) return t end }
+for _, k in ipairs({"ui/widget/menu","ui/widget/infomessage","ui/widget/notification","ui/widget/textviewer"}) do package.loaded[k]=widget end
+package.loaded["ui/widget/container/widgetcontainer"]={extend=function(_,t) return t end}
+package.loaded["ui/uimanager"]={show=function(_,t) ultimo=t end,nextTick=function(_,f) f() end,scheduleIn=function(_,_,f) f() end}
+package.loaded["ui/network/manager"]={runWhenConnected=function(_,f) f() end}
+package.loaded["ui/translator"]={showTranslation=function(_,s,_,_,lingua) assert(lingua=="it") tradotto=s end}
+package.loaded["device"]={screen={getWidth=function()return 600 end,getHeight=function()return 800 end}}
+package.loaded["datastorage"]={getSettingsDir=function() return "settings" end}
+package.loaded["gettext"]=function(s)return s end
+package.loaded["util"]={cleanupSelectedText=function(s)return s end}
+package.loaded["libs/libkoreader-lfs"]={attributes=function()return 12 end}
+for _,k in ipairs({"rapidjson","luasettings","ffi/util","ffi/sha2","logger"}) do package.loaded[k]={} end
+local bc=(function()
+--BUNDLE
+end)()
+local max=0
+local doc={file="libro.epub", getCurrentPage=function()return 5 end,
+    getPageXPointer=function(_,n) max=math.max(max,n) return n end,
+    getPrevVisibleWordStart=function(_,n) if n>1 then return n-1 end end,
+    getTextFromXPointers=function(_,a,b)
+        if b>5 then return "Spoiler: the ending must never be shown." end
+        return "Ahriman studies the ancient book on page "..a.."."
+    end}
+bc.ui={document=doc,rolling={},highlight={addToHighlightDialog=function(_,_,f)hook=f end},
+  dictionary={stardictLookup=function(_,q,d) diz=d end,onLookupWord=function(_,q)ricerca=q end}}
+local function scegli(s)
+    for _,v in ipairs(ultimo.item_table) do
+        if v.text:find(s,1,true) then v.callback() return end
+    end
+    error("manca "..s)
+end
+bc:collegaAssistente()
+local function apri()
+    hook({selected_text={text="Ahriman",pos0=3},onClose=function()end}).callback()
+end
+apri()
+assert(not tradotto)
+scegli("Definizione")
+assert(ricerca=="Ahriman")
+apri()
+scegli("Traduci con")
+assert(tradotto:find("page 1") and tradotto:find("Ahriman"))
+apri()
+scegli("Enciclopedia")
+assert(#diz==2 and diz[1]=="Lexicanum (Book Companion)")
+apri()
+scegli("Nel libro")
+assert(ultimo.text:find("Ahriman") and max==5 and not ultimo.text:find("Spoiler"))
+bc:ricapitola(true)
+scegli("Ahriman")
+assert(ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
+bc:ricapitola(nil,true)
+assert(ultimo.text:find("Ahriman") and max==5 and not ultimo.text:find("Spoiler"))
+local a={id="a",titolo="Alpha",ordine=2,serie="Serie",saga="Saga",autore="Ada",stato="reading",documento="a1"}
+local b={id="b",titolo="Beta",ordine=1,serie="Serie",saga="Saga",autore="Ada",preferito=true,percorso="/libri/test.epub"}
+local s={libri={a,b},seguito={a="b"}}
+bc.credenziali=function()return {} end
+bc.prendiLoScaffale=function()return s end
+bc.documento=function()return "a1" end
+bc.scarica=function(_,v) richiesta=v[1].id return 1 end
+bc:catalogoBC(false)
+scegli("Saghe")
+scegli("Saga")
+assert(ultimo.item_table[1].text=="1. Beta")
+bc:catalogoBC(false)
+scegli("Preferiti")
+assert(#ultimo.item_table==1 and ultimo.item_table[1].text=="Beta")
+bc:catalogoBC(false)
+scegli("In lettura")
+assert(#ultimo.item_table==1 and ultimo.item_table[1].text=="Alpha")
+bc:catalogoBC(true)
+scegli("Scarica il seguito")
+assert(richiesta=="b")
+richiesta=nil
+bc:prendiVolume({percorso="/libri/%2e%2e/test.epub"})
+assert(not richiesta)
+bc.ui.rolling=nil
+bc.ui.view={state={page=2}}
+bc.ui.document={getPageTextBoxes=function(_,n)assert(n==1) return {{{word="A previous sentence in a PDF with text."}}} end}
+bc:ricapitola()
+assert(ultimo.text:find("PDF with text"))
+bc.ui.view.state.page=1
+bc:ricapitola()
+assert(ultimo.text:find("Nessuna pagina"))
+print("Assistente KOReader OK")
