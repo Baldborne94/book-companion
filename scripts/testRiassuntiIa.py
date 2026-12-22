@@ -1,0 +1,203 @@
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy/pc"))
+import riassunti_ia as r
+
+
+class Finto(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def rispondi(self, dati, codice=200):
+        b = json.dumps(dati).encode()
+        self.send_response(codice)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        s = self.server
+        if self.path == "/api/tags":
+            return self.rispondi(dict(models=[dict(name=m) for m in s.modelli]))
+        if self.path == "/api/ps":
+            return self.rispondi(dict(models=[dict(name=m, size_vram=4_170_000_000) for m in s.modelli]))
+        self.rispondi({}, 404)
+
+    def do_POST(self):
+        s = self.server
+        d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        s.richieste.append(d)
+        if self.path == "/api/generate":
+            s.liberati.append(d["model"])
+            return self.rispondi(dict(done=True))
+        if "think" in d and d["model"] in s.senza_pensiero:
+            return self.rispondi(dict(error=f'"{d["model"]}" does not support thinking'), 400)
+        utente = d["messages"][1]["content"]
+        props = d["format"]["properties"]
+        if "Merge this list" in d["messages"][0]["content"]:
+            s.condensati += 1
+            righe = [l[2:].split(") ", 1) for l in utente.splitlines()]
+            tenute = [x for x in righe if "Emperor" in x[1]] + [x for x in righe if "Emperor" not in x[1]][: len(righe) // 3]
+            risposta = dict(events=[dict(chapter=c[1:], event=e.replace(" [MUST]", ""), importance=3 if "MUST" in e else 2)
+                                    for c, e in tenute])
+        elif "events" in props:
+            eventi = []
+            for parte in utente.split("## ")[1:]:
+                capitolo, testo = parte.split("\n", 1)
+                eventi.append(dict(chapter=capitolo, importance=3 if "Emperor" in testo or "battle" in testo else 2,
+                                   event=("Magnus meets the Emperor" if "Emperor" in testo else "Something happens in " + capitolo)))
+            risposta = dict(events=eventi)
+        elif "key_events" in props:
+            # Il primo giro perde l'incontro, come la prima prova sul PC.
+            dentro = "left these out" in utente
+            punti = [l[2:].split(") ", 1)[1].replace(" [MUST]", "").replace(" [RECENT]", "")
+                     for l in utente.splitlines() if l.startswith("- (")]
+            if not dentro:
+                punti = [p for p in punti if "Emperor" not in p]
+            risposta = dict(key_events=punti, where_you_left_off="They wait.")
+        else:
+            recap, richiesti = utente.split("REQUIRED EVENTS:\n")
+            risposta = dict(missing=[i + 1 for i, e in enumerate(richiesti.splitlines()) if e.split(". ", 1)[1] not in recap])
+        self.rispondi(dict(message=dict(content="<think></think>" + json.dumps(risposta)),
+                           eval_count=100, eval_duration=4_500_000_000, prompt_eval_count=1000, prompt_eval_duration=500_000_000))
+
+
+def epub(file, capitoli, lingua="en", titolo="Titolo Segreto"):
+    with zipfile.ZipFile(file, "w") as z:
+        z.writestr("META-INF/container.xml", '<container><rootfiles><rootfile full-path="O/book.opf"/></rootfiles></container>')
+        items = "".join(f'<item id="c{i}" media-type="application/xhtml+xml" href="c{i}.xhtml"/>' for i in range(len(capitoli)))
+        refs = "".join(f'<itemref idref="c{i}"/>' for i in range(len(capitoli)))
+        lang = f"<dc:language>{lingua}</dc:language>" if lingua else ""
+        z.writestr("O/book.opf", f'<package xmlns:dc="x"><metadata><dc:title>{titolo}</dc:title>{lang}</metadata>'
+                                 f"<manifest>{items}</manifest><spine>{refs}</spine></package>")
+        for i, (h, testo) in enumerate(capitoli):
+            z.writestr(f"O/c{i}.xhtml", f"<html><head><title>no</title></head><body><h1>{h}</h1><script>nascosto</script>"
+                                        + "".join(f"<p>{testo}</p>" for _ in range(20)) + "</body></html>")
+
+
+class Prove(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = Path(d.name)
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), Finto)
+        self.srv.modelli, self.srv.richieste, self.srv.liberati, self.srv.senza_pensiero = ["qwen3:8b", "qwen3:4b"], [], [], set()
+        self.srv.condensati = 0
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.libro = self.dir / "ats.epub"
+        epub(self.libro, [("Chapter One", "Ahriman studies the flames of Prospero at length today."),
+                          ("Chapter Two", "Magnus kneels before the Emperor in the great hall of Terra."),
+                          ("Chapter Three", "SPOILERFUTURO the wolves come and the city burns down.")])
+
+    def lancia(self, *argv):
+        r.main(list(argv) + ["--ollama", self.url, "--uscita", str(self.dir / "out")])
+
+    def inviato(self):
+        return json.dumps(self.srv.richieste, ensure_ascii=False)
+
+    def test_riassunto_fino_alla_posizione(self):
+        self.lancia("riassunto", str(self.libro), "--posizione", "66,6%", "--controlla", "Emperor")
+        testo = self.inviato()
+        self.assertNotIn("SPOILERFUTURO", testo)
+        self.assertNotIn("Titolo Segreto", testo)
+        self.assertNotIn("nascosto", testo)
+        self.assertIn("Magnus kneels", testo)
+        self.assertEqual(self.srv.liberati, ["qwen3:8b"])
+        html = next((self.dir / "out").glob("*.html")).read_text("utf8")
+        self.assertIn("Magnus meets the Emperor", html)
+        self.assertIn("lang='en'", html)
+        self.assertIn("Up to 66.6% of the book", html)
+        sintesi = [d for d in self.srv.richieste if "key_events" in d.get("format", {}).get("properties", {})]
+        self.assertEqual(len(sintesi), 2)
+        with zipfile.ZipFile(next((self.dir / "out").glob("*.epub"))) as z:
+            primo = z.infolist()[0]
+            self.assertEqual((primo.filename, primo.compress_type), ("mimetype", zipfile.ZIP_STORED))
+            self.assertIn("Magnus meets the Emperor", z.read("OEBPS/recap.xhtml").decode())
+        n = len(self.srv.richieste)
+        self.lancia("riassunto", str(self.libro), "--posizione", "66,6%")
+        nuovi = self.srv.richieste[n:]
+        self.assertFalse([d for d in nuovi if "events" in d.get("format", {}).get("properties", {})])
+
+    def test_libera_la_gpu_anche_se_cade(self):
+        self.srv.modelli.append("rotto")
+        orig = r.Ollama.chiedi
+        r.Ollama.chiedi = lambda *a: (_ for _ in ()).throw(RuntimeError("giù"))
+        try:
+            with self.assertRaises(RuntimeError):
+                self.lancia("riassunto", str(self.libro), "--posizione", "50%", "--modello", "rotto")
+        finally:
+            r.Ollama.chiedi = orig
+        self.assertEqual(self.srv.liberati, ["rotto"])
+
+    def test_libro_lungo_si_condensa(self):
+        lungo = self.dir / "lungo.epub"
+        capitoli = [(f"Chapter {i}", f"Warriors of legion {i} win the battle for world number {i}.") for i in range(1, 41)]
+        capitoli[12] = ("Chapter 13", "Magnus kneels before the Emperor in the great hall of Terra.")
+        capitoli[39] = ("Chapter 40", "Ahriman closes the last gate of the library and waits.")
+        epub(lungo, capitoli)
+        self.lancia("riassunto", str(lungo), "--posizione", "100%", "--contesto", "2000", "--controlla", "Emperor")
+        self.assertGreater(self.srv.condensati, 0)
+        sintesi = [d for d in self.srv.richieste if "key_events" in d.get("format", {}).get("properties", {})]
+        for d in sintesi:
+            self.assertLessEqual(len(d["messages"][1]["content"]), int((2000 - 1500) * 3.5) + 400)
+        ultima = sintesi[-1]["messages"][1]["content"]
+        self.assertIn("Emperor", ultima)
+        self.assertIn("Chapter 40", ultima.split("[RECENT]")[0] + ultima)
+        html = next((self.dir / "out").glob("Titolo*.html")).read_text("utf8")
+        self.assertIn("Magnus meets the Emperor", html)
+
+    def test_confronto(self):
+        self.srv.senza_pensiero.add("qwen3:4b")
+        self.lancia("confronto", str(self.libro), "--posizione", "0.666", "--controlla", "Emperor",
+                    "--modelli", "qwen3:4b,qwen3.5:4b,qwen3:8b")
+        self.assertEqual(self.srv.liberati, ["qwen3:4b", "qwen3:8b"])
+        righe = json.loads((self.dir / "out/confronto.json").read_text("utf8"))
+        self.assertEqual([x["modello"] for x in righe], ["qwen3:4b", "qwen3:8b"])
+        for x in righe:
+            self.assertEqual(x["controlli"], {"Emperor": True})
+            self.assertEqual(x["mancanti"], 0)
+            self.assertAlmostEqual(x["token_s"], 22.2, places=1)
+            self.assertEqual(x["vram_modello_gb"], 4.17)
+        self.assertIn("qwen3:8b", (self.dir / "out/confronto.html").read_text("utf8"))
+        self.assertNotIn("SPOILERFUTURO", self.inviato())
+
+    def test_posizione(self):
+        self.assertAlmostEqual(r.frazione("80,81%"), 0.8081)
+        self.assertAlmostEqual(r.frazione("80.81"), 0.8081)
+        self.assertAlmostEqual(r.frazione("0.8081"), 0.8081)
+        lua = self.dir / "metadata.epub.lua"
+        lua.write_text('return {\n    ["percent_finished"] = 0.80810234,\n}\n')
+        self.assertAlmostEqual(r.frazione(str(lua)), 0.80810234)
+        sdr = self.dir / "kindle/documents/ats.sdr"
+        sdr.mkdir(parents=True)
+        (sdr / "metadata.epub.lua").write_text(lua.read_text())
+        self.assertEqual(r.posizione_dal_kindle(self.dir / "kindle", self.libro), sdr / "metadata.epub.lua")
+
+    def test_lingua_e_taglio(self):
+        it = self.dir / "it.epub"
+        epub(it, [("Uno", "Il ragazzo non sapeva che la porta della biblioteca era aperta per lui.")], lingua="")
+        libro = r.leggi_libro(it)
+        self.assertEqual(r.lingua_del_libro(libro), "it")
+        letti = r.fino_a(libro["capitoli"], 0.5)
+        self.assertLess(sum(len(c["testo"]) for c in letti), len(libro["capitoli"][0]["testo"]) * 0.51)
+        lunghi = r.blocchi([dict(numero=1, titolo="A", testo=("riga\n" * 6000))], misura=1000)
+        self.assertTrue(all(len(b) <= 1010 for b, _ in lunghi))
+
+    def test_solo_in_locale(self):
+        with self.assertRaises(SystemExit):
+            r.Ollama("http://api.example.com:11434", "qwen3:8b")
+
+
+if __name__ == "__main__":
+    unittest.main()
