@@ -83,6 +83,57 @@ def epub(file, capitoli, lingua="en", titolo="Titolo Segreto"):
                                         + "".join(f"<p>{testo}</p>" for _ in range(20)) + "</body></html>")
 
 
+import locale_bc as worker
+from unittest.mock import patch
+import hashlib
+
+
+class Locale(unittest.TestCase):
+    def test_pausa(self):
+        with patch.object(worker, "inattivo", return_value=False):
+            with self.assertRaises(worker.Pausa):
+                worker.consenti()
+        with patch.object(worker, "inattivo", return_value=True), patch.object(r, "nvidia", return_value=[70, 6000]):
+            with self.assertRaises(worker.Pausa):
+                worker.consenti(True)
+        ai = worker.Locale()
+        self.assertEqual(ai.modello, "qwen3.5:4b")
+        ai.attivo = True
+        with patch.object(ai, "_post") as post:
+            ai.libera()
+            self.assertEqual(post.call_args.args[1]["keep_alive"], 0)
+            self.assertFalse(ai.attivo)
+
+    def test_coda(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root/"Libri").mkdir()
+            (root/"_Kindle/ia-coda").mkdir(parents=True)
+            file = root/"Libri/test.epub"
+            epub(file, [("One", "Already read"), ("Two", "Spoiler")])
+            raw = file.read_bytes()
+            doc = hashlib.md5(b"".join(raw[n:n+1024] for n in (0,1024,4096,16384))).hexdigest()
+            v = dict(id="c", stato="reading", documento=doc, peso=len(raw), saga="S", serie="T",
+                     ordine=3, percorso="/libri/book-companion/Libri/test.epub")
+            cat = root/"_Kindle/bookcompanion.json"
+            worker.salva(cat, dict(libri=[v]))
+            q = root/"_Kindle/ia-coda"/(doc+".json")
+            worker.salva(q, dict(id="c", tipo="epub", documento=doc, prima=2))
+            with patch.object(r, "riassumi", return_value=dict(punti=["A"], dove="B", lingua="en", mancanti=[])) as riassumi:
+                for _ in range(2):
+                    worker.esegui(root, q, root/"cache", None)
+                riassumi.assert_called_once()
+                self.assertNotIn("Spoiler", str(riassumi.call_args.args[1]))
+                self.assertIn("Already read", str(riassumi.call_args.args[1]))
+                self.assertTrue(worker.leggi(root/"_Kindle/ia"/q.name)["pronto"])
+            with self.assertRaises(ValueError):
+                worker.sorgente(root, dict(v, documento="a"*32))
+            with self.assertRaises(ValueError):
+                r.leggi_epub(file, 3)
+            b = dict(v, id="p", ordine=1, stato="read")
+            self.assertEqual(worker.precedenti([b, dict(b, ordine=4), dict(b, serie="X"), dict(b, stato="reading")], v), [b])
+
+
 class Prove(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()

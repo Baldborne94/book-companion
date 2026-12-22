@@ -79,7 +79,12 @@ function BookCompanion:init()
     self.memoria = laMemoria()
     self.manda_note = function() self:preparaNote() self:mandaTutto() end
     self.manda_parole = function() self:mandaTutto() end
-    self.offlineBC = function() if self.ui.document then self:scaricaOfflineBC(false) end end
+    self.offlineBC = function()
+        if self.ui.document and NetworkMgr:isConnected() then
+            self:scaricaOfflineBC(false)
+            self:pianifica(self.offlineBC,600)
+        end
+    end
     self.giro_scaffale = function() self:giroDelloScaffale() end
     self.giro_dizionari = function() self:giroDeiDizionari() end
     if self.ui and self.ui.menu then self.ui.menu:registerToMainMenu(self) end
@@ -935,6 +940,15 @@ function BookCompanion:scaricaOfflineBC(manuale)
     if self.offlineInCorso then return esito("Download in corso.") end
     local file=fileBC(doc)
     local pid=ffiutil.runInSubProcess(function()
+        local status, raw=prendi(cred.server.."/libri/book-companion/_Kindle/ia/"..doc..".json")
+        if status==200 and Offline.ia(raw,doc) then
+            local dest=file..".ia"
+            local out=io.open(dest..".part","wb")
+            if out then
+                local scritto=out:write(raw)
+                if out:close() and scritto then os.rename(dest..".part",dest) end
+            end
+        end
         local codice, corpo=prendi(cred.server.."/bookcompanion/offline/"..doc..".json")
         if codice~=200 or not Offline.leggi(corpo,doc) then return end
         local f=io.open(file..".part","wb")
@@ -1202,6 +1216,34 @@ function BookCompanion:interoBC(doc, pagina, modalita)
     UIManager:scheduleIn(0.1,avanti)
 end
 
+function BookCompanion:mostraIA(saga)
+    local doc=self:documento()
+    if not Offline.valido(doc) then return avviso("Libro non riconosciuto.") end
+    local a=Offline.ia(util.readFromFile(fileBC(doc)..".ia","rb"),doc)
+    local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
+    local ind=s and Scaffale.indice(s)
+    if not a or not ind or not Offline.filtra(a,ind) then
+        return avviso("IA locale non ancora disponibile. Sincronizza Book Companion e lascia il PC inattivo.")
+    end
+    local limite=Offline.limite(self.ui,a.richiesta.tipo)
+    if not limite or limite<a.richiesta.prima then return avviso("Riepilogo nascosto per evitare anticipazioni.") end
+    local righe={}
+    if saga then
+        for _,v in ipairs(a.volumi) do
+            local b=ind.perId[v.id]
+            if b and b.documento==v.documento then
+                righe[#righe+1]=v.titolo.."\n"..table.concat(v.punti,"\n")
+            end
+        end
+        if not a.pronto then righe[#righe+1]="Volumi precedenti in elaborazione." end
+    end
+    righe[#righe+1]="Libro in corso · "..(a.richiesta.tipo=="epub" and "sezioni" or "pagine").." 1–"..(a.richiesta.prima-1)
+    righe[#righe+1]=table.concat(a.punti,"\n\n")
+    righe[#righe+1]=a.dove
+    if a.incompleto then righe[#righe+1]="Alcuni eventi potrebbero mancare." end
+    paginaTesto(saga and "La saga · IA locale" or "Eventi principali · IA locale",table.concat(righe,"\n\n"))
+end
+
 function BookCompanion:ricapitola(termine, tutto)
     local doc = self.ui.document
     local pagina = self.ui.view and self.ui.view.state and self.ui.view.state.page
@@ -1321,6 +1363,8 @@ function BookCompanion:addToMainMenu(menu_items)
             { text = "Riassunto senza anticipazioni", enabled_func = function() return self.ui.document ~= nil end,
               callback = function()
                   menuBC("Riassunto senza anticipazioni",{
+                      azione("Eventi principali · IA locale",function() self:mostraIA(false) end),
+                      azione("La saga · IA locale",function() self:mostraIA(true) end),
                       azione("Ultime 24 pagine",function() self:ricapitola() end),
                       azione("La saga finora",function() self:ricapitola(nil,"saga") end),
                       azione("Enciclopedia offline",function() self:ricapitola(nil,"indice") end),

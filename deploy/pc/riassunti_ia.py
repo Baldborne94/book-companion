@@ -77,7 +77,7 @@ def pulisci(s):
     return "\n".join(r for r in righe if r)
 
 
-def leggi_epub(file):
+def leggi_epub(file, prima=None):
     with zipfile.ZipFile(file) as z:
         def xml(nome):
             s = z.read(nome).decode("utf-8-sig", "replace")
@@ -92,11 +92,16 @@ def leggi_epub(file):
         manifest = {v.get("id"): v.get("href") for v in pacchetto.findall(".//{*}item")
                     if v.get("media-type") in ("application/xhtml+xml", "text/html")}
         capitoli = []
-        for v in pacchetto.findall(".//{*}itemref"):
+        spine = pacchetto.findall(".//{*}itemref")
+        if prima is not None and (not 1 <= prima <= len(spine) or any(v.get("idref") not in manifest or v.get("linear") == "no" for v in spine)):
+            raise ValueError("Spina EPUB ambigua")
+        for v in spine if prima is None else spine[:prima-1]:
             href = manifest.get(v.get("idref"))
             if not href or v.get("linear") == "no":
                 continue
             nome = posixpath.normpath(posixpath.join(posixpath.dirname(opf), unquote(href.split("#")[0])))
+            if z.getinfo(nome).file_size > 4194304:
+                raise ValueError("Sezione troppo grande")
             p = Testo()
             p.feed(z.read(nome).decode("utf-8-sig", "replace"))
             testo = pulisci("".join(p.parti))
@@ -105,10 +110,12 @@ def leggi_epub(file):
     return dict(titolo=titolo, lingua=lingua, capitoli=capitoli)
 
 
-def leggi_pdf(file):
+def leggi_pdf(file, prima=None):
+    if prima is not None and prima <= 1:
+        raise ValueError("Prima pagina")
     if not shutil.which("pdftotext"):
         raise SystemExit("Per i PDF serve pdftotext (Poppler). Gli EPUB funzionano senza.")
-    r = subprocess.run(["pdftotext", "-enc", "UTF-8", str(file), "-"], check=True,
+    r = subprocess.run(["pdftotext", *(["-l", str(prima - 1)] if prima else []), "-enc", "UTF-8", str(file), "-"], check=True,
                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=300)
     pagine = r.stdout.decode("utf8", "ignore").split("\f")
     capitoli = [dict(titolo=f"p. {i + 1}", testo=pulisci(t)) for i, t in enumerate(pagine) if t.strip()]
@@ -296,6 +303,11 @@ class Ollama:
         dati = dict(model=self.modello, stream=False, format=schema,
                     messages=[dict(role="system", content=sistema), dict(role="user", content=utente)],
                     options=dict(num_ctx=self.contesto, temperature=0.2))
+        if self.modello == "qwen3.5:4b":
+            dati["keep_alive"] = "15s"
+            dati["options"]["num_predict"] = 1800
+            if schema is SCHEMA_EVENTI:
+                dati["messages"][0]["content"] += " Return at most 5 pivotal events, each under 30 words."
         if self.pensa:
             dati["think"] = False
         try:
@@ -438,7 +450,7 @@ def riassumi(ai, libro, f, lingua=None, cache="cache", parole=250, avanza=print)
     for e in eventi:
         e["recente"] = bool(pezzi[e["blocco"]][1] & ultime)
     # ~3,5 caratteri a token; istruzioni e risposta ne tengono 1.500.
-    budget = int((ai.contesto - 1500) * 3.5)
+    budget = int((ai.contesto - 2000) * (2.5 if ai.modello == "qwen3.5:4b" else 3.5))
     eventi = condensa(ai, eventi, lingua, budget, avanza)
     elenco = "\n".join(map(riga, eventi))
     pilastri = [e["evento"] for e in eventi if e["peso"] == 3]

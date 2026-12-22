@@ -1,0 +1,68 @@
+import { frammentoDi, paginaDa } from "./kosync.js";
+
+const base = "/libri/book-companion/_Kindle/";
+export const sulServerLocale = () => globalThis.location?.hostname?.endsWith(".ts.net");
+const chiave = id => "bc.ia2." + id;
+
+export function richiesta(v, r) {
+  if (!v || v.stato !== "reading" || !r || v.documento !== r.documento ||
+      !/^[a-f0-9]{32}$/.test(v.documento)) return null;
+  const tipo = v.percorso?.split(".").pop().toLowerCase();
+  const prima = tipo === "epub" ? frammentoDi(r.progresso) : tipo === "pdf" ? paginaDa(r.progresso) : null;
+  if (!Number.isSafeInteger(prima) || prima <= 1 || prima > 100000) return null;
+  return { id: v.id, documento: v.documento, tipo, prima };
+}
+
+async function json(url) {
+  const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error("Non disponibile");
+  return r.json();
+}
+
+let ultimoCatalogo;
+let scade = 0;
+export async function accodaIA(righe, libri, lettura, stato, attesa) {
+  if (!sulServerLocale() || !righe.length) return;
+  if (Date.now() >= scade) {
+    ultimoCatalogo = await json(base + "bookcompanion.json");
+    scade = Date.now() + 60000;
+  }
+  const catalogo = ultimoCatalogo.libri;
+  const perDoc = new Map(righe.map(r => [r.documento, r]));
+  for (const v of catalogo) {
+    if (!libri.has(v.id) || stato(v.id) !== "reading" || attesa[v.id]) continue;
+    const r = perDoc.get(v.documento);
+    const q = richiesta(v, r);
+    const key = chiave(v.id);
+    if (!q || lettura(v.id) > Math.max(Number(r.modifica_ms)||0, Number(r.ora)*1000+999)) {
+      localStorage.removeItem(key);
+      continue;
+    }
+    const meta = JSON.stringify({ ...q, lettura: lettura(v.id) });
+    if (localStorage.getItem(key) === meta) continue;
+    const res = await fetch(base + "ia-coda/" + q.documento + ".json", {
+      method: "PUT", body: JSON.stringify(q), signal: AbortSignal.timeout(10000)
+    });
+    if (res.ok) localStorage.setItem(key, meta);
+  }
+}
+
+export function protetto(a, q, libri, letto) {
+  const v = libri.find(b => b.id === q.id && b.documento === q.documento);
+  const r = a?.richiesta;
+  if (v?.stato !== "reading" || a?.versione !== 1 || r?.id !== q.id ||
+      r.documento !== q.documento || r.tipo !== q.tipo || !(r.prima > 1 && r.prima <= q.prima)) return null;
+  const volumi = a.volumi.filter(p => libri.some(b => b.id === p.id && b.id !== v.id &&
+    b.documento === p.documento && b.stato === "read" && letto(b.id) &&
+    b.saga && b.saga === v.saga && b.serie === v.serie && b.ordine === p.ordine &&
+    b.ordine > 0 && b.ordine < v.ordine));
+  return { ...a, volumi };
+}
+
+export async function caricaIA(id, lettura, stato) {
+  const q = JSON.parse(localStorage.getItem(chiave(id)));
+  if (!q || q.id !== id || !/^[a-f0-9]{32}$/.test(q.documento) || q.lettura !== lettura(id)) return null;
+  const [a, s] = await Promise.all([json(base+"ia/"+q.documento+".json"), json(base+"bookcompanion.json")]);
+  if (lettura(id) !== q.lettura || stato(id) !== "reading") return null;
+  return protetto(a, q, s.libri, k => stato(k) === "read");
+}

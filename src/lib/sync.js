@@ -312,9 +312,10 @@ async function giroDelKindle(sb, uid) {
     const tutti = [...(await aLotti("documento", documenti)), ...(await aLotti("libro", ids))];
     return [...new Map(tutti.map((d) => [d.documento, d])).values()];
   };
+  let progressiIA = [];
   const punti = await giroKoreader({
-    leggiProgressi: async () =>
-      errore(await aPagine((da, a) => sb.from("kosync_progressi").select("*").eq("user_id", uid).order("documento").range(da, a))),
+    leggiProgressi: async () => (progressiIA =
+      errore(await aPagine((da, a) => sb.from("kosync_progressi").select("*").eq("user_id", uid).order("documento").range(da, a)))),
     documentiPer,
     scrivi: async (righe) => errore(await pubblicaPosizioni(sb, uid, righe)),
     qui: {
@@ -328,6 +329,11 @@ async function giroDelKindle(sb, uid) {
     },
     dispositivo: dispositivo(),
   });
+  if (!punti.mandati) {
+    import("./iaLocale.js").then(({ accodaIA }) =>
+      accodaIA(progressiIA, libri, getLetturaAt, getStatus, daMandare())
+    ).catch(() => {}); // Una coda NAS indisponibile non ferma la sincronizzazione.
+  }
   // LE EVIDENZIAZIONI E LE PAROLE DEL KINDLE (`noteKindle.js`): un NAS senza
   // le loro tabelle tace, il punto e' gia' preso
   let note = null;
