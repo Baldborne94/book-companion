@@ -3127,7 +3127,10 @@ const SCENE = [
         await finche(() => d.p.evaluate(prima =>
           performance.timeOrigin > prima && document.readyState === "complete" &&
           !!navigator.serviceWorker.controller && document.body.innerText.includes("Book Companion"),
-          precedente), 30000, "interfaccia non pronta dopo il cambio di versione");
+          precedente), 30000, "interfaccia non pronta dopo il cambio di versione").catch(async (e) => {
+          const st = await d.p.evaluate(async (prima) => ({ nuovo: performance.timeOrigin > prima, rs: document.readyState, ctrl: !!navigator.serviceWorker.controller, testo: document.body.innerText.slice(0, 300), url: location.href, reg: await navigator.serviceWorker.getRegistration().then(r => ({ w: !!r.waiting, i: !!r.installing, a: r.active && r.active.state })) }), precedente).catch(x => "eval: " + x.message);
+          throw new Error(e.message + " STATO " + JSON.stringify(st) + " GUASTI " + JSON.stringify(d.guasti).slice(0, 800));
+        });
         await d.p.waitForLoadState("load");
         await aspetta(1500);
         if (await banner()) throw new Error("ricaricata la pagina, il banner «Aggiorna» torna");
