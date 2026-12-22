@@ -301,7 +301,9 @@ class Ollama:
         try:
             r = self._post("/api/chat", dati)
         except urllib.error.HTTPError as e:
-            if self.pensa and e.code == 400 and "think" in e.read().decode("utf8", "replace").lower():
+            with e:
+                corpo_errore = e.read().decode("utf8", "replace").lower()
+            if self.pensa and e.code == 400 and "think" in corpo_errore:
                 self.pensa = False
                 return self.chiedi(sistema, utente, schema)
             raise
