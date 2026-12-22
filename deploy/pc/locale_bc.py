@@ -1,0 +1,239 @@
+"""Coda locale Book Companion. Nessuna porta in ascolto e nessun servizio esterno."""
+import ctypes
+from ctypes import wintypes
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import sys
+import threading
+import time
+from urllib.parse import unquote
+
+import riassunti_ia as ia
+
+MODELLO = "qwen3.5:4b"
+DOC = re.compile("[0-9a-f]{32}")
+CASA = Path(os.environ.get("LOCALAPPDATA", ".")) / "BookCompanion" / "locale"
+
+
+class Pausa(Exception):
+    pass
+
+
+def inattivo():
+    class Ultimo(ctypes.Structure):
+        _fields_ = [("size", wintypes.UINT), ("tick", wintypes.DWORD)]
+    info = Ultimo()
+    info.size = ctypes.sizeof(info)
+    u = ctypes.windll.user32
+    if not u.GetLastInputInfo(ctypes.byref(info)):
+        return False
+    if (ctypes.windll.kernel32.GetTickCount() - info.tick) % 2**32 < 600000:
+        return False
+    # SHQueryUserNotificationState rileva anche giochi in Direct3D e presentazioni.
+    state = ctypes.c_int()
+    if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) or state.value in (2, 3, 4):
+        return False
+    return True
+
+
+def consenti(avvio=False):
+    if (CASA / "pausa").exists() or not inattivo():
+        raise Pausa()
+    if avvio:
+        carico = ia.nvidia("utilization.gpu,memory.free")
+        if not carico or carico[0] >= 40 or carico[1] < 3800:
+            raise Pausa()
+
+
+class Locale(ia.Ollama):
+    def __init__(self, guardia=consenti):
+        super().__init__("http://127.0.0.1:11434", MODELLO)
+        self.guardia = guardia
+        self.attivo = False
+
+    def _post(self, via, dati, tempo=1800):
+        genera = via == "/api/chat"
+        if genera:
+            self.guardia(not self.attivo)
+            if not self.attivo and self._get("/api/ps").get("models"):
+                raise Pausa()
+            self.attivo = True
+        c = http.client.HTTPConnection("127.0.0.1", 11434, timeout=min(180, tempo))
+        fine = threading.Event()
+        interrotto = threading.Event()
+
+        def controlla():
+            while not fine.wait(1):
+                try:
+                    self.guardia()
+                except Exception:
+                    interrotto.set()
+                    if c.sock:
+                        try:
+                            c.sock.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                    break
+        try:
+            c.request("POST" if dati else "GET", via, json.dumps(dati) if dati else None,
+                      {"Content-Type": "application/json"})
+            if genera:
+                threading.Thread(target=controlla, daemon=True).start()
+            r = c.getresponse()
+            if r.status != 200:
+                raise OSError(r.status)
+            risposta = json.loads(r.read())
+            if genera and (risposta.get("done_reason") == "length" or
+                           risposta.get("prompt_eval_count", 0) >= self.contesto - 1):
+                raise ValueError("Contesto esaurito")
+            return risposta
+        finally:
+            fine.set()
+            c.close()
+            if interrotto.is_set():
+                raise Pausa()
+
+    def _get(self, via):
+        return self._post(via, None, 10)
+
+    def libera(self):
+        if self.attivo:
+            super().libera()
+            self.attivo = False
+
+
+def leggi(p):
+    return json.loads(p.read_bytes())
+
+
+def salva(p, valore):
+    tmp = p.with_suffix(".part")
+    tmp.write_text(json.dumps(valore, ensure_ascii=False), "utf8")
+    tmp.replace(p)
+
+
+def sorgente(root, v):
+    pref = "/libri/book-companion/Libri/"
+    nome = unquote(v["percorso"])
+    if not nome.startswith(pref):
+        raise ValueError("Percorso")
+    p = (root / "Libri" / nome[len(pref):]).resolve()
+    if not p.is_relative_to(root.resolve() / "Libri") or p.suffix.lower() not in (".pdf", ".epub"):
+        raise ValueError("Libro")
+    if p.stat().st_size != v["peso"]:
+        raise ValueError("Edizione")
+    h = hashlib.md5(usedforsecurity=False)
+    with p.open("rb") as f:
+        for i in [0] + [1024 * 4**n for n in range(11)]:
+            if i >= v["peso"]:
+                break
+            f.seek(i)
+            h.update(f.read(1024))
+    if h.hexdigest() != v["documento"]:
+        raise ValueError("Impronta")
+    return p
+
+
+def precedenti(libri, v):
+    return sorted((b for b in libri if v.get("saga") and b.get("saga") == v["saga"]
+                   and b.get("serie") == v.get("serie") and b["id"] != v["id"]
+                   and b.get("stato") == "read" and 0 < (b.get("ordine") or 0) < (v.get("ordine") or 0)
+                   and DOC.fullmatch(b.get("documento") or "")), key=lambda b: b["ordine"])
+
+
+def sintetizza(ai, root, v, limite, cache):
+    p = sorgente(root, v)
+    key = ia.cache_di(cache, "bc2", MODELLO, v["documento"], v["peso"], p.stat().st_mtime_ns, limite)
+    if key.exists():
+        return leggi(key)
+    libro = (ia.leggi_epub if p.suffix.lower() == ".epub" else ia.leggi_pdf)(p, limite)
+    if not libro["capitoli"]:
+        raise ValueError("Nessuna sezione completa")
+    r = ia.riassumi(ai, libro, 1, cache=cache, parole=210 if limite else 100, avanza=lambda _: None)
+    if not r["punti"]:
+        raise ValueError("Sintesi vuota")
+    risultato = dict(punti=r["punti"], dove=r["dove"], lingua=r["lingua"],
+                      incompleto=bool(r["mancanti"]))
+    salva(key, risultato)
+    return risultato
+def esegui(root, richiesta, cache, ai):
+    doc = richiesta.stem
+    if not DOC.fullmatch(doc):
+        return
+    q = leggi(richiesta)
+    limite = q["prima"]
+    if q["documento"] != doc or type(limite) is not int or not 1 < limite <= 100000:
+        raise ValueError("Posizione")
+    catalogo = root / "_Kindle/bookcompanion.json"
+    libri = leggi(catalogo)["libri"]
+    corrente = [v for v in libri if v.get("documento") == doc]
+    if len(corrente) != 1 or corrente[0].get("stato") != "reading":
+        return
+    v = corrente[0]
+    if v["id"] != q["id"] or not v["percorso"].lower().endswith("." + q["tipo"]) or q["tipo"] not in ("epub", "pdf"):
+        return
+    volumi = precedenti(libri, v)
+    dest = root / "_Kindle/ia" / richiesta.name
+    firma = [[b["id"], b["documento"], b["ordine"]] for b in volumi]
+    if dest.exists():
+        a = leggi(dest)
+        if a.get("modello") == MODELLO and a.get("richiesta") == q and a.get("firma") == firma and a.get("pronto"):
+            return
+    cache.mkdir(parents=True, exist_ok=True)
+    dati = dict(versione=1, modello=MODELLO, richiesta=q, firma=firma, volumi=[], pronto=False,
+                **sintetizza(ai, root, v, limite, cache))
+
+    def pubblica():
+        aggiornati = leggi(catalogo)["libri"]
+        if (leggi(richiesta) != q or v not in aggiornati or precedenti(aggiornati, v) != volumi):
+            raise Pausa()
+        dest.parent.mkdir(exist_ok=True)
+        salva(dest, dati)
+    pubblica()
+    for b in volumi:
+        try:
+            r = sintetizza(ai, root, b, None, cache)
+        except (ValueError, FileNotFoundError, SystemExit, ia.zipfile.BadZipFile):
+            continue
+        dati["volumi"].append(dict(id=b["id"], documento=b["documento"], titolo=b["titolo"],
+                                     ordine=b["ordine"], punti=r["punti"]))
+        pubblica()
+    dati["pronto"] = True
+    pubblica()
+
+
+def giro(root):
+    coda = root / "_Kindle/ia-coda"
+    for richiesta in sorted(coda.glob("*.json"), key=lambda p: -p.stat().st_mtime):
+        ai = Locale()
+        try:
+            consenti()
+            esegui(root, richiesta, CASA / "cache", ai)
+        except Pausa:
+            return
+        except (Exception, SystemExit) as e:
+            salva(CASA / "errore.json", dict(ora=int(time.time()), tipo=type(e).__name__))
+        finally:
+            ai.libera()
+
+
+if __name__ == "__main__":
+    git = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git/mingw64/bin"
+    if (git / "pdftotext.exe").is_file():
+        os.environ["PATH"] += os.pathsep + str(git)
+    CASA.mkdir(parents=True, exist_ok=True)
+    import msvcrt
+    with (CASA / "attivo.lock").open("a+b") as lock:
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        while True:
+            try:
+                if inattivo() and not (CASA / "pausa").exists():
+                    giro(Path(sys.argv[1]))
+            except OSError:
+                pass
+            time.sleep(60)

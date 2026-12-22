@@ -2,6 +2,25 @@
 
 `riassunti_ia.py` scrive gli **eventi principali** di un libro fino al punto in cui sei arrivato, nella lingua del libro, con **Ollama sul PC**. Niente costi, niente account, il testo non esce dal computer: lo script parla solo con `localhost` e rifiuta qualunque altro indirizzo.
 
+## Elaborazione automatica su Windows
+
+Il servizio locale usa **qwen3.5:4b**. Attiva la modalità locale di Ollama, installa il modello e, dalla cartella deploy/pc, esegui una volta:
+
+```powershell
+.\installa-locale.ps1 -Biblioteca '\\NAS\book-companion'
+```
+
+Il collegamento in Esecuzione automatica avvia Python all'accesso. Per sospendere il servizio crea il file vuoto `pausa` in `%LOCALAPPDATA%\BookCompanion\locale`, per riprenderlo rimuovilo. Per disattivare l'avvio rimuovi il collegamento Book Companion IA locale da shell:startup. Dopo aver aggiornato gli script ripeti l'installazione e rientra in Windows.
+
+- La sincronizzazione dell'app sul NAS Tailscale accoda in `_Kindle/ia-coda` i libri in lettura con posizione KOReader nota. Il PC verifica l'impronta e prepara solo le sezioni EPUB o pagine PDF precedenti. Il PDF richiede pdftotext. Sono esclusi fumetti, scansioni senza testo ed edizioni non riconosciute.
+- Dopo dieci minuti senza input, il PC controlla schermo intero, disponibilità di Ollama e GPU NVIDIA. Al ritorno dell'utente interrompe la richiesta, scarica il modello e conserva i blocchi finiti. La coda viene controllata ogni minuto. Il rilevamento dei giochi dipende dai segnali Windows e non identifica tutti i giochi in finestra.
+- Il PC scrive prima il libro, poi i volumi precedenti completati della stessa saga e serie. I risultati restano sulla condivisione locale in `_Kindle/ia`, accessibili come il catalogo. Non esporre la porta 8099 a Internet. I risultati possono contenere errori. Offline lo stato dei volumi è quello dell'ultimo catalogo scaricato.
+- Apri **Eventi principali · IA locale** nella scheda del libro. In KOReader scegli Strumenti → Book Companion → Riassunto senza anticipazioni → Eventi principali · IA locale oppure La saga · IA locale. Con Wi-Fi attivo il plugin aggiorna la copia all'apertura e ogni dieci minuti. Gli estratti senza IA restano disponibili.
+
+## Comandi manuali e confronto
+
+I comandi seguenti sono indipendenti dal servizio. Per le posizioni espresse in percentuale il taglio manuale è approssimativo.
+
 ## Cosa serve (una volta sola)
 
 1. **Ollama** già installato e avviato (l'icona del lama nella barra di Windows).

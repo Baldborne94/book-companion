@@ -3,6 +3,7 @@ import { cronologia, getCfi } from "../lib/annotations.js";
 import { scambi } from "../lib/scambi.js";
 import { puntoDalKindle } from "../lib/kosync.js";
 import Ricevuta from "./Ricevuta.jsx";
+import RiepilogoLocale from "./RiepilogoLocale.jsx";
 import Stars from "./Stelle.jsx";
 import { fraseDelPasso } from "../lib/convertiCbr.js";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
@@ -1039,6 +1040,7 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
           </button>
         )}
 
+        <RiepilogoLocale key={"ia-"+book.id} book={book} />
         <Ricevuta key={book.id} id={book.id} />
         <details>
           <summary style={{ cursor: "pointer", paddingBlock: 10 }}>Storico sincronizzazioni</summary>
