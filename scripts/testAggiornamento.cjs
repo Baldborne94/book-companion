@@ -40,6 +40,14 @@ local sync={settings={custom_server="http://"..san..":8099"}}
 u.start(sync)
 u.start(sync)
 assert(jobs==1 and files["settings/bc_update.time"])
+local last=tonumber(files["settings/bc_update.time"])
+os.time=function()return last+1799 end
+u.start(sync)
+assert(jobs==1)
+os.time=function()return last+1800 end
+u.start(sync)
+u.start(sync)
+assert(jobs==2 and tonumber(files["settings/bc_update.time"])==last+1800)
 print("OTA OK")
 `
 if(lauxlib.luaL_dostring(L,to_luastring(run))) throw Error(to_jsstring(lua.lua_tostring(L,-1)))

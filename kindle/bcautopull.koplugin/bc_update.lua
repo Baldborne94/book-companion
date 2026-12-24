@@ -77,7 +77,7 @@ function M.start(sync)
     local UI = require("ui/uimanager")
     local last = require("datastorage"):getSettingsDir() .. "/bc_update.time"
     local age = os.time() - (tonumber(read(last)) or 0)
-    if pid or (age >= 0 and age < 21600) then return end
+    if pid or (age >= 0 and age < 30 * 60) then return end
     pid = ffiutil.runInSubProcess(function()
         local ok = pcall(function()
             local changed = M.install(M.download(host))
