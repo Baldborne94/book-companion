@@ -1082,6 +1082,21 @@ export default function App() {
   // METTERE LA VERSIONE NUOVA: SKIP_WAITING e poi ricaricare (perche' non
   // basta aspettare il cambio di controllo: `siAggiornaAllAvvio`). I
   // tentativi di questa apertura si contano, per non ricaricare in tondo.
+  // Workbox e controllerchange possono chiedere la stessa navigazione.
+  // Una seconda reload interromperebbe quella già avviata dal timer.
+  function ricarica() {
+    if (flags.current.ricaricaAvviata) return;
+    flags.current.ricaricaAvviata = true;
+    // Una navigazione avviata col vecchio worker può restare sospesa
+    // se cambia controller mentre il documento è ancora aperto.
+    const recupero = setTimeout(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("_bc_update", String(Date.now()));
+      window.location.replace(url.href);
+    }, 3500);
+    window.addEventListener("pagehide", () => clearTimeout(recupero), { once: true });
+    window.location.reload();
+  }
   function mettiLaVersioneNuova(worker) {
     flags.current.aggiornando = true;
     const prima = tentativiSw();
@@ -1091,12 +1106,6 @@ export default function App() {
     } catch {
       /* senza sessionStorage si prova lo stesso, una volta */
     }
-    let fatto = false;
-    const ricarica = () => {
-      if (fatto) return;
-      fatto = true;
-      window.location.reload();
-    };
     navigator.serviceWorker?.addEventListener("controllerchange", ricarica, { once: true });
     worker?.postMessage({ type: "SKIP_WAITING" });
     setTimeout(ricarica, attesaPrimaDiRicaricare(n));
@@ -1111,10 +1120,16 @@ export default function App() {
   };
 
   useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("_bc_update")) {
+      url.searchParams.delete("_bc_update");
+      history.replaceState(history.state, "", url.href);
+    }
     requestPersistence();
     precaricaStanze();
     try {
       registerSW({
+        onNeedReload: ricarica,
         onNeedRefresh: () => {
           const f = flags.current;
           f.updateReady = true;
