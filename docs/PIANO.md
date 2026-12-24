@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Aggiornamenti Kindle ogni 30 minuti
+
+Intervallo minimo di 30 minuti tra controlli riusciti. Per i Kindle già configurati aggiornare solo bcautopull.koplugin/bc_update.lua via USB.
+
 ## Assistente di lettura Kindle · 2026.12.24.2
 
 Menu per attività, scelta automatica offline con limite di lettura, preferenze e stato dei download. Verifiche nel simulatore Lua e nel pacchetto di aggiornamento.
