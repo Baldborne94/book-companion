@@ -22,7 +22,7 @@ Il riepilogo è estrattivo, in lingua originale. Cerca frasi significative dalle
 
 ### Riepiloghi offline senza IA
 
-Il NAS controlla il catalogo ogni cinque minuti. Per gli EPUB e PDF con testo in lettura e con impronta univoca prepara un pacchetto. Apri il libro con Wi-Fi attivo e attendi il download. In Strumenti → Book Companion → Riassunto senza anticipazioni puoi poi consultarlo anche senza rete.
+Il NAS controlla il catalogo ogni cinque minuti. Per gli EPUB e PDF con testo in lettura e con impronta univoca prepara un pacchetto. Apri il libro con Wi-Fi attivo e attendi il download. In Strumenti → Book Companion → Assistente di lettura scegli Riassunto del libro → Riassunto fino a qui. Automatico cerca sul Kindle prima Opus, poi il riassunto locale, poi gli estratti. Esclude i riepiloghi oltre la posizione corrente. Altri metodi cambia la scelta per una sola lettura. In Impostazioni assistente puoi salvare il metodo, controllare la disponibilità offline e disattivare i download automatici. Aggiorna contenuti dal NAS resta disponibile manualmente.
 
 - Dall’inizio mostra estratti in ordine di lettura. Il NAS seleziona frasi e nomi del libro corrente salvandone solo le impronte. Il Kindle cerca corrispondenze nelle pagine precedenti a quella aperta.
 - La saga finora aggiunge estratti dei volumi precedenti della stessa saga e serie segnati come letti. Controlla ordine e stato prima della sincronizzazione. Offline vale l’ultimo catalogo scaricato.

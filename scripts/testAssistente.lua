@@ -90,6 +90,42 @@ assert(ultimo.text:find("Presente") and ultimo.text:find("Passato") and not ulti
 doc.getPageXPointer=function()return "/body/DocFragment[4]/body/p" end
 bc:mostraIA(false)
 assert(ultimo.text:find("nascosto"))
+local prefs={}
+bc.memoria={readSetting=function(_,k)return prefs[k] end,saveSetting=function(_,k,v)prefs[k]=v end,flush=function()end}
+bc:assistenteBC()
+assert(#ultimo.item_table==6)
+scegli("Riassunto del libro")
+local datiIA=bc.datiIA
+function bc:datiIA(opus)
+    doc.getPageXPointer=function()return "/body/DocFragment[4]/body/p" end
+    local a,ind,motivo=datiIA(self,opus)
+    doc.getPageXPointer=xp
+    return a,ind,motivo
+end
+scegli("Riassunto fino")
+bc.datiIA=datiIA
+assert(ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
+doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[2]" end
+bc:leggiBC("auto")
+assert(ultimo.text:find("Presente"))
+doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[3]" end
+bc:leggiBC("auto")
+assert(ultimo.text=="Opus")
+bc:assistenteBC()
+scegli("Impostazioni")
+scegli("Metodo preferito")
+scegli("IA locale")
+assert(prefs.metodo_assistente=="ia")
+bc:assistenteBC()
+scegli("Riassunto del libro")
+scegli("Altri metodi")
+scegli("richiesto")
+assert(ultimo.text=="Opus" and prefs.metodo_assistente=="ia")
+package.loaded["ui/uimanager"].unschedule=function()end
+bc:assistenteBC()
+scegli("Impostazioni")
+scegli("Disattiva")
+assert(prefs.auto_assistente==false)
 doc.getPageXPointer=xp
 primo.stato="reading"
 bc:ricapitola(nil,"saga")
