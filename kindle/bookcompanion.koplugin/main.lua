@@ -80,6 +80,7 @@ function BookCompanion:init()
     self.manda_note = function() self:preparaNote() self:mandaTutto() end
     self.manda_parole = function() self:mandaTutto() end
     self.offlineBC = function()
+        if not self:attivo("auto_assistente") then return end
         if self.ui.document and NetworkMgr:isConnected() then
             self:scaricaOfflineBC(false)
             self:pianifica(self.offlineBC,600)
@@ -919,6 +920,15 @@ local function fileBC(doc)
     return DataStorage:getSettingsDir().."/bc-offline-"..doc..".json"
 end
 
+local function ultimoBC(file)
+    local ultimo
+    for _,ext in ipairs({"",".ia",".opus"}) do
+        local ora=lfs.attributes(file..ext,"modification")
+        if ora and (not ultimo or ora>ultimo) then ultimo=ora end
+    end
+    return ultimo
+end
+
 function BookCompanion:pacchettoBC()
     local doc=self:documento()
     if not Offline.valido(doc) then return end
@@ -939,6 +949,7 @@ function BookCompanion:scaricaOfflineBC(manuale)
     end
     if self.offlineInCorso then return esito("Download in corso.") end
     local file=fileBC(doc)
+    local prima=ultimoBC(file)
     local pid=ffiutil.runInSubProcess(function()
         for _,tipo in ipairs({"opus","ia"}) do
         local status, raw=prendi(cred.server.."/libri/book-companion/_Kindle/"..tipo.."/"..doc..".json")
@@ -964,11 +975,11 @@ function BookCompanion:scaricaOfflineBC(manuale)
         if not ffiutil.isSubProcessDone(pid) then return UIManager:scheduleIn(2,pronto) end
         self.offlineInCorso=nil
         if not manuale or self:documento()~=doc then return end
-        local a=self:pacchettoBC()
-        if a then
-            esito("Disponibile offline · "..#a.volumi.." volumi precedenti · "..os.date("%d/%m %H:%M",lfs.attributes(file,"modification")))
+        local ora=ultimoBC(file)
+        if ora and ora~=prima then
+            esito(os.date("Contenuti scaricati · %d/%m %H:%M",ora))
         else
-            esito("Riepilogo non ancora disponibile. Controlla che il libro sia in lettura nell’app e aggiorna la biblioteca.")
+            esito("Nessun nuovo download. Controlla rete e catalogo NAS.")
         end
     end
     UIManager:scheduleIn(2,pronto)
@@ -1061,11 +1072,11 @@ local function paginaTesto(titolo, testo)
     UIManager:show(require("ui/widget/textviewer"):new{ title = titolo, text = testo })
 end
 
-local function menuBC(titolo, voci)
+local function menuBC(titolo, voci, perpage)
     if #voci == 0 then return avviso("Nessuna voce. Apri Book Companion sul PC per aggiornare il catalogo.") end
     local menu
     menu = require("ui/widget/menu"):new{
-        title = titolo, item_table = voci, is_popout = true,
+        title = titolo, item_table = voci, perpage = perpage, is_popout = true,
         width = math.floor(Device.screen:getWidth() * 0.96),
         height = math.floor(Device.screen:getHeight() * 0.88),
         close_callback = function() UIManager:close(menu) end,
@@ -1214,24 +1225,40 @@ function BookCompanion:interoBC(doc, pagina, modalita)
         if #righe == 0 then return avviso("Nessun testo leggibile.") end
         paginaTesto("Dall’inizio a p. "..(pagina-1),"Passaggi chiave in ordine di lettura · testo originale\n\n"..table.concat(righe,"\n\n"))
     end
-    UIManager:show(Notification:new{ text="Preparo il riepilogo. Per interrompere scegli di nuovo Dall’inizio." })
+    UIManager:show(Notification:new{ text="Preparo il riepilogo. Per fermarlo scegli Interrompi estrazione in Assistente di lettura." })
     UIManager:scheduleIn(0.1,avanti)
 end
 
-function BookCompanion:mostraIA(saga,opus)
+function BookCompanion:datiIA(opus)
     local doc=self:documento()
-    if not Offline.valido(doc) then return avviso("Libro non riconosciuto.") end
+    if not Offline.valido(doc) then return nil,nil,"Libro non riconosciuto." end
     local a=Offline.ia(util.readFromFile(fileBC(doc)..(opus and ".opus" or ".ia"),"rb"),doc)
     local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
     local ind=s and Scaffale.indice(s)
     if not a or not ind or not Offline.filtra(a,ind) then
-        if opus then return avviso("Richiedi Opus nella scheda del libro sul NAS e aggiorna i riepiloghi.") end
-        return avviso("IA locale non ancora disponibile. Sincronizza Book Companion e lascia il PC inattivo.")
+        return nil,nil,opus and "Richiedi il riassunto nella scheda del libro su Book Companion e aggiorna dal NAS."
+            or "Riassunto locale assente. Sincronizza il PC, poi aggiorna dal NAS."
     end
     local limite,par=Offline.limite(self.ui,a.richiesta.tipo)
     if limite==a.richiesta.prima and a.richiesta.paragrafo and (not par or par<a.richiesta.paragrafo) then limite=nil end
-    if not limite or limite<a.richiesta.prima then return avviso("Riepilogo nascosto per evitare anticipazioni.") end
-    if opus then return paginaTesto("Claude Opus 5.6 · offline",table.concat(a.punti,"\n\n")) end
+    if not limite or limite<a.richiesta.prima then return nil,nil,"Riepilogo nascosto per evitare anticipazioni." end
+    return a,ind
+end
+
+local function copertura(a)
+    local q=a.richiesta
+    if q.paragrafo and q.paragrafo>1 then return "Sezione "..q.prima.." · fino al paragrafo "..(q.paragrafo-1) end
+    return (q.tipo=="epub" and "Fino alla sezione " or "Fino a pagina ")..(q.prima-1)
+end
+
+function BookCompanion:mostraIA(saga,opus,automatico)
+    local a,ind,motivo=self:datiIA(opus)
+    if not a then
+        if not automatico then return avviso(motivo) end
+        if opus then return self:mostraIA(false,false,true) end
+        return self:ricapitola(nil,true)
+    end
+    if opus then return paginaTesto(copertura(a).." · offline",table.concat(a.punti,"\n\n")) end
     local righe={}
     if saga then
         for _,v in ipairs(a.volumi) do
@@ -1242,11 +1269,104 @@ function BookCompanion:mostraIA(saga,opus)
         end
         if not a.pronto then righe[#righe+1]="Volumi precedenti in elaborazione." end
     end
-    righe[#righe+1]="Libro in corso · "..(a.richiesta.tipo=="epub" and "sezioni" or "pagine").." 1–"..(a.richiesta.prima-1)
+    righe[#righe+1]=copertura(a)
     righe[#righe+1]=table.concat(a.punti,"\n\n")
     righe[#righe+1]=a.dove
     if a.incompleto then righe[#righe+1]="Alcuni eventi potrebbero mancare." end
-    paginaTesto(saga and "La saga · IA locale" or "Eventi principali · IA locale",table.concat(righe,"\n\n"))
+    paginaTesto(saga and "La saga finora" or "Eventi principali",table.concat(righe,"\n\n"))
+end
+
+local metodiBC = {
+    {"auto","Automatico","Prima Opus, poi IA locale, infine estratti"},
+    {"opus","Claude Opus","Riassunto richiesto nell’app"},
+    {"ia","IA locale","Riassunto preparato dal PC"},
+    {"testo","Senza IA","Estratti dall’inizio del libro"},
+}
+
+function BookCompanion:leggiBC(metodo)
+    if metodo=="testo" then return self:ricapitola(nil,true) end
+    self:mostraIA(false,metodo~="ia",metodo=="auto")
+end
+
+function BookCompanion:assistenteBC()
+    if not self.ui.document then return avviso("Apri un libro per usare l’assistente di lettura.") end
+    local function menu(t,v) menuBC(t,v,7) end
+    local function salva(k,v)
+        self.memoria:saveSetting(k,v)
+        self.memoria:flush()
+    end
+    local preferito=self.memoria:readSetting("metodo_assistente") or "auto"
+    local function metodi(imposta)
+        local v={}
+        for i,m in ipairs(metodiBC) do
+            local id,nome=m[1],m[2]
+            if imposta then
+                v[#v+1]=azione((preferito==id and "✓ " or "")..nome,function()
+                    salva("metodo_assistente",id)
+                    preferito=id
+                    avviso(nome.." · "..m[3])
+                end)
+            elseif i>1 then
+                v[#v+1]=azione(m[3],function() self:leggiBC(id) end)
+            end
+        end
+        menu(imposta and "Metodo preferito per il libro" or "Solo per questa volta",v)
+    end
+    local function stato()
+        local righe={}
+        local doc=self:documento()
+        if not Offline.valido(doc) then return avviso("Libro non riconosciuto.") end
+        for i=2,3 do
+            local a,_,err=self:datiIA(i==2)
+            righe[#righe+1]=metodiBC[i][2].." · "..(a and copertura(a) or err)
+        end
+        local dati=self:pacchettoBC()
+        righe[#righe+1]=dati and "Archivio offline · "..#dati.volumi.." volumi precedenti" or "Archivio assente. Aggiorna dal NAS."
+        local ora=ultimoBC(fileBC(doc))
+        righe[#righe+1]=ora and os.date("Ultimo download · %d/%m/%Y %H:%M",ora) or "Nessun download"
+        paginaTesto("Disponibilità offline",table.concat(righe,"\n\n"))
+    end
+    local function impostazioni()
+        local auto=self:attivo("auto_assistente")
+        menu("Impostazioni assistente",{
+            azione("Metodo preferito ›",function() metodi(true) end),
+            azione(auto and "Disattiva aggiornamento automatico" or "Attiva aggiornamento automatico",function()
+                salva("auto_assistente",not auto)
+                UIManager:unschedule(self.offlineBC)
+                if not auto then self:pianifica(self.offlineBC,1) end
+                avviso(auto and "Aggiorna manualmente dal NAS." or "Download automatico con Wi-Fi attivo.")
+            end),
+            azione("Disponibilità offline e ultimo download",stato),
+            azione("Guida · "..Aiuto.versione,function()
+                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce Claude Opus, poi l’IA locale e infine gli estratti. Il Kindle non richiede generazioni a pagamento.\n\nSeleziona il testo e tocca Book Companion. Solo la traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
+            end),
+        })
+    end
+    menu("Assistente di lettura",{
+        azione("Riassunto del libro ›",function()
+            menu("Libro · senza anticipazioni",{
+                azione("Riassunto fino a qui",function() self:leggiBC(preferito) end),
+                azione("Dove eravamo rimasti · ultime 24 pagine",function() self:ricapitola() end),
+                azione("Altri metodi ›",function() metodi(false) end),
+            })
+        end),
+        azione("Riassunto della saga ›",function()
+            menu("Saga · solo fino a qui",{
+                azione("Storia dei volumi letti e di questo libro",function() self:mostraIA(true) end),
+                azione("Estratti della saga senza IA",function() self:ricapitola(nil,"saga") end),
+            })
+        end),
+        azione("Personaggi e luoghi ›",function()
+            menu("Personaggi e luoghi",{
+                azione("Consulta l’indice offline",function() self:ricapitola(nil,"indice") end),
+                azione("Nomi ricorrenti nelle ultime 24 pagine",function() self:ricapitola(true) end),
+            })
+        end),
+        azione("Le mie evidenziazioni",function() self:ricapitola(nil,"segni") end),
+        azione("Aggiorna contenuti dal NAS",function() self:scaricaOfflineBC(true) end),
+        azione("Impostazioni assistente ›",impostazioni),
+        self.riepilogoBC and azione("Interrompi estrazione",function() self.riepilogoBC=nil end) or nil,
+    })
 end
 
 function BookCompanion:ricapitola(termine, tutto)
@@ -1278,7 +1398,7 @@ function BookCompanion:ricapitola(termine, tutto)
     end
     local testo = Aiuto.estratti(pagine,termine)
     if testo == "" then return avviso(termine and "Nessun riferimento nelle ultime 24 pagine leggibili." or "Testo insufficiente. Serve un EPUB o un PDF con testo selezionabile.") end
-    paginaTesto(termine or "Riassunto senza anticipazioni",
+    paginaTesto(termine or "Estratti delle ultime 24 pagine",
         "Passaggi chiave dalle pagine "..pagine[1].n.."–"..(pagina-1).." · testo originale\n\n"..testo)
 end
 
@@ -1363,25 +1483,7 @@ function BookCompanion:addToMainMenu(menu_items)
             azione("Biblioteca personalizzata",function() self:catalogoBC(false) end),
             { text = "Ordine di lettura e seguito", enabled_func = function() return self.ui.document ~= nil end,
               callback = function() self:catalogoBC(true) end },
-            { text = "Nomi ricorrenti · ultime 24 pagine", enabled_func = function() return self.ui.document ~= nil end,
-              callback = function() self:ricapitola(true) end },
-            { text = "Riassunto senza anticipazioni", enabled_func = function() return self.ui.document ~= nil end,
-              callback = function()
-                  menuBC("Riassunto senza anticipazioni",{
-                      azione("Claude Opus 5.6 · offline",function() self:mostraIA(false,true) end),
-                      azione("Eventi principali · IA locale",function() self:mostraIA(false) end),
-                      azione("La saga · IA locale",function() self:mostraIA(true) end),
-                      azione("Ultime 24 pagine",function() self:ricapitola() end),
-                      azione("La saga finora",function() self:ricapitola(nil,"saga") end),
-                      azione("Enciclopedia offline",function() self:ricapitola(nil,"indice") end),
-                      azione("Evidenziazioni precedenti",function() self:ricapitola(nil,"segni") end),
-                      azione("Aggiorna riepiloghi dal NAS",function() self:scaricaOfflineBC(true) end),
-                      azione(self.riepilogoBC and "Interrompi" or "Dall’inizio alla pagina precedente",function() self:ricapitola(nil,true) end),
-                  })
-              end },
-            azione("Assistente · "..Aiuto.versione,function()
-              avviso("Seleziona il testo e tocca Book Companion. Solo la traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
-            end),
+            azione("Assistente di lettura",function() self:assistenteBC() end),
             { text = _("Manda evidenziazioni, parole e tempo letto"), callback = function() self:mandaAMano() end },
             { text = _("Prendi adesso il seguito, i libri in lettura e i dizionari"), callback = function() self:scaricaAMano() end, separator = true },
             scarica,

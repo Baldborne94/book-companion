@@ -8,7 +8,7 @@ Nella scheda del libro sul NAS apri **Riassunto · Claude Opus 5.6**. Leggere il
 
 La prima conferma sul PC autorizza il trasferimento ad Anthropic del testo delle sezioni completate per il conteggio. La seconda autorizza una generazione a pagamento. Il servizio esclude la sezione o pagina corrente, rifiuta stime superiori a 1,50 USD prima delle imposte e non ripete automaticamente richieste fallite. Le tariffe in opus_bc.py sono statiche. Questa spesa è separata dai contatori dell’Oracolo.
 
-Il NAS conserva i risultati in _Kindle/opus sulla stessa rete del catalogo. Il Kindle scarica l’ultimo risultato e lo mostra in Riassunto senza anticipazioni → Claude Opus 5.6 · offline. Il Kindle non genera richieste a pagamento.
+Il NAS conserva i risultati in _Kindle/opus sulla stessa rete del catalogo. Il Kindle scarica l’ultimo risultato e lo mostra in Assistente di lettura → Riassunto del libro → Altri metodi → Riassunto richiesto nell’app. Il Kindle non genera richieste a pagamento.
 
 ## Elaborazione automatica su Windows
 
@@ -23,7 +23,7 @@ Il collegamento in Esecuzione automatica avvia Python all'accesso. Per sospender
 - La sincronizzazione dell'app sul NAS Tailscale accoda in `_Kindle/ia-coda` i libri in lettura con posizione KOReader nota. Il PC verifica l'impronta e prepara solo le sezioni EPUB o pagine PDF precedenti. Il PDF richiede pdftotext. Sono esclusi fumetti, scansioni senza testo ed edizioni non riconosciute.
 - Dopo dieci minuti senza input, il PC controlla schermo intero, disponibilità di Ollama e GPU NVIDIA. Al ritorno dell'utente interrompe la richiesta, scarica il modello e conserva i blocchi finiti. La coda viene controllata ogni minuto. Il rilevamento dei giochi dipende dai segnali Windows e non identifica tutti i giochi in finestra.
 - Il PC scrive prima il libro, poi i volumi precedenti completati della stessa saga e serie. I risultati restano sulla condivisione locale in `_Kindle/ia`, accessibili come il catalogo. Non esporre la porta 8099 a Internet. I risultati possono contenere errori. Offline lo stato dei volumi è quello dell'ultimo catalogo scaricato.
-- Apri **Eventi principali · IA locale** nella scheda del libro. In KOReader scegli Strumenti → Book Companion → Riassunto senza anticipazioni → Eventi principali · IA locale oppure La saga · IA locale. Con Wi-Fi attivo il plugin aggiorna la copia all'apertura e ogni dieci minuti. Gli estratti senza IA restano disponibili.
+- Apri **Eventi principali · IA locale** nella scheda del libro. In KOReader scegli Strumenti → Book Companion → Assistente di lettura → Riassunto del libro → Altri metodi → Riassunto preparato dal PC oppure Assistente di lettura → Riassunto della saga. Con Wi-Fi attivo il plugin aggiorna la copia all'apertura e ogni dieci minuti. Gli estratti senza IA restano disponibili.
 
 ## Comandi manuali e confronto
 

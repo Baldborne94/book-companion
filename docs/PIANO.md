@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Assistente di lettura Kindle · 2026.12.24.2
+
+Menu per attività, scelta automatica offline con limite di lettura, preferenze e stato dei download. Verifiche nel simulatore Lua e nel pacchetto di aggiornamento.
+
 > **Per la sessione Claude Code che riceve questo file**: questo è il piano operativo del progetto `Baldborne94/book-companion`. Leggilo per intero prima di scrivere codice. Segui le fasi in ordine; ogni fase è un PR autonomo. Le sezioni "Lezioni da wh-companion" e "Convenzioni" sono vincolanti.
 
 ---
