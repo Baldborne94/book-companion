@@ -187,6 +187,17 @@ def sintetizza_saga(ai, dati, cache):
                 testo = leggi(key)
             else:
                 testo = ai.chiedi(regole,fonte,schema)["recap"].strip()
+                if len(testo.split()) > 180:
+                    # Riparti dalle fonti già filtrate, senza troncare la conclusione.
+                    campi = ["conflict", "turning_point", "choice", "consequence"]
+                    breve = {"type":"object", "required":campi,
+                             "properties":{k:{"type":"string"} for k in campi}}
+                    risposta = ai.chiedi(
+                        regole + " Exactly ONE short sentence per field, at most 30 words each. "
+                        "Use different facts for each field. Include the last event in consequence.",
+                        fonte, breve)
+                    testo = " ".join(re.split(r"(?<=[.!?])\s+", risposta[k].strip(), 1)[0]
+                                     for k in campi)
                 if not testo or len(testo.split())>180:
                     raise ValueError("Sintesi saga non valida")
                 salva(key,testo)

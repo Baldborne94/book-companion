@@ -92,6 +92,20 @@ import opus_bc as opus
 
 
 class Locale(unittest.TestCase):
+    def test_saga_troppo_lunga(self):
+        fonti = []
+        class AI:
+            def chiedi(self, sistema, fonte, schema):
+                fonti.append(fonte)
+                if "recap" in schema["required"]:
+                    return {"recap": "test " * 422}
+                return {k: k + ". Extra." for k in schema["required"]}
+        with tempfile.TemporaryDirectory() as d:
+            dati = dict(volumi=[dict(punti=["A"])], punti=["B"], lingua="en")
+            testo = worker.sintetizza_saga(AI(), dati, Path(d))
+            self.assertEqual(testo, "conflict. turning_point. choice. consequence.")
+            self.assertEqual(fonti, ["A\n\nB"] * 2)
+
     def test_saga_breve(self):
         class AI:
             def chiedi(self, sistema, fonte, schema):

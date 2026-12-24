@@ -6,7 +6,7 @@ Il timer e Workbox condividono una sola ricarica. Se il documento resta aperto p
 
 ## Sintesi brevi · 2026.12.24.3
 
-Libro in tre paragrafi al massimo, ripresa dagli ultimi eventi e sintesi unica della saga dai volumi letti. Se cambia la validità dei volumi il lettore nasconde il testo combinato. Estratti separati.
+Libro in tre paragrafi al massimo, ripresa dagli ultimi eventi e sintesi unica della saga dai volumi letti. Se cambia la validità dei volumi il lettore nasconde il testo combinato. Estratti separati. Oltre 180 parole la sintesi della saga viene ripetuta dalle stesse fonti con quattro frasi guidate.
 
 ## Aggiornamenti Kindle ogni 30 minuti
 
