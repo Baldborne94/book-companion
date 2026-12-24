@@ -38,7 +38,8 @@ export async function accodaIA(righe, libri, lettura, stato, attesa) {
       localStorage.removeItem(key);
       continue;
     }
-    const meta = JSON.stringify({ ...q, lettura: lettura(v.id) });
+    const paragrafo = Number(String(r.progresso).match(/\/body\/p\[(\d+)\]/)?.[1] || 0);
+    const meta = JSON.stringify({ ...q, paragrafo, lettura: lettura(v.id) });
     if (localStorage.getItem(key) === meta) continue;
     const res = await fetch(base + "ia-coda/" + q.documento + ".json", {
       method: "PUT", body: JSON.stringify(q), signal: AbortSignal.timeout(10000)
@@ -52,6 +53,7 @@ export function protetto(a, q, libri, letto) {
   const r = a?.richiesta;
   if (v?.stato !== "reading" || a?.versione !== 1 || r?.id !== q.id ||
       r.documento !== q.documento || r.tipo !== q.tipo || !(r.prima > 1 && r.prima <= q.prima)) return null;
+  if (r.prima === q.prima && r.paragrafo && !(q.paragrafo >= r.paragrafo)) return null;
   const volumi = a.volumi.filter(p => libri.some(b => b.id === p.id && b.id !== v.id &&
     b.documento === p.documento && b.stato === "read" && letto(b.id) &&
     b.saga && b.saga === v.saga && b.serie === v.serie && b.ordine === p.ordine &&
@@ -59,10 +61,29 @@ export function protetto(a, q, libri, letto) {
   return { ...a, volumi };
 }
 
-export async function caricaIA(id, lettura, stato) {
+export async function chiediOpus(id, lettura) {
+  const pos = JSON.parse(localStorage.getItem(chiave(id)));
+  if (!pos || pos.lettura !== lettura(id) || !/^[a-f0-9]{32}$/.test(pos.documento)) throw new Error();
+  const { documento, tipo, prima } = pos;
+  const nonce = crypto.randomUUID();
+  const res = await fetch(base+"opus-coda/"+documento+".json", {
+    method:"PUT", body:JSON.stringify({ nonce, q:{id,documento,tipo,prima} })
+  });
+  if (!res.ok) throw new Error();
+  localStorage.setItem("bc.opus."+id, nonce);
+}
+
+export async function statoOpus(id) {
+  const q = JSON.parse(localStorage.getItem(chiave(id)));
+  if (!q || !/^[a-f0-9]{32}$/.test(q.documento)) return null;
+  const s = await json(base+"opus/"+q.documento+".status.json");
+  return s.nonce === localStorage.getItem("bc.opus."+id) ? s.messaggio : null;
+}
+
+export async function caricaIA(id, lettura, stato, opus=false) {
   const q = JSON.parse(localStorage.getItem(chiave(id)));
   if (!q || q.id !== id || !/^[a-f0-9]{32}$/.test(q.documento) || q.lettura !== lettura(id)) return null;
-  const [a, s] = await Promise.all([json(base+"ia/"+q.documento+".json"), json(base+"bookcompanion.json")]);
+  const [a, s] = await Promise.all([json(base+(opus ? "opus/" : "ia/")+q.documento+".json"), json(base+"bookcompanion.json")]);
   if (lettura(id) !== q.lettura || stato(id) !== "reading") return null;
   return protetto(a, q, s.libri, k => stato(k) === "read");
 }

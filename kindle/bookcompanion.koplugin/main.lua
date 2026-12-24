@@ -940,14 +940,16 @@ function BookCompanion:scaricaOfflineBC(manuale)
     if self.offlineInCorso then return esito("Download in corso.") end
     local file=fileBC(doc)
     local pid=ffiutil.runInSubProcess(function()
-        local status, raw=prendi(cred.server.."/libri/book-companion/_Kindle/ia/"..doc..".json")
+        for _,tipo in ipairs({"opus","ia"}) do
+        local status, raw=prendi(cred.server.."/libri/book-companion/_Kindle/"..tipo.."/"..doc..".json")
         if status==200 and Offline.ia(raw,doc) then
-            local dest=file..".ia"
+            local dest=file.."."..tipo
             local out=io.open(dest..".part","wb")
             if out then
                 local scritto=out:write(raw)
                 if out:close() and scritto then os.rename(dest..".part",dest) end
             end
+        end
         end
         local codice, corpo=prendi(cred.server.."/bookcompanion/offline/"..doc..".json")
         if codice~=200 or not Offline.leggi(corpo,doc) then return end
@@ -1216,17 +1218,20 @@ function BookCompanion:interoBC(doc, pagina, modalita)
     UIManager:scheduleIn(0.1,avanti)
 end
 
-function BookCompanion:mostraIA(saga)
+function BookCompanion:mostraIA(saga,opus)
     local doc=self:documento()
     if not Offline.valido(doc) then return avviso("Libro non riconosciuto.") end
-    local a=Offline.ia(util.readFromFile(fileBC(doc)..".ia","rb"),doc)
+    local a=Offline.ia(util.readFromFile(fileBC(doc)..(opus and ".opus" or ".ia"),"rb"),doc)
     local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
     local ind=s and Scaffale.indice(s)
     if not a or not ind or not Offline.filtra(a,ind) then
+        if opus then return avviso("Richiedi Opus nella scheda del libro sul NAS e aggiorna i riepiloghi.") end
         return avviso("IA locale non ancora disponibile. Sincronizza Book Companion e lascia il PC inattivo.")
     end
-    local limite=Offline.limite(self.ui,a.richiesta.tipo)
+    local limite,par=Offline.limite(self.ui,a.richiesta.tipo)
+    if limite==a.richiesta.prima and a.richiesta.paragrafo and (not par or par<a.richiesta.paragrafo) then limite=nil end
     if not limite or limite<a.richiesta.prima then return avviso("Riepilogo nascosto per evitare anticipazioni.") end
+    if opus then return paginaTesto("Claude Opus 5.6 · offline",table.concat(a.punti,"\n\n")) end
     local righe={}
     if saga then
         for _,v in ipairs(a.volumi) do
@@ -1363,6 +1368,7 @@ function BookCompanion:addToMainMenu(menu_items)
             { text = "Riassunto senza anticipazioni", enabled_func = function() return self.ui.document ~= nil end,
               callback = function()
                   menuBC("Riassunto senza anticipazioni",{
+                      azione("Claude Opus 5.6 · offline",function() self:mostraIA(false,true) end),
                       azione("Eventi principali · IA locale",function() self:mostraIA(false) end),
                       azione("La saga · IA locale",function() self:mostraIA(true) end),
                       azione("Ultime 24 pagine",function() self:ricapitola() end),

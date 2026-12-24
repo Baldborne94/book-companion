@@ -88,7 +88,44 @@ from unittest.mock import patch
 import hashlib
 
 
+import opus_bc as opus
+
+
 class Locale(unittest.TestCase):
+    def test_opus(self):
+        calls = []
+        def post(path, body):
+            calls.append(path)
+            if path.endswith("count_tokens"):
+                return dict(input_tokens=2000)
+            return dict(model=opus.MODEL, stop_reason="end_turn", content=[dict(type="text",text="OK")])
+        for answers, expected in [([False],0), ([True,False],1), ([True,True],2)]:
+            calls.clear()
+            _, text = opus.generate("A","Test","English",lambda _: answers.pop(0),post)
+            self.assertEqual(len(calls),expected)
+            self.assertEqual(text,"OK" if expected==2 else None)
+        self.assertIsNone(opus.generate("A","Test","English",lambda _:True,lambda *a:dict(input_tokens=500000))[1])
+
+    def test_racconto(self):
+        class Modello:
+            modello = "qwen3.5:4b"
+            chiamate = 0
+
+            def chiedi(self, sistema, fonte, schema):
+                self.chiamate += 1
+                self.fonte = fonte
+                return dict(situation="Mara left.", decision="She helped.", consequence="Her choice saved the crew.")
+        ai = Modello()
+        eventi = [dict(blocco=0, peso=3, evento="Mara left.") for _ in range(10)]
+        eventi.append(dict(blocco=1, peso=1, evento="Her choice saved the crew.", recente=True))
+        with tempfile.TemporaryDirectory() as d:
+            for _ in range(2):
+                risultato = r.narrativo(ai, eventi, "en", d, 200)
+            self.assertEqual(ai.chiamate, 2)
+            self.assertIn("Her choice saved", ai.fonte)
+            self.assertEqual(len(risultato["punti"][0].split("\n\n")), 2)
+            self.assertNotIn("<ol>", r.corpo(risultato))
+
     def test_pausa(self):
         with patch.object(worker, "inattivo", return_value=False):
             with self.assertRaises(worker.Pausa):
@@ -136,6 +173,9 @@ class Locale(unittest.TestCase):
 
 class Prove(unittest.TestCase):
     def setUp(self):
+        gpu = patch.object(r, "nvidia", return_value=None)
+        gpu.start()
+        self.addCleanup(gpu.stop)
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.dir = Path(d.name)

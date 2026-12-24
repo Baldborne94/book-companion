@@ -12,5 +12,8 @@ export default async t => {
   t.eq("riaperto",protetto(a,q,[v,b],()=>false).volumi.length,0);
   t.eq("serie diversa",protetto(a,q,[v,{...b,serie:"Z"}],()=>true).volumi.length,0);
   t.eq("ritorno indietro",protetto(a,{...q,prima:3},[v,b],()=>true),null);
+  const preciso = {...a,richiesta:{...q,paragrafo:113}};
+  t.eq("paragrafo precedente",protetto(preciso,{...q,paragrafo:112},[v,b],()=>true),null);
+  t.c("paragrafo raggiunto",!!protetto(preciso,{...q,paragrafo:113},[v,b],()=>true));
   t.eq("altra edizione",protetto(a,{...q,documento:"x"},[v,b],()=>true),null);
 }

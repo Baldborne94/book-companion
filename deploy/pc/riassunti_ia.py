@@ -438,6 +438,57 @@ def condensa(ai, eventi, lingua, budget, avanza=print):
     return eventi
 
 
+
+def narrativo(ai, eventi, lingua, cache, parole):
+    """Sintesi progressiva per scene, con revisione sul materiale di partenza."""
+    Path(cache).mkdir(parents=True, exist_ok=True)
+    base = REGOLE.format(lingua=LINGUE[lingua])
+    if not eventi:
+        raise ValueError("Eventi assenti")
+    # Riserva la parte finale alle scene appena lette.
+    sezioni = sorted(set(e["blocco"] for e in eventi))
+    fine = sezioni[-min(4, max(1,len(sezioni)//5))]
+    n = min(6, len(sezioni))
+    parti = [[] for _ in range(n)]
+    for e in eventi:
+        if e["peso"] < 2 and not e.get("recente"):
+            continue
+        i = n-1 if e["blocco"] >= fine else min(n-2, e["blocco"]*(n-1)//max(1,fine))
+        parti[i].append(e)
+    paragrafi = []
+    for i, parte in enumerate(parti):
+        if not parte:
+            continue
+        fonte = chr(10).join(e["evento"] for e in parte if e["peso"]==3 or i==n-1)
+        if not fonte:
+            fonte = chr(10).join(e["evento"] for e in parte)
+        fonte = fonte[-11000:]
+        regole = (f"Write one connected paragraph of {parole//n} words in past tense. "
+                  "Focus only on the main characters, their goals, and what changed because of their choices. "
+                  "Use names instead of ambiguous pronouns. No list, no heading, no speculation. "
+                  "Use only these events. Focus on the most consequential change at the end of the passage. Preserve decisive meetings and rulings. "
+                  "Stop at the last concrete consequence in the evidence.")
+        materiale = "Evidence: " + fonte
+        campi = ["situation", "decision", "consequence"]
+        forma = {"type":"object", "properties":{k:{"type":"string"} for k in campi}, "required":campi}
+        file = cache_di(cache, "causa2", ai.modello, base, regole, materiale)
+        if file.exists():
+            testo = json.loads(file.read_text("utf8"))
+        else:
+            risposta = ai.chiedi(base + " " + regole + " Exactly ONE short sentence per field. "
+                                 "Identify the main conflict, the decisive choice and its impact.", materiale, forma)
+            frasi = []
+            for campo in campi:
+                frase = re.split(r"(?<=[.!?]) +", risposta[campo].strip())[0]
+                frasi.append(frase)
+            testo = " ".join(frasi)
+            file.write_text(json.dumps(testo), "utf8")
+        paragrafi.append(testo)
+    testo = (chr(10)*2).join(paragrafi)
+    return dict(punti=[testo], dove="", lingua=lingua, mancanti=[], eventi=len(eventi),
+                pilastri=sum(e["peso"] == 3 for e in eventi))
+
+
 def riassumi(ai, libro, f, lingua=None, cache="cache", parole=250, avanza=print):
     lingua = lingua or lingua_del_libro(libro)
     letti = fino_a(libro["capitoli"], f)
@@ -449,6 +500,9 @@ def riassumi(ai, libro, f, lingua=None, cache="cache", parole=250, avanza=print)
     ultime = {c["numero"] for c in letti[-2:]}
     for e in eventi:
         e["recente"] = bool(pezzi[e["blocco"]][1] & ultime)
+    if ai.modello == "qwen3.5:4b":
+        r = narrativo(ai, eventi, lingua, cache, parole)
+        return dict(r, posizione=f, sezioni=len(letti), blocchi=len(pezzi))
     # ~3,5 caratteri a token; istruzioni e risposta ne tengono 1.500.
     budget = int((ai.contesto - 2000) * (2.5 if ai.modello == "qwen3.5:4b" else 3.5))
     eventi = condensa(ai, eventi, lingua, budget, avanza)
@@ -482,6 +536,8 @@ def percentuale(f, lingua):
 
 def corpo(r):
     t = TESTI[r["lingua"]]
+    if not r["dove"]:
+        return "".join(f"<p>{escape(par)}</p>" for punto in r["punti"] for par in punto.splitlines() if par.strip())
     punti = "".join(f"<li>{escape(p)}</li>" for p in r["punti"])
     return (f"<h1>{t['titolo']}</h1><p class='fino'>{t['fino'].format(p=percentuale(r['posizione'], r['lingua']))}</p>"
             f"<ol>{punti}</ol><h2>{t['dove']}</h2><p>{escape(r['dove'])}</p><p class='nota'>{t['nota']}</p>")
