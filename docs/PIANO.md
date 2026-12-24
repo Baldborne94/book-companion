@@ -2,7 +2,7 @@
 
 ## Verifica aggiornamento PWA
 
-Il timer e Workbox condividono una sola ricarica. Se il documento resta aperto per 3,5 secondi si tenta una sola navigazione di recupero. La scheda privacy verifica l’identità del worker attivato. La prova attende le due navigazioni prima di leggere il documento finale.
+Il timer e Workbox condividono una sola ricarica. Se il documento resta aperto per 3,5 secondi si tenta una sola navigazione di recupero. La scheda privacy verifica l’identità del worker attivato. La prova distingue le build dal contenuto HTML e verifica la versione visualizzata anche dopo l’aggiornamento manuale.
 
 ## Sintesi brevi · 2026.12.24.3
 
