@@ -1,5 +1,13 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Verifica aggiornamento PWA
+
+Il timer e Workbox condividono una sola ricarica. Se il documento resta aperto per 3,5 secondi si tenta una sola navigazione di recupero. La scheda privacy verifica l’identità del worker attivato. La prova distingue le build dal contenuto HTML e verifica la versione visualizzata anche dopo l’aggiornamento manuale.
+
+## Sintesi brevi · 2026.12.24.3
+
+Libro in tre paragrafi al massimo, ripresa dagli ultimi eventi e sintesi unica della saga dai volumi letti. Se cambia la validità dei volumi il lettore nasconde il testo combinato. Estratti separati.
+
 ## Aggiornamenti Kindle ogni 30 minuti
 
 Intervallo minimo di 30 minuti tra controlli riusciti. Per i Kindle già configurati aggiornare solo bcautopull.koplugin/bc_update.lua via USB.

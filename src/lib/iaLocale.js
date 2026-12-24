@@ -58,7 +58,9 @@ export function protetto(a, q, libri, letto) {
     b.documento === p.documento && b.stato === "read" && letto(b.id) &&
     b.saga && b.saga === v.saga && b.serie === v.serie && b.ordine === p.ordine &&
     b.ordine > 0 && b.ordine < v.ordine));
-  return { ...a, volumi };
+  const risultato = { ...a, volumi };
+  if (!volumi.length || volumi.length !== a.volumi.length) delete risultato.sintesiSaga;
+  return risultato;
 }
 
 export async function chiediOpus(id, lettura) {

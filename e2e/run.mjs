@@ -3091,7 +3091,13 @@ const SCENE = [
     async fai({ browser }) {
       const file = new URL("../dist-e2e/sw.js", import.meta.url);
       const originale = readFileSync(file, "utf8");
-      try {
+      const index = new URL("../dist-e2e/index.html", import.meta.url);
+      const html = readFileSync(index, "utf8");
+      const seconda = html.replace("<title>Book Companion</title>", "<title>Book Version 2</title>");
+      if (seconda === html) throw new Error("titolo di prova assente");
+      // Ogni modalità parte da una registrazione pulita. Nessun callback
+      // o controller della prova precedente può anticipare il clic.
+      async function verifica(manuale) {
         const d = await dispositivo(browser, { misura: TABLET });
         await d.p.goto(URL_APP);
         await d.p.evaluate(() => navigator.serviceWorker.ready);
@@ -3100,6 +3106,7 @@ const SCENE = [
         // la pagina si registra al suo «load», e controlla il sw.js in quel
         // momento: la versione nuova si pubblica dopo, a pagina gia' registrata
         await d.p.waitForLoadState("load");
+        if (await d.p.title() !== "Book Companion") throw new Error("build iniziale inattesa");
         // una seconda pagina dell'app aperta (la privacy: il service worker
         // la tiene, ma non fa girare l'app, che in secondo piano metterebbe
         // la versione da sola): senza, il browser a volte la mette da solo
@@ -3111,42 +3118,60 @@ const SCENE = [
         await aspetta(1500);
         const nuova = originale.replace(/(url:"index\.html",revision:")([0-9a-f])/, (_, a, c) => a + (c === "0" ? "1" : "0"));
         if (nuova === originale || nuova.length !== originale.length) throw new Error("non trovo la revisione di index.html in sw.js");
+        writeFileSync(index, seconda);
         writeFileSync(file, nuova);
         const banner = () => d.p.getByText("Una nuova versione della biblioteca è pronta").count();
         await d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
         await finche(banner, 15000, "la versione nuova non arriva");
-        // Il cambio di controller ricarica nuovamente la pagina. Attendi
-        // il caricamento completo del documento finale, non di quello intermedio.
+        await d.p.bringToFront();
+        // La scheda privacy rimane stabile durante le due navigazioni dell'app.
+        // Conserva l'identità del worker atteso, anche se l'URL è sempre sw.js.
+        const atteso = await altra.evaluateHandle(async () =>
+          (await navigator.serviceWorker.getRegistration()).waiting);
+        if (!await atteso.evaluate(worker => !!worker)) throw new Error("nessun worker in attesa prima della ricarica");
         const precedente = await d.p.evaluate(() => performance.timeOrigin);
-        await d.p.reload({ waitUntil: "commit" });
-        await finche(
-          () => d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !r.waiting && !r.installing)),
-          15000,
-          "ricaricata la pagina, la versione nuova resta in attesa"
-        );
-        await finche(() => d.p.evaluate(prima =>
-          performance.timeOrigin > prima && document.readyState === "complete" &&
-          !!navigator.serviceWorker.controller && document.body.innerText.includes("Book Companion"),
-          precedente), 30000, "interfaccia non pronta dopo il cambio di versione").catch(async (e) => {
-          const st = await d.p.evaluate(async (prima) => ({ nuovo: performance.timeOrigin > prima, rs: document.readyState, ctrl: !!navigator.serviceWorker.controller, testo: document.body.innerText.slice(0, 300), url: location.href, reg: await navigator.serviceWorker.getRegistration().then(r => ({ w: !!r.waiting, i: !!r.installing, a: r.active && r.active.state })) }), precedente).catch(x => "eval: " + x.message);
-          throw new Error(e.message + " STATO " + JSON.stringify(st) + " GUASTI " + JSON.stringify(d.guasti).slice(0, 800));
-        });
-        await d.p.waitForLoadState("load");
+        // Il documento può già appartenere al nuovo worker. Il contenuto
+        // distingue le due build anche se il browser accorpa le navigazioni.
+        let navigazioni = 0;
+        const conta = frame => { if (frame === d.p.mainFrame()) navigazioni++; };
+        d.p.on("framenavigated", conta);
+        try {
+          if (manuale) await d.p.getByRole("button", { name: "Aggiorna" }).click();
+          else await d.p.reload({ waitUntil: "commit" });
+          await finche(() => atteso.evaluate(async worker => {
+            const reg = await navigator.serviceWorker.getRegistration();
+            return reg.active === worker && worker.state === "activated" && !reg.waiting && !reg.installing;
+          }), 15000, "il worker in attesa non è diventato attivo");
+          await d.p.waitForFunction(async prima => {
+            if (performance.timeOrigin <= prima || document.readyState !== "complete" ||
+                document.title !== "Book Version 2") return false;
+            const reg = await navigator.serviceWorker.getRegistration();
+            return !new URL(location.href).searchParams.has("_bc_update") &&
+              !!reg?.active && navigator.serviceWorker.controller === reg.active &&
+              document.body?.innerText.includes("Book Companion");
+          }, precedente, { timeout: 20000 });
+        } catch (e) {
+          const stato = await entro(d.p.evaluate(() => ({
+            pagina: document.readyState, titolo: document.title, controller: navigator.serviceWorker.controller?.state,
+            testo: document.body?.innerText.slice(0, 300),
+          })), 2000, "documento non raggiungibile").catch(err => err.message);
+          throw new Error((manuale ? "pulsante" : "ricarica") + " " + e.message + " " + JSON.stringify({ navigazioni, stato, guasti: d.guasti }).slice(0, 1000));
+        } finally {
+          d.p.off("framenavigated", conta);
+          await atteso.dispose();
+        }
         await aspetta(1500);
         if (await banner()) throw new Error("ricaricata la pagina, il banner «Aggiorna» torna");
-        // e il tasto: un'altra versione, «Aggiorna», e la pagina e' sua
-        await aspetta(1500);
+        await d.ctx.close();
+        return d.guasti;
+      }
+      try {
+        const guasti = await verifica(false);
+        writeFileSync(index, html);
         writeFileSync(file, originale);
-        await d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
-        await finche(banner, 15000, "la seconda versione non arriva");
-        await d.p.getByRole("button", { name: "Aggiorna" }).click();
-        await finche(
-          () => d.p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !r.waiting && !r.installing)).catch(() => false),
-          15000,
-          "premuto «Aggiorna», la versione nuova resta in attesa"
-        );
-        return { guasti: d.guasti };
+        return { guasti: guasti.concat(await verifica(true)) };
       } finally {
+        writeFileSync(index, html);
         writeFileSync(file, originale);
       }
     },

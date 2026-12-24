@@ -21,9 +21,10 @@ export default function RiepilogoLocale({ book }) {
       {typeof a === "string" ? a : a && <>
         <small>Qwen3.5 4B · fino alla {a.richiesta.tipo === "epub" ? "sezione" : "pagina"} {a.richiesta.prima - 1}. Il riepilogo può contenere errori.</small>
         {a.incompleto && <p>Alcuni eventi potrebbero mancare.</p>}
-        <p>{a.dove}</p>
-        <ul>{a.punti.map((p,i) => <li key={i}>{p}</li>)}</ul>
+        {a.dove && <details><summary>Dove eravamo rimasti</summary><p>{a.dove}</p></details>}
+        <div style={{whiteSpace:"pre-line"}}>{a.punti.join("\n\n")}</div>
         <details><summary>La saga finora · {a.volumi.length} volumi precedenti</summary>
+          {a.sintesiSaga && <p>{a.sintesiSaga}</p>}
           {a.volumi.map(v => <details key={v.id}><summary>{v.titolo}</summary>
             <ul>{v.punti.map((p,i) => <li key={i}>{p}</li>)}</ul></details>)}
           {!a.pronto && <p>Elaborazione in corso sul PC.</p>}

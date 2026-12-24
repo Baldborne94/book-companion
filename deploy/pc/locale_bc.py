@@ -148,19 +148,53 @@ def precedenti(libri, v):
 
 def sintetizza(ai, root, v, limite, cache):
     p = sorgente(root, v)
-    key = ia.cache_di(cache, "bc6", MODELLO, v["documento"], v["peso"], p.stat().st_mtime_ns, limite)
+    key = ia.cache_di(cache, "bc7", MODELLO, v["documento"], v["peso"], p.stat().st_mtime_ns, limite)
     if key.exists():
         return leggi(key)
     libro = (ia.leggi_epub if p.suffix.lower() == ".epub" else ia.leggi_pdf)(p, limite)
     if not libro["capitoli"]:
         raise ValueError("Nessuna sezione completa")
-    r = ia.riassumi(ai, libro, 1, cache=cache, parole=280 if limite else 100, avanza=lambda _: None)
+    r = ia.riassumi(ai, libro, 1, cache=cache, parole=165 if limite else 60, avanza=lambda _: None)
     if not r["punti"]:
         raise ValueError("Sintesi vuota")
-    risultato = dict(punti=r["punti"], dove=r["dove"], lingua=r["lingua"],
+    ripresa = r["dove"] or r["punti"][-1].strip().split("\n\n")[-1]
+    risultato = dict(punti=r["punti"], dove=ripresa, lingua=r["lingua"],
                       incompleto=bool(r["mancanti"]))
     salva(key, risultato)
     return risultato
+
+
+def sintetizza_saga(ai, dati, cache):
+    testi = [" ".join(v["punti"]) for v in dati["volumi"]] + [" ".join(dati["punti"])]
+    regole = ia.REGOLE.format(lingua=ia.LINGUE[dati["lingua"]]) + (
+        " Write a single coherent recap in 100-140 words. Connect the central conflict, "
+        "decisive meetings and choices to their consequences in the final passage. "
+        "Distinguish visions from facts. No volume list, headings, quotes or predictions. "
+        "Never invent links. End where the supplied evidence stops.")
+    schema = {"type":"object","properties":{"recap":{"type":"string"}},"required":["recap"]}
+    while len(testi)>1:
+        gruppi = []
+        for i in range(0,len(testi),6):
+            blocco = testi[i:i+6]
+            if len(blocco)==1:
+                gruppi.append(blocco[0])
+                continue
+            fonte = "\n\n".join(blocco)
+            if len(fonte)>11000:
+                raise ValueError("Saga troppo lunga")
+            key = ia.cache_di(cache,"saga1",MODELLO,regole,fonte)
+            if key.exists():
+                testo = leggi(key)
+            else:
+                testo = ai.chiedi(regole,fonte,schema)["recap"].strip()
+                if not testo or len(testo.split())>180:
+                    raise ValueError("Sintesi saga non valida")
+                salva(key,testo)
+            gruppi.append(testo)
+        testi = gruppi
+    return testi[0]
+
+
 def esegui(root, richiesta, cache, ai):
     doc = richiesta.stem
     if not DOC.fullmatch(doc):
@@ -182,10 +216,10 @@ def esegui(root, richiesta, cache, ai):
     firma = [[b["id"], b["documento"], b["ordine"]] for b in volumi]
     if dest.exists():
         a = leggi(dest)
-        if a.get("narrativa") == 1 and a.get("modello") == MODELLO and a.get("richiesta") == q and a.get("firma") == firma and a.get("pronto"):
+        if a.get("narrativa") == 2 and a.get("modello") == MODELLO and a.get("richiesta") == q and a.get("firma") == firma and a.get("pronto"):
             return
     cache.mkdir(parents=True, exist_ok=True)
-    dati = dict(versione=1, narrativa=1, modello=MODELLO, richiesta=q, firma=firma, volumi=[], pronto=False,
+    dati = dict(versione=1, narrativa=2, modello=MODELLO, richiesta=q, firma=firma, volumi=[], pronto=False,
                 **sintetizza(ai, root, v, limite, cache))
 
     def pubblica():
@@ -203,6 +237,8 @@ def esegui(root, richiesta, cache, ai):
         dati["volumi"].append(dict(id=b["id"], documento=b["documento"], titolo=b["titolo"],
                                      ordine=b["ordine"], punti=r["punti"]))
         pubblica()
+    if dati["volumi"]:
+        dati["sintesiSaga"] = sintetizza_saga(ai, dati, cache)
     dati["pronto"] = True
     pubblica()
 
