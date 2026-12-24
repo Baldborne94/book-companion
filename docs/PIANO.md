@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Kindle 2026.12.24.4 · Opus su richiesta
+
+Una sola generazione per libro, ripresa e saga. Doppia conferma sul PC, lettura dal NAS e copia offline sul Kindle. Le verifiche coprono il cambio di posizione o di volumi, le richieste duplicate e le copie precedenti.
+
 ## Verifica aggiornamento PWA
 
 Il timer e Workbox condividono una sola ricarica. Se il documento resta aperto per 3,5 secondi si tenta una sola navigazione di recupero. La scheda privacy verifica l’identità del worker attivato. La prova distingue le build dal contenuto HTML e verifica la versione visualizzata anche dopo l’aggiornamento manuale.

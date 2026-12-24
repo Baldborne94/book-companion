@@ -57,10 +57,11 @@ assert(ultimo.text:find("Ahriman") and max==5 and not ultimo.text:find("Spoiler"
 local id=string.rep("a",32)
 bc.documento=function()return id end
 package.loaded.util.readFromFile=function(f)return f end
+local tris=false
 local primo={id="p",documento="old",stato="read",ordine=1,saga="S",serie="T"}
 package.loaded.rapidjson.decode=function(f)
     if f:match("%.opus$") then
-        return {versione=1,richiesta={documento=id,id="c",tipo="epub",prima=5,paragrafo=3},punti={"Opus"},dove="",volumi={}}
+        return {versione=1,richiesta={documento=id,id="c",tipo="epub",prima=5,paragrafo=3},punti={"Opus"},tris=tris,dove=tris and "Ripresa Opus" or "",sintesiSaga=tris and "Saga Opus" or nil,volumi=tris and {{id="p",documento="old",ordine=1}} or {}}
     end
     if f:match("%.ia$") then
         return {versione=1,richiesta={documento=id,id="c",tipo="epub",prima=5},punti={"Presente"},dove="Qui",sintesiSaga="Spoiler",volumi={
@@ -81,6 +82,22 @@ local xp=doc.getPageXPointer
 doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[3]" end
 bc:mostraIA(false,true)
 assert(ultimo.text=="Opus")
+bc:leggiParteBC("recente","auto")
+assert(ultimo.text=="Qui")
+tris=true
+bc:leggiParteBC("recente","auto")
+assert(ultimo.text=="Ripresa Opus")
+bc:leggiParteBC(true,"auto")
+assert(ultimo.text=="Saga Opus")
+primo.stato="reading"
+bc:leggiParteBC(true,"opus")
+assert(not ultimo.text:find("Saga Opus"))
+primo.stato="read"
+doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[2]" end
+bc:leggiParteBC("recente","opus")
+assert(ultimo.text:find("nascosto"))
+tris=false
+
 doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[2]" end
 bc:mostraIA(false,true)
 assert(ultimo.text:find("nascosto"))

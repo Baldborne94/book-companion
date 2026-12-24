@@ -47,7 +47,7 @@ function Opus({ id }) {
     set(await statoOpus(id).catch(() => null) || (a ? "" : "Sincronizza la posizione prima di chiedere il riepilogo."));
   }
   async function chiedi() {
-    if (!window.confirm("Inviare una richiesta al PC? Opus usa Anthropic. Dovrai confermare sul PC l’invio del testo e poi il costo.")) return;
+    if (!window.confirm("Richiedere libro, ripresa e saga insieme? Opus userà le sezioni completate e alcuni estratti dei volumi già letti. Dovrai confermare sul PC l’invio del testo e poi il costo.")) return;
     lock(true);
     try {
       await chiediOpus(id, getLetturaAt);
@@ -56,10 +56,14 @@ function Opus({ id }) {
     finally { lock(false); }
   }
   return <details onToggle={e => { if (e.currentTarget.open) aggiorna(); else show(null); }}>
-    <summary style={{cursor:"pointer",paddingBlock:10}}>Riassunto · Claude Opus 5.6</summary>
-    {data && <div style={{whiteSpace:"pre-line"}}>{data.punti.join("\n\n")}</div>}
+    <summary style={{cursor:"pointer",paddingBlock:10}}>Riassunti · Claude Opus 5.6</summary>
+    {data && <div style={{whiteSpace:"pre-line"}}><small>Fino a {data.richiesta.tipo === "epub" ? "sezione" : "pagina"} {data.richiesta.prima - 1}{data.tris ? "" : " · solo libro"}</small>
+      <details><summary>Riassunto del libro</summary>{data.punti.join("\n\n")}</details>
+      {data.dove && <details><summary>Dove eravamo rimasti</summary>{data.dove}</details>}
+      {data.sintesiSaga && <details><summary>La saga finora</summary>{data.sintesiSaga}</details>}
+      {data.tris && !data.sintesiSaga && <p>Saga nascosta perché i volumi letti sono cambiati.</p>}</div>}
     <p role="status">{msg}</p>
     <button type="button" onClick={aggiorna}>Leggi dal NAS · gratis</button>
-    <button type="button" disabled={busy} onClick={chiedi}>Richiedi Opus · a pagamento</button>
+    <button type="button" disabled={busy} onClick={chiedi}>Richiedi i tre riassunti · a pagamento</button>
   </details>;
 }
