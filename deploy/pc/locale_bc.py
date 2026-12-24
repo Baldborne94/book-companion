@@ -148,13 +148,13 @@ def precedenti(libri, v):
 
 def sintetizza(ai, root, v, limite, cache):
     p = sorgente(root, v)
-    key = ia.cache_di(cache, "bc2", MODELLO, v["documento"], v["peso"], p.stat().st_mtime_ns, limite)
+    key = ia.cache_di(cache, "bc6", MODELLO, v["documento"], v["peso"], p.stat().st_mtime_ns, limite)
     if key.exists():
         return leggi(key)
     libro = (ia.leggi_epub if p.suffix.lower() == ".epub" else ia.leggi_pdf)(p, limite)
     if not libro["capitoli"]:
         raise ValueError("Nessuna sezione completa")
-    r = ia.riassumi(ai, libro, 1, cache=cache, parole=210 if limite else 100, avanza=lambda _: None)
+    r = ia.riassumi(ai, libro, 1, cache=cache, parole=280 if limite else 100, avanza=lambda _: None)
     if not r["punti"]:
         raise ValueError("Sintesi vuota")
     risultato = dict(punti=r["punti"], dove=r["dove"], lingua=r["lingua"],
@@ -182,10 +182,10 @@ def esegui(root, richiesta, cache, ai):
     firma = [[b["id"], b["documento"], b["ordine"]] for b in volumi]
     if dest.exists():
         a = leggi(dest)
-        if a.get("modello") == MODELLO and a.get("richiesta") == q and a.get("firma") == firma and a.get("pronto"):
+        if a.get("narrativa") == 1 and a.get("modello") == MODELLO and a.get("richiesta") == q and a.get("firma") == firma and a.get("pronto"):
             return
     cache.mkdir(parents=True, exist_ok=True)
-    dati = dict(versione=1, modello=MODELLO, richiesta=q, firma=firma, volumi=[], pronto=False,
+    dati = dict(versione=1, narrativa=1, modello=MODELLO, richiesta=q, firma=firma, volumi=[], pronto=False,
                 **sintetizza(ai, root, v, limite, cache))
 
     def pubblica():

@@ -89,6 +89,26 @@ import hashlib
 
 
 class Locale(unittest.TestCase):
+    def test_racconto(self):
+        class Modello:
+            modello = "qwen3.5:4b"
+            chiamate = 0
+
+            def chiedi(self, sistema, fonte, schema):
+                self.chiamate += 1
+                self.fonte = fonte
+                return dict(situation="Mara left.", decision="She helped.", consequence="Her choice saved the crew.")
+        ai = Modello()
+        eventi = [dict(blocco=0, peso=3, evento="Mara left.") for _ in range(10)]
+        eventi.append(dict(blocco=1, peso=1, evento="Her choice saved the crew.", recente=True))
+        with tempfile.TemporaryDirectory() as d:
+            for _ in range(2):
+                risultato = r.narrativo(ai, eventi, "en", d, 200)
+            self.assertEqual(ai.chiamate, 2)
+            self.assertIn("Her choice saved", ai.fonte)
+            self.assertEqual(len(risultato["punti"][0].split("\n\n")), 2)
+            self.assertNotIn("<ol>", r.corpo(risultato))
+
     def test_pausa(self):
         with patch.object(worker, "inattivo", return_value=False):
             with self.assertRaises(worker.Pausa):
