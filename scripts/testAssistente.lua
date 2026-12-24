@@ -59,6 +59,9 @@ bc.documento=function()return id end
 package.loaded.util.readFromFile=function(f)return f end
 local primo={id="p",documento="old",stato="read",ordine=1,saga="S",serie="T"}
 package.loaded.rapidjson.decode=function(f)
+    if f:match("%.opus$") then
+        return {versione=1,richiesta={documento=id,id="c",tipo="epub",prima=5,paragrafo=3},punti={"Opus"},dove="",volumi={}}
+    end
     if f:match("%.ia$") then
         return {versione=1,richiesta={documento=id,id="c",tipo="epub",prima=5},punti={"Presente"},dove="Qui",volumi={
             {id="p",documento="old",ordine=1,titolo="Primo",punti={"Passato"}},
@@ -75,6 +78,12 @@ end
 bc:ricapitola(nil,"saga")
 assert(ultimo.text:find("Inizio") and ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
 local xp=doc.getPageXPointer
+doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[3]" end
+bc:mostraIA(false,true)
+assert(ultimo.text=="Opus")
+doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[2]" end
+bc:mostraIA(false,true)
+assert(ultimo.text:find("nascosto"))
 doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p" end
 bc:mostraIA(true)
 assert(ultimo.text:find("Presente") and ultimo.text:find("Passato") and not ultimo.text:find("Spoiler"))

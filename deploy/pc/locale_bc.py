@@ -228,10 +228,13 @@ if __name__ == "__main__":
         os.environ["PATH"] += os.pathsep + str(git)
     CASA.mkdir(parents=True, exist_ok=True)
     import msvcrt
+    import opus_bc
     with (CASA / "attivo.lock").open("a+b") as lock:
         msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         while True:
             try:
+                if not inattivo():
+                    opus_bc.process(Path(sys.argv[1]), CASA, sys.modules[__name__])
                 if inattivo() and not (CASA / "pausa").exists():
                     giro(Path(sys.argv[1]))
             except OSError:

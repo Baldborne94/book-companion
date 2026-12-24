@@ -88,7 +88,24 @@ from unittest.mock import patch
 import hashlib
 
 
+import opus_bc as opus
+
+
 class Locale(unittest.TestCase):
+    def test_opus(self):
+        calls = []
+        def post(path, body):
+            calls.append(path)
+            if path.endswith("count_tokens"):
+                return dict(input_tokens=2000)
+            return dict(model=opus.MODEL, stop_reason="end_turn", content=[dict(type="text",text="OK")])
+        for answers, expected in [([False],0), ([True,False],1), ([True,True],2)]:
+            calls.clear()
+            _, text = opus.generate("A","Test","English",lambda _: answers.pop(0),post)
+            self.assertEqual(len(calls),expected)
+            self.assertEqual(text,"OK" if expected==2 else None)
+        self.assertIsNone(opus.generate("A","Test","English",lambda _:True,lambda *a:dict(input_tokens=500000))[1])
+
     def test_racconto(self):
         class Modello:
             modello = "qwen3.5:4b"
@@ -156,6 +173,9 @@ class Locale(unittest.TestCase):
 
 class Prove(unittest.TestCase):
     def setUp(self):
+        gpu = patch.object(r, "nvidia", return_value=None)
+        gpu.start()
+        self.addCleanup(gpu.stop)
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.dir = Path(d.name)

@@ -2,6 +2,14 @@
 
 `riassunti_ia.py` scrive gli **eventi principali** di un libro fino al punto in cui sei arrivato, nella lingua del libro, con **Ollama sul PC**. Niente costi, niente account, il testo non esce dal computer: lo script parla solo con `localhost` e rifiuta qualunque altro indirizzo.
 
+## Opus 5.6 su richiesta
+
+Nella scheda del libro sul NAS apri **Riassunto · Claude Opus 5.6**. Leggere il risultato salvato non chiama Anthropic. Per un nuovo riepilogo sincronizza prima la posizione e scegli **Richiedi Opus**. Lascia attivo il PC Windows con ANTHROPIC_API_KEY configurata. Il servizio controlla le richieste ogni minuto mentre il PC è attivo.
+
+La prima conferma sul PC autorizza il trasferimento ad Anthropic del testo delle sezioni completate per il conteggio. La seconda autorizza una generazione a pagamento. Il servizio esclude la sezione o pagina corrente, rifiuta stime superiori a 1,50 USD prima delle imposte e non ripete automaticamente richieste fallite. Le tariffe in opus_bc.py sono statiche. Questa spesa è separata dai contatori dell’Oracolo.
+
+Il NAS conserva i risultati in _Kindle/opus sulla stessa rete del catalogo. Il Kindle scarica l’ultimo risultato e lo mostra in Riassunto senza anticipazioni → Claude Opus 5.6 · offline. Il Kindle non genera richieste a pagamento.
+
 ## Elaborazione automatica su Windows
 
 Il servizio locale usa **qwen3.5:4b**. Attiva la modalità locale di Ollama, installa il modello e, dalla cartella deploy/pc, esegui una volta:

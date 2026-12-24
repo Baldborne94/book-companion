@@ -7,7 +7,7 @@ $dir = Join-Path $env:LOCALAPPDATA 'BookCompanion\locale'
 $python = py -3 -c "import sys,pathlib; assert sys.version_info >= (3,10);print(pathlib.Path(sys.executable).with_name('pythonw.exe'))"
 if (!$python -or !(Test-Path -LiteralPath $python)) {throw 'Serve Python 3.10+ per Windows'}
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-foreach ($file in 'locale_bc.py','riassunti_ia.py') {
+foreach ($file in 'locale_bc.py','riassunti_ia.py','opus_bc.py') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $dir
 }
 $nome = Join-Path ([Environment]::GetFolderPath('Startup')) 'Book Companion IA locale.lnk'
