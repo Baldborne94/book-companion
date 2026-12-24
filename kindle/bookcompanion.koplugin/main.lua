@@ -1237,13 +1237,13 @@ function BookCompanion:datiIA(opus)
     local ind=s and Scaffale.indice(s)
     local quanti=a and #a.volumi
     if not a or not ind or not Offline.filtra(a,ind) then
-        return nil,nil,opus and "Richiedi il riassunto nella scheda del libro su Book Companion e aggiorna dal NAS."
+        return nil,nil,opus and "Richiedi i tre riassunti nella scheda del libro su Book Companion e aggiorna dal NAS."
             or "Riassunto locale assente. Sincronizza il PC, poi aggiorna dal NAS."
     end
     local limite,par=Offline.limite(self.ui,a.richiesta.tipo)
     if limite==a.richiesta.prima and a.richiesta.paragrafo and (not par or par<a.richiesta.paragrafo) then limite=nil end
     if not limite or limite<a.richiesta.prima then return nil,nil,"Riepilogo nascosto per evitare anticipazioni." end
-    if quanti==0 or quanti~=#a.volumi then a.sintesiSaga=nil end
+    if (quanti==0 and not a.tris) or quanti~=#a.volumi then a.sintesiSaga=nil end
     for _,v in ipairs(a.volumi) do
         if not ind.perId[v.id] or ind.perId[v.id].documento~=v.documento then a.sintesiSaga=nil end
     end
@@ -1254,6 +1254,28 @@ local function copertura(a)
     local q=a.richiesta
     if q.paragrafo and q.paragrafo>1 then return "Sezione "..q.prima.." · fino al paragrafo "..(q.paragrafo-1) end
     return (q.tipo=="epub" and "Fino alla sezione " or "Fino a pagina ")..(q.prima-1)
+end
+
+function BookCompanion:leggiParteBC(parte,metodo)
+    if metodo=="testo" then
+        if parte=="recente" then return self:ricapitola() end
+        return self:ricapitola(nil,"saga")
+    end
+    if metodo=="auto" or metodo=="opus" then
+        local a,_,motivo=self:datiIA(true)
+        local testo
+        if a and a.tris then
+            if parte=="recente" then testo=a.dove else testo=a.sintesiSaga end
+        end
+        if type(testo)=="string" and testo~="" then
+            local titolo=parte=="recente" and "Ripresa" or "Saga"
+            return paginaTesto(titolo.." · Opus · "..copertura(a),testo)
+        end
+        if metodo=="opus" then
+            return avviso(motivo or "Sintesi Opus assente o nascosta. Richiedi i tre riassunti nell’app e aggiorna dal NAS.")
+        end
+    end
+    return self:mostraIA(parte)
 end
 
 function BookCompanion:mostraIA(saga,opus,automatico)
@@ -1322,7 +1344,7 @@ function BookCompanion:assistenteBC()
                 v[#v+1]=azione(m[3],function() self:leggiBC(id) end)
             end
         end
-        menu(imposta and "Metodo preferito per il libro" or "Solo per questa volta",v)
+        menu(imposta and "Metodo per libro, ripresa e saga" or "Solo per questa volta",v)
     end
     local function stato()
         local righe={}
@@ -1358,14 +1380,14 @@ function BookCompanion:assistenteBC()
         azione("Riassunto del libro ›",function()
             menu("Libro · senza anticipazioni",{
                 azione("Riassunto fino a qui",function() self:leggiBC(preferito) end),
-                azione("Dove eravamo rimasti",function() self:mostraIA("recente") end),
+                azione("Dove eravamo rimasti",function() self:leggiParteBC("recente",preferito) end),
                 azione("Estratti delle ultime 24 pagine",function() self:ricapitola() end),
                 azione("Altri metodi ›",function() metodi(false) end),
             })
         end),
         azione("Riassunto della saga ›",function()
             menu("Saga · solo fino a qui",{
-                azione("Storia dei volumi letti e di questo libro",function() self:mostraIA(true) end),
+                azione("Storia dei volumi letti e di questo libro",function() self:leggiParteBC(true,preferito) end),
                 azione("Estratti della saga senza IA",function() self:ricapitola(nil,"saga") end),
             })
         end),

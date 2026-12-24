@@ -59,7 +59,7 @@ export function protetto(a, q, libri, letto) {
     b.saga && b.saga === v.saga && b.serie === v.serie && b.ordine === p.ordine &&
     b.ordine > 0 && b.ordine < v.ordine));
   const risultato = { ...a, volumi };
-  if (!volumi.length || volumi.length !== a.volumi.length) delete risultato.sintesiSaga;
+  if ((!volumi.length && !a.tris) || volumi.length !== a.volumi.length) delete risultato.sintesiSaga;
   return risultato;
 }
 
@@ -69,7 +69,7 @@ export async function chiediOpus(id, lettura) {
   const { documento, tipo, prima } = pos;
   const nonce = crypto.randomUUID();
   const res = await fetch(base+"opus-coda/"+documento+".json", {
-    method:"PUT", body:JSON.stringify({ nonce, q:{id,documento,tipo,prima} })
+    method:"PUT", body:JSON.stringify({ nonce, tris:true, q:{id,documento,tipo,prima} })
   });
   if (!res.ok) throw new Error();
   localStorage.setItem("bc.opus."+id, nonce);

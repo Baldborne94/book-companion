@@ -131,6 +131,57 @@ class Locale(unittest.TestCase):
             self.assertEqual(text,"OK" if expected==2 else None)
         self.assertIsNone(opus.generate("A","Test","English",lambda _:True,lambda *a:dict(input_tokens=500000))[1])
 
+    def test_tris(self):
+        calls = []
+        def post(path, body):
+            calls.append(path)
+            self.assertIn("Write all three recaps in English", body["system"])
+            return dict(input_tokens=10)
+        ok = iter([True,False])
+        with self.assertRaises(ValueError):
+            opus.generate("A","Test","English",lambda _:True,post,volumes=[],valid=lambda:next(ok))
+        self.assertEqual(calls, ["messages/count_tokens"])
+        with self.assertRaises(ValueError):
+            opus.package({}, '{"book":"A","resume":"","saga":"B"}', [])
+
+    def test_coda_opus(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            base = root / "_Kindle"
+            for f in (root/"Libri",base/"ia-coda",base/"opus-coda"):
+                f.mkdir(parents=True)
+            def volume(name, order, state, text):
+                f = root/"Libri"/(name+".epub")
+                epub(f, [("One",text),("Two","Beyond cutoff")])
+                raw = f.read_bytes()
+                doc = hashlib.md5(b"".join(raw[n:n+1024] for n in (0,1024,4096,16384))).hexdigest()
+                return dict(id=name,titolo=name,stato=state,documento=doc,peso=len(raw),saga="S",
+                            serie="T",ordine=order,percorso="/libri/book-companion/Libri/"+f.name)
+            v = volume("book",2,"reading","Already read")
+            past = volume("past",1,"read","Earlier events")
+            future = volume("future",3,"read","Future")
+            worker.salva(base/"bookcompanion.json",dict(libri=[past,v,future]))
+            doc = v["documento"]
+            q = dict(id="book",tipo="epub",documento=doc,prima=2)
+            name = doc+".json"
+            worker.salva(base/"ia-coda"/name,q)
+            with patch.dict(opus.os.environ,ANTHROPIC_API_KEY="test"), patch.object(
+                    opus,"generate",return_value=("Disponibile",'{"book":"A","resume":"B","saga":"C"}')) as gen:
+                opus.process(root,root,worker)
+                gen.assert_not_called()
+                for nonce in ["a"*36,"a"*36,"b"*36]:
+                    worker.salva(base/"opus-coda"/name,dict(nonce=nonce,q=q,tris=True))
+                    opus.process(root,root,worker)
+                gen.assert_called_once()
+                source = json.loads(gen.call_args.args[1])
+                self.assertIn("Already read",source["CURRENT"])
+                self.assertNotIn("Beyond cutoff",source["CURRENT"])
+                self.assertIn("Earlier events",str(source["EARLIER"]))
+                self.assertNotIn("Future",str(source))
+                a = worker.leggi(base/"opus"/name)
+                self.assertEqual((a["punti"],a["dove"],a["sintesiSaga"]),(["A"],"B","C"))
+                self.assertEqual(a["volumi"],opus.references([past]))
+
     def test_racconto(self):
         class Modello:
             modello = "qwen3.5:4b"
