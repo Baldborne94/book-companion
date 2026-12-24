@@ -448,18 +448,18 @@ def narrativo(ai, eventi, lingua, cache, parole):
     # Riserva la parte finale alle scene appena lette.
     sezioni = sorted(set(e["blocco"] for e in eventi))
     fine = sezioni[-min(4, max(1,len(sezioni)//5))]
-    n = min(6, len(sezioni))
+    n = min(1 if parole <= 80 else 3, len(sezioni))
     parti = [[] for _ in range(n)]
     for e in eventi:
         if e["peso"] < 2 and not e.get("recente"):
             continue
-        i = n-1 if e["blocco"] >= fine else min(n-2, e["blocco"]*(n-1)//max(1,fine))
+        i = n-1 if n==1 or e["blocco"] >= fine else min(n-2, e["blocco"]*(n-1)//max(1,fine))
         parti[i].append(e)
     paragrafi = []
     for i, parte in enumerate(parti):
         if not parte:
             continue
-        fonte = chr(10).join(e["evento"] for e in parte if e["peso"]==3 or i==n-1)
+        fonte = chr(10).join(e["evento"] for e in parte if e["peso"]==3 or (i==n-1 and e.get("recente")))
         if not fonte:
             fonte = chr(10).join(e["evento"] for e in parte)
         fonte = fonte[-11000:]

@@ -1235,6 +1235,7 @@ function BookCompanion:datiIA(opus)
     local a=Offline.ia(util.readFromFile(fileBC(doc)..(opus and ".opus" or ".ia"),"rb"),doc)
     local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
     local ind=s and Scaffale.indice(s)
+    local quanti=a and #a.volumi
     if not a or not ind or not Offline.filtra(a,ind) then
         return nil,nil,opus and "Richiedi il riassunto nella scheda del libro su Book Companion e aggiorna dal NAS."
             or "Riassunto locale assente. Sincronizza il PC, poi aggiorna dal NAS."
@@ -1242,6 +1243,10 @@ function BookCompanion:datiIA(opus)
     local limite,par=Offline.limite(self.ui,a.richiesta.tipo)
     if limite==a.richiesta.prima and a.richiesta.paragrafo and (not par or par<a.richiesta.paragrafo) then limite=nil end
     if not limite or limite<a.richiesta.prima then return nil,nil,"Riepilogo nascosto per evitare anticipazioni." end
+    if quanti==0 or quanti~=#a.volumi then a.sintesiSaga=nil end
+    for _,v in ipairs(a.volumi) do
+        if not ind.perId[v.id] or ind.perId[v.id].documento~=v.documento then a.sintesiSaga=nil end
+    end
     return a,ind
 end
 
@@ -1260,6 +1265,13 @@ function BookCompanion:mostraIA(saga,opus,automatico)
     end
     if opus then return paginaTesto(copertura(a).." · offline",table.concat(a.punti,"\n\n")) end
     local righe={}
+    if saga=="recente" then
+        local testo=a.dove~="" and a.dove or table.concat(a.punti,"\n\n"):match("([^\n]+)%s*$")
+        return paginaTesto("Ripresa · "..copertura(a),testo or "Sintesi assente.")
+    end
+    if saga and type(a.sintesiSaga)=="string" and a.sintesiSaga~="" then
+        return paginaTesto("Saga · "..copertura(a),a.sintesiSaga)
+    end
     if saga then
         for _,v in ipairs(a.volumi) do
             local b=ind.perId[v.id]
@@ -1271,7 +1283,7 @@ function BookCompanion:mostraIA(saga,opus,automatico)
     end
     righe[#righe+1]=copertura(a)
     righe[#righe+1]=table.concat(a.punti,"\n\n")
-    righe[#righe+1]=a.dove
+    if a.narrativa~=2 then righe[#righe+1]=a.dove end
     if a.incompleto then righe[#righe+1]="Alcuni eventi potrebbero mancare." end
     paginaTesto(saga and "La saga finora" or "Eventi principali",table.concat(righe,"\n\n"))
 end
@@ -1346,7 +1358,8 @@ function BookCompanion:assistenteBC()
         azione("Riassunto del libro ›",function()
             menu("Libro · senza anticipazioni",{
                 azione("Riassunto fino a qui",function() self:leggiBC(preferito) end),
-                azione("Dove eravamo rimasti · ultime 24 pagine",function() self:ricapitola() end),
+                azione("Dove eravamo rimasti",function() self:mostraIA("recente") end),
+                azione("Estratti delle ultime 24 pagine",function() self:ricapitola() end),
                 azione("Altri metodi ›",function() metodi(false) end),
             })
         end),

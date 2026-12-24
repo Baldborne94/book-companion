@@ -92,6 +92,17 @@ import opus_bc as opus
 
 
 class Locale(unittest.TestCase):
+    def test_saga_breve(self):
+        class AI:
+            def chiedi(self, sistema, fonte, schema):
+                return {"recap": fonte.replace("\n", " ").strip()}
+        with tempfile.TemporaryDirectory() as d:
+            dati = dict(volumi=[dict(punti=[str(i)]) for i in range(13)],
+                        punti=["Fine"], lingua="it")
+            testo = worker.sintetizza_saga(AI(), dati, Path(d))
+            self.assertEqual(testo.split(), [str(i) for i in range(13)] + ["Fine"])
+            self.assertEqual(worker.sintetizza_saga(None, dati, Path(d)), testo)
+
     def test_opus(self):
         calls = []
         def post(path, body):

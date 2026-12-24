@@ -63,7 +63,7 @@ package.loaded.rapidjson.decode=function(f)
         return {versione=1,richiesta={documento=id,id="c",tipo="epub",prima=5,paragrafo=3},punti={"Opus"},dove="",volumi={}}
     end
     if f:match("%.ia$") then
-        return {versione=1,richiesta={documento=id,id="c",tipo="epub",prima=5},punti={"Presente"},dove="Qui",volumi={
+        return {versione=1,richiesta={documento=id,id="c",tipo="epub",prima=5},punti={"Presente"},dove="Qui",sintesiSaga="Spoiler",volumi={
             {id="p",documento="old",ordine=1,titolo="Primo",punti={"Passato"}},
             {id="f",ordine=3,titolo="Spoiler",punti={"Spoiler"}}}}
     end
@@ -85,6 +85,8 @@ doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[2]" end
 bc:mostraIA(false,true)
 assert(ultimo.text:find("nascosto"))
 doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p" end
+bc:mostraIA("recente")
+assert(ultimo.text=="Qui")
 bc:mostraIA(true)
 assert(ultimo.text:find("Presente") and ultimo.text:find("Passato") and not ultimo.text:find("Spoiler"))
 doc.getPageXPointer=function()return "/body/DocFragment[4]/body/p" end
