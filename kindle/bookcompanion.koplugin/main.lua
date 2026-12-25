@@ -1285,7 +1285,7 @@ function BookCompanion:mostraIA(saga,opus,automatico)
         if opus then return self:mostraIA(false,false,true) end
         return self:ricapitola(nil,true)
     end
-    if opus then return paginaTesto("Opus · "..copertura(a).." · offline",table.concat(a.punti,"\n\n")) end
+    if opus then return paginaTesto("Libro · Opus · "..copertura(a).." · offline",table.concat(a.punti,"\n\n")) end
     local righe={}
     if saga=="recente" then
         local testo=a.dove~="" and a.dove or table.concat(a.punti,"\n\n"):match("([^\n]+)%s*$")

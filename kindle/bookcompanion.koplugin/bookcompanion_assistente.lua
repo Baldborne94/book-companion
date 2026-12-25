@@ -1,5 +1,5 @@
 -- Decisioni locali e testo già superato. Nessuna chiamata di rete.
-local M = { versione = "2026.12.25.2" }
+local M = { versione = "2026.12.25.3" }
 
 local function pulito(s)
     if type(s) ~= "string" then return "" end
