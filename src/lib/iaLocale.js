@@ -8,7 +8,7 @@ export function richiesta(v, r) {
   if (!v || v.stato !== "reading" || !r || v.documento !== r.documento ||
       !/^[a-f0-9]{32}$/.test(v.documento)) return null;
   const tipo = v.percorso?.split(".").pop().toLowerCase();
-  const prima = tipo === "epub" ? frammentoDi(r.progresso) : tipo === "pdf" ? paginaDa(r.progresso) : null;
+  const prima = tipo === "epub" ? frammentoDi(r.progresso) : ["pdf","cbz"].includes(tipo) && /^\d+$/.test(String(r.progresso)) ? paginaDa(r.progresso) : null;
   if (!Number.isSafeInteger(prima) || prima < 1 || prima > 100000) return null;
   const m = tipo === "epub" && String(r.progresso).match(/^\/body\/DocFragment\[(\d+)\]\/body\/p\[(\d+)\](?:\/|$)/);
   const paragrafo = Number(m?.[2]);

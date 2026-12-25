@@ -89,9 +89,89 @@ import hashlib
 
 
 import opus_bc as opus
+import tavole_bc as panels
 
 
 class Locale(unittest.TestCase):
+    def test_storytelling(self):
+        for volumes in (None, [], [{}]*12):
+            messages = []
+            def post(path, body):
+                messages.append(body["system"])
+                return {"input_tokens":10}
+            answers = iter([True,False])
+            opus.generate("Example","Test","Italian",lambda _:next(answers),post,volumes=volumes)
+            for term in ("silence", "ambiguous", "Never invent", "nonfiction", "unobserved outcome", "Italian"):
+                self.assertIn(term, messages[0])
+            self.assertNotIn("Magnus", messages[0])
+        rows = [{"testo":"Anna sat alone."} for _ in range(10)]
+        rows.append({"testo":"Anna hesitated in silence."})
+        self.assertIn(rows[-1]["testo"], opus.checks(rows, "Anna"))
+
+    def test_visual_boundaries(self):
+        for pos in (1, 0, 3.2, 101, True):
+            with self.assertRaises(panels.AmbiguousPages):
+                panels.pages(100,pos,36)
+        for pos in range(2, 501):
+            pages = panels.pages(500,pos,36)
+            self.assertEqual(pages, sorted(set(pages)))
+            self.assertEqual(pages[-1], pos-2)
+            self.assertLessEqual(len(pages),36)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)/"Comic.cbz"
+            with zipfile.ZipFile(path, "w") as archive:
+                for name in ("10.jpg","2.jpg"):
+                    archive.writestr(name,b"")
+            with self.assertRaises(panels.AmbiguousPages):
+                panels.sample(path,2,"CURRENT")
+
+    def test_comic_request(self):
+        import io
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            path = root/"Manga"/"Comic.cbz"
+            path.parent.mkdir()
+            buf = io.BytesIO()
+            Image.new("RGB",(80,120),"red").save(buf,"PNG")
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("0001.png",buf.getvalue())
+                archive.writestr("0002.png",b"unread and invalid")
+            images = []
+            q = dict(tipo="cbz",prima=2)
+            cutoff, text, lang, inc = opus.prepare(path,q,{},[],[],root,root,worker,images)
+            self.assertEqual(cutoff,q)
+            self.assertEqual([x[0] for x in images],["CURRENT page 1"])
+            self.assertFalse(inc)
+            calls = []
+            def post(endpoint, body):
+                calls.append(endpoint)
+                self.assertIn("right-to-left",body["system"])
+                self.assertEqual(body["messages"][0]["content"][-1]["type"],"image")
+                return dict(input_tokens=12)
+            prompts = []
+            def consent(msg):
+                prompts.append(msg)
+                return len(prompts)==1
+            opus.generate("Comic",text,lang,lambda _:False,post,volumes=[],images=images)
+            self.assertFalse(calls)
+            opus.generate("Comic",text,lang,consent,post,volumes=[],images=images)
+            self.assertIn("1 immagin",prompts[0])
+            self.assertEqual(calls,["messages/count_tokens"])
+
+    def test_scanned_pdf(self):
+        import pymupdf
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)/"test.pdf"
+            with pymupdf.open() as pdf:
+                pdf.new_page()
+                pdf.new_page()
+                pdf.save(path)
+            images = []
+            with patch.object(r,"leggi_pdf",return_value={"capitoli":[]}):
+                opus.prepare(path,dict(tipo="pdf",prima=2),{},[],[],path,path,worker,images)
+            self.assertEqual([x[0] for x in images],["CURRENT page 1"])
+
     def test_saga_troppo_lunga(self):
         fonti = []
         class AI:

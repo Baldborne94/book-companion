@@ -4,7 +4,7 @@ import { getLetturaAt, getStatus } from "../lib/library.js";
 
 export default function RiepilogoLocale({ book }) {
   const [a, set] = useState(null);
-  if (!sulServerLocale() || !["epub","pdf"].includes(book.fileType) || getStatus(book.id) !== "reading") return null;
+  if (!sulServerLocale() || !["epub","pdf","cbz","cbr"].includes(book.fileType) || getStatus(book.id) !== "reading") return null;
   async function aggiorna() {
     set("Controllo il NAS…");
     try {
@@ -16,7 +16,7 @@ export default function RiepilogoLocale({ book }) {
   return <>
     <Opus key={getLetturaAt(book.id)} id={book.id} />
     <CostiOpus />
-    <details onToggle={e => e.currentTarget.open ? aggiorna() : set(null)}>
+    {["cbz","cbr"].includes(book.fileType) ? <p>Per manga e fumetti sincronizza la copia CBZ del Kindle. Opus usa un campione delle tavole precedenti. Alcune scene possono mancare.</p> : <details onToggle={e => e.currentTarget.open ? aggiorna() : set(null)}>
     <summary style={{ cursor: "pointer", paddingBlock: 10 }}>Eventi principali · IA locale</summary>
     <div aria-live="polite">
       {typeof a === "string" ? a : a && <>
@@ -33,7 +33,7 @@ export default function RiepilogoLocale({ book }) {
       </>}
     </div>
     <button type="button" onClick={aggiorna}>Aggiorna dal NAS</button>
-  </details></>;
+  </details>}</>;
 }
 
 function Opus({ id }) {
@@ -48,7 +48,7 @@ function Opus({ id }) {
     set(await statoOpus(id).catch(() => null) || (a ? "" : "Sincronizza la posizione prima di chiedere il riepilogo."));
   }
   async function chiedi() {
-    if (!window.confirm("Richiedere libro, ripresa e saga insieme? Quando possibile Opus aggiorna i testi salvati con la sola parte nuova. Altrimenti usa il testo già letto e gli estratti dei volumi precedenti. Dovrai confermare sul PC l’invio del testo e poi il costo.")) return;
+    if (!window.confirm("Richiedere libro, ripresa e saga insieme? Opus usa testi già letti, eventuali riassunti ed estratti di verifica. Per fumetti e PDF senza testo può inviare ad Anthropic immagini campione delle pagine già lette. Confermerai sul PC i materiali e poi il costo.")) return;
     lock(true);
     try {
       await chiediOpus(id, getLetturaAt);
@@ -61,7 +61,7 @@ function Opus({ id }) {
     {data && <div style={{whiteSpace:"pre-line"}}><small>{data.richiesta.paragrafo
         ? `Sezione ${data.richiesta.prima} · fino al paragrafo ${data.richiesta.paragrafo - 1}`
         : `Fino a ${data.richiesta.tipo === "epub" ? "sezione" : "pagina"} ${data.richiesta.prima - 1}`}
-        {data.incrementale ? " · aggiornamento incrementale" : ""}{data.tris ? "" : " · solo libro"}</small>
+        {data.incrementale ? " · aggiornamento incrementale" : ""}{data.tavole ? " · immagini campionate " + data.tavole : ""}{data.tris ? "" : " · solo libro"}</small>
       <details><summary>Riassunto del libro</summary>{data.punti.join("\n\n")}</details>
       {data.dove && <details><summary>Dove eravamo rimasti</summary>{data.dove}</details>}
       {data.sintesiSaga && <details><summary>La saga finora</summary>{data.sintesiSaga}</details>}
