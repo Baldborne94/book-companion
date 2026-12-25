@@ -2168,7 +2168,7 @@ const SCENE = [
       await esci.first().tap();
       await finche(async () => !(await aTuttoSchermo()), 5000, "«Esci» non fa uscire dallo schermo intero");
       await barre();
-      if (!(await p.getByRole("button", { name: /Schermo/ }).count())) throw new Error("usciti, il tasto «Schermo» non torna");
+      await finche(async () => p.getByRole("button", { name: /Schermo/ }).first().isVisible(), 5000, "usciti, il tasto «Schermo» non torna");
       // riaperta l'app, il libro riparte dal capitolo dell'indice
       await p.goto(`${URL_APP}?apri=libreria`);
       await p.getByText("Otto capitoli").first().tap();
@@ -5047,7 +5047,7 @@ const SCENE = [
       // il rapporto intero si copia (il pannello taglia le liste lunghe)
       await d.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: URL_APP });
       await d.p.getByRole("button", { name: "📋 Copia il rapporto" }).click();
-      await finche(async () => /senza file da nessuna parte \(1\):\n  - Perso/.test(await d.p.evaluate(() => navigator.clipboard.readText())), 5000, "il rapporto copiato non c'è");
+      await finche(async () => /senza file da nessuna parte \(1\):\r?\n  - Perso/.test(await d.p.evaluate(() => navigator.clipboard.readText())), 5000, "il rapporto copiato non c'è");
       // una riga si toglie: quel file resta dov'è
       await d.p.locator("li button", { hasText: "Kagurabachi 100" }).click();
       await d.p.getByRole("button", { name: "🗂 Riordina 1" }).click();
