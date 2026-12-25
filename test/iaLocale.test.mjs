@@ -25,4 +25,10 @@ export default async t => {
   t.eq("volume riaperto",protetto(tris,q,[v,b],()=>false).sintesiSaga,undefined);
   t.eq("solo mese corrente",totaleOpus([{data:"2026-11-30",micro:200},{data:"2026-12-01",micro:10},{data:"2026-12-02",micro:1}],"2026-12"),11);
   t.eq("limite non valido",await salvaLimiteOpus(-1).then(()=>false,()=>true),true);
+  const xp = path => richiesta(v,{documento,progresso:"/body/DocFragment[4]/body/"+path});
+  t.eq("prima sezione",richiesta(v,{documento,progresso:"/body/DocFragment[1]/body/p[2]"}).paragrafo,2);
+  t.eq("posizione precisa",xp("p[91]/span/text().3").paragrafo,91);
+  t.eq("paragrafo annidato ambiguo",xp("div/p[5]").paragrafo,undefined);
+  t.eq("primo paragrafo",xp("p[1]").paragrafo,undefined);
+  t.eq("nessun paragrafo futuro",protetto({...tris,richiesta:xp("p[91]")},xp("p[90]"),[v,b],()=>true),null);
 }

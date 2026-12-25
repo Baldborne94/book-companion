@@ -121,7 +121,9 @@ function M.ia(raw,doc)
     local ok,a=pcall(json.decode,raw)
     if not ok or type(a)~="table" or a.versione~=1 or type(a.richiesta)~="table" then return end
     local q=a.richiesta
-    if q.documento~=doc or type(q.prima)~="number" or q.prima<=1 or
+    if q.documento~=doc or type(q.prima)~="number" or q.prima<1 or
+       (q.paragrafo~=nil and (type(q.paragrafo)~="number" or q.paragrafo<1 or q.tipo~="epub")) or
+       (q.prima==1 and (not q.paragrafo or q.paragrafo<=1)) or
        type(a.punti)~="table" or type(a.volumi)~="table" or type(a.dove)~="string" then return end
     a.documento=doc
     a.id=q.id
@@ -132,7 +134,7 @@ function M.limite(ui,tipo)
     local d=ui.document
     if tipo=="epub" and ui.rolling and d.getPageXPointer and d.getCurrentPage then
         local xp=d:getPageXPointer(d:getCurrentPage())
-        return tonumber(tostring(xp):match("^/body/DocFragment%[(%d+)%]/body")), tonumber(tostring(xp):match("/body/p%[(%d+)%]"))
+        return tonumber(tostring(xp):match("^/body/DocFragment%[(%d+)%]/body")), tonumber(tostring(xp):match("^/body/DocFragment%[%d+%]/body/p%[(%d+)%]"))
     end
     if tipo=="pdf" and not ui.rolling then return ui.view and ui.view.state.page end
 end

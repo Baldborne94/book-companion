@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Kindle 2026.12.25.2 · aggiornamenti Opus su richiesta
+
+Posizione EPUB fino al paragrafo precedente, saga estesa oltre dieci volumi, aggiornamento dai tre riassunti salvati e dal solo testo nuovo. Escludere copie non verificate e posizioni future. Conferme e limite di costo restano attivi.
+
 ## Kindle 2026.12.25.1 · riepiloghi Opus
 
 Risposta JSON strutturata, storico Opus sul NAS e limite mensile comune ai libri. Controllo della posizione durante il caricamento e prove di cambio libro e ritorno indietro.

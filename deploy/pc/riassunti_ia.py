@@ -77,7 +77,39 @@ def pulisci(s):
     return "\n".join(r for r in righe if r)
 
 
-def leggi_epub(file, prima=None):
+class PosizioneAmbigua(ValueError):
+    pass
+
+
+def porzione(raw, start, stop):
+    # KOReader counts direct p siblings, not all descendants of body.
+    if "<!ENTITY" in raw:
+        raise PosizioneAmbigua()
+    try:
+        tree = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise PosizioneAmbigua() from exc
+    bodies = tree.findall("./{*}body")
+    if len(bodies) != 1:
+        raise PosizioneAmbigua()
+    children = list(bodies[0])
+    indices = [i for i, node in enumerate(children) if node.tag.split("}")[-1] == "p"]
+    if any(n is not None and (type(n) is not int or not 1 <= n <= len(indices)) for n in (start,stop)):
+        raise PosizioneAmbigua()
+    left = indices[start-1] if start else 0
+    right = indices[stop-1] if stop else len(children)
+    if left > right:
+        raise PosizioneAmbigua()
+    # Serialize only the selected siblings; strip namespaces for Testo.
+    parts = []
+    for node in children[left:right]:
+        for tag in node.iter():
+            tag.tag = tag.tag.split("}")[-1]
+        parts.append(ET.tostring(node, encoding="unicode", method="html"))
+    return "\n".join(parts)
+
+
+def leggi_epub(file, prima=None, *, paragrafo=None, dal=1, da_paragrafo=None):
     with zipfile.ZipFile(file) as z:
         def xml(nome):
             s = z.read(nome).decode("utf-8-sig", "replace")
@@ -95,7 +127,8 @@ def leggi_epub(file, prima=None):
         spine = pacchetto.findall(".//{*}itemref")
         if prima is not None and (not 1 <= prima <= len(spine) or any(v.get("idref") not in manifest or v.get("linear") == "no" for v in spine)):
             raise ValueError("Spina EPUB ambigua")
-        for v in spine if prima is None else spine[:prima-1]:
+        end = len(spine) if prima is None else prima-1+int(paragrafo is not None)
+        for number, v in enumerate(spine[dal-1:end], dal):
             href = manifest.get(v.get("idref"))
             if not href or v.get("linear") == "no":
                 continue
@@ -103,19 +136,22 @@ def leggi_epub(file, prima=None):
             if z.getinfo(nome).file_size > 4194304:
                 raise ValueError("Sezione troppo grande")
             p = Testo()
-            p.feed(z.read(nome).decode("utf-8-sig", "replace"))
+            raw = z.read(nome).decode("utf-8-sig", "replace")
+            start = da_paragrafo if number == dal else None
+            stop = paragrafo if number == prima else None
+            p.feed(porzione(raw, start, stop) if start or stop else raw)
             testo = pulisci("".join(p.parti))
             if testo:
                 capitoli.append(dict(titolo=p.titolo, testo=testo))
     return dict(titolo=titolo, lingua=lingua, capitoli=capitoli)
 
 
-def leggi_pdf(file, prima=None):
+def leggi_pdf(file, prima=None, *, dal=1):
     if prima is not None and prima <= 1:
         raise ValueError("Prima pagina")
     if not shutil.which("pdftotext"):
         raise SystemExit("Per i PDF serve pdftotext (Poppler). Gli EPUB funzionano senza.")
-    r = subprocess.run(["pdftotext", *(["-l", str(prima - 1)] if prima else []), "-enc", "UTF-8", str(file), "-"], check=True,
+    r = subprocess.run(["pdftotext", *(["-f", str(dal)] if dal > 1 else []), *(["-l", str(prima - 1)] if prima else []), "-enc", "UTF-8", str(file), "-"], check=True,
                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=300)
     pagine = r.stdout.decode("utf8", "ignore").split("\f")
     capitoli = [dict(titolo=f"p. {i + 1}", testo=pulisci(t)) for i, t in enumerate(pagine) if t.strip()]

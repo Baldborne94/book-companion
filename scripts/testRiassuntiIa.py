@@ -131,6 +131,54 @@ class Locale(unittest.TestCase):
             self.assertEqual(text,"OK" if expected==2 else None)
         self.assertIsNone(opus.generate("A","Test","English",lambda _:True,lambda *a:dict(input_tokens=500000))[1])
 
+    def test_incrementale(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            f = base/"test.epub"
+            epub(f,[("One","Old"),("Two","A</p><p>B</p><p>Forbidden"),("Three","Later")])
+            q = dict(id="c", documento="a"*32, tipo="epub", prima=2, paragrafo=3)
+            old = opus.package(dict(q, paragrafo=2), '{"book":"Before","resume":"Start","saga":"Story"}', [])
+            worker.salva(base/"opus-test.json",old)
+            def run(pos):
+                return opus.prepare(f,pos,old,[],[],base,base,worker)
+            cutoff, text, lang, inc = run(q)
+            self.assertTrue(inc)
+            self.assertEqual(cutoff,q)
+            self.assertEqual(json.loads(text)["CURRENT"],"B")
+            self.assertEqual(json.loads(text)["PREVIOUS"]["book"],"Before")
+            self.assertNotIn("Forbidden",text)
+            self.assertNotIn("Later",text)
+            self.assertFalse(opus.earlier(old,q,[{"id":"other"}],base,worker))
+            self.assertFalse(opus.earlier(old,dict(q,id="other"),[],base,worker))
+            self.assertFalse(run(dict(q,paragrafo=2))[3])
+            self.assertFalse(run(dict(q,prima=1))[3])
+            next_text = json.loads(run(dict(q,prima=3,paragrafo=2))[1])["CURRENT"]
+            self.assertIn("Later",next_text)
+            self.assertNotIn("Old",next_text)
+            cutoff, text, _, inc = run(dict(q,paragrafo=999))
+            self.assertFalse(inc)
+            self.assertNotIn("paragrafo",cutoff)
+            self.assertNotIn("Forbidden",text)
+            old["dove"]="Changed"
+            self.assertFalse(run(q)[3])
+
+    def test_saga_estesa(self):
+        for n in (10,11):
+            calls=[]
+            def post(path, body):
+                calls.append(body["system"])
+                return {"input_tokens":100}
+            answers=iter([True,False])
+            opus.generate("A","Test","Italian",lambda _:next(answers),post,volumes=[{}]*n,incremental=True)
+            self.assertEqual("700-900" in calls[0], n>10)
+            self.assertIn("PREVIOUS",calls[0])
+
+    def test_pdf_incrementale(self):
+        with patch.object(r.shutil,"which",return_value="pdftotext"), patch.object(r.subprocess,"run") as call:
+            call.return_value.stdout=b"New"
+            r.leggi_pdf(Path("test.pdf"),9,dal=5)
+            self.assertEqual(call.call_args.args[0][1:5],["-f","5","-l","8"])
+
     def test_budget(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
