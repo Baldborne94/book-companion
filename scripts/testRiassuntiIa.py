@@ -162,6 +162,30 @@ class Locale(unittest.TestCase):
             old["dove"]="Changed"
             self.assertFalse(run(q)[3])
 
+    def test_checks_confine(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            f = base/"test.epub"
+            epub(f,[("One","Anna warned Elena at Verona.</p><p>New</p><p>Anna Elena Forbidden")])
+            q = dict(id="c", documento="a"*32, tipo="epub", prima=1, paragrafo=3)
+            old = opus.package(dict(q, paragrafo=2), '{"book":"Anna Elena Verona","resume":"Start","saga":"Story"}', [])
+            worker.salva(base/"opus-test.json",old)
+            _, text, _, inc = opus.prepare(f,q,old,[],[],base,base,worker)
+            self.assertTrue(inc)
+            self.assertEqual(json.loads(text)["CHECKS"], ["One\nAnna warned Elena at Verona."])
+            self.assertEqual(json.loads(text)["CURRENT"], "New")
+            self.assertNotIn("Forbidden",text)
+
+    def test_checks_budget(self):
+        rows = [{"testo":"Anna Elena " * 450} for _ in range(20)]
+        rows.append({"testo":"Anna called it Verona."})
+        parts = opus.checks(rows,"Anna Elena")
+        self.assertEqual(len(parts),6)
+        self.assertIn("Anna called it Verona.", parts)
+        self.assertTrue(any(len(part) == 4500 for part in parts))
+        self.assertLessEqual(sum(map(len,parts)),27000)
+        self.assertEqual(opus.checks(rows,"Unknown"),[])
+
     def test_saga_estesa(self):
         for n in (10,11):
             calls=[]
@@ -172,6 +196,8 @@ class Locale(unittest.TestCase):
             opus.generate("A","Test","Italian",lambda _:next(answers),post,volumes=[{}]*n,incremental=True)
             self.assertEqual("700-900" in calls[0], n>10)
             self.assertIn("PREVIOUS",calls[0])
+            for term in ("decisive encounter", "intent and outcome", "scene location", "CHECKS"):
+                self.assertIn(term,calls[0])
 
     def test_pdf_incrementale(self):
         with patch.object(r.shutil,"which",return_value="pdftotext"), patch.object(r.subprocess,"run") as call:

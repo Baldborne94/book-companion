@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Kindle 2026.12.25.3 · Opus e contesto narrativo
+
+Libro, ripresa e saga distinguono intenti, conseguenze e luoghi. Per recuperare incontri decisivi il PC propone fino a sei estratti dalle pagine già riassunte, entro 27.000 caratteri. Sempre su richiesta e con doppia conferma. Titolo Libro esplicito sul Kindle.
+
 ## Kindle 2026.12.25.2 · aggiornamenti Opus su richiesta
 
 Posizione EPUB fino al paragrafo precedente, saga estesa oltre dieci volumi, aggiornamento dai tre riassunti salvati e dal solo testo nuovo. Escludere copie non verificate e posizioni future. Conferme e limite di costo restano attivi.

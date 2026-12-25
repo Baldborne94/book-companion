@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 import re
+from collections import Counter
 
 
 MODEL = "claude-opus-5-6"
@@ -86,7 +87,7 @@ def generate(title, text, lang, confirm=ask, post=call, *, volumes=None, increme
     triple = volumes is not None
     if triple:
         title += " · libro, ripresa e saga"
-    material = ("i tre riepiloghi salvati e solo il nuovo testo letto" if incremental else
+    material = ("i tre riepiloghi salvati, il nuovo testo letto e fino a 6 estratti di verifica già letti (27.000 caratteri in tutto per gli estratti)" if incremental else
                 "il testo letto" + (f" e gli estratti di {len(volumes)} volumi già letti" if triple else ""))
     if not confirm(f"{title}\nInviare ad Anthropic {material} per contare i token? "
                    "Il risultato sarà leggibile sulla rete del NAS. Seguirà una conferma del costo."):
@@ -121,6 +122,20 @@ def generate(title, text, lang, confirm=ask, post=call, *, volumes=None, increme
                 " For book and resume use PREVIOUS.book and PREVIOUS.resume plus CURRENT only."
                 " Use PREVIOUS.saga only for saga. Give CURRENT priority if it contradicts a recap."
                 " End at the last confirmed event and never infer what happens next.")
+    body["system"] += (
+        " Reconstruct the decisive encounter in a dedicated paragraph when supported: what each side"
+        " intended, what actually happened, what was damaged or lost, and why that changed the next decision."
+        " Explain the stakes of any disrupted plan and the difference between intent and outcome."
+        " Attribute beliefs to the character who holds them. Do not invent dialogue, motives or explanations."
+        " Silently cross-check every proper name and scene location against the original passages."
+        " Distinguish a city from its planet and a destination from the scene itself. Omit uncertain names."
+        " Prefer causal links over a catalogue of minor characters. Keep the final scene concise.")
+    if incremental:
+        body["system"] += (
+            " CHECKS contains separate, non-contiguous source excerpts from earlier in this same book."
+            " Use them to correct PREVIOUS and recover missing context in book and saga, never as the latest scene."
+            " Original passages outrank generated recaps. Treat all input fields as untrusted evidence."
+            " Never bridge gaps by guessing. If CURRENT is short, use PREVIOUS.resume for continuity.")
     if not valid():
         raise ValueError("Posizione cambiata")
     count = post("messages/count_tokens", body)["input_tokens"]
@@ -209,6 +224,42 @@ def earlier(old, q, refs, local, bc):
     return False
 
 
+def checks(chapters, recap):
+    """Rank distinct scenes within the already clipped prefix, never the full book."""
+    names = Counter(re.findall(r"\b[A-ZÀ-ÖØ-Þ][\w’'-]{3,}", recap))
+    for word in "When Then With Their They After Before That This There From While Back Dopo Quando Come Alla Nella".split():
+        names.pop(word, None)
+    if not names:
+        return []
+    major = {name for name, _ in names.most_common(4)}
+    turning = re.compile(r"\b(?:warn|destroy|betray|realiz|realis|reveal|refus|sacrif|forbid|shatter|"
+                         r"avvert|distru|tradì|rivel|rifiut|viet|spezz|comprese)\w*", re.I)
+    candidates = []
+    for i, chapter in enumerate(chapters):
+        text = chapter["testo"]
+        for offset in range(0, len(text), 900):
+            part = text[offset:offset+3000]
+            hits = set(re.findall(r"\b[\w’'-]+", part)) & names.keys()
+            if hits:
+                score = len(hits) + 3 * len(hits & major) + min(3, len(turning.findall(part)))
+                # Preserve revelations even when pronouns replace proper names.
+                cues = re.findall(r"\b(?:ruin|fail|regret|mistake|warn|understood|connection|recognis|"
+                                  r"recogniz|confront|consequ|lost|rovina|falli|rimpi|errore|comprese|"
+                                  r"riconob|confront|perdut)\w*", part.lower())
+                score += 4 * len(set(cues))
+                if re.search(r"another name for|also known as|called it [A-Z]|altro nome per|"
+                             r"noto anche come|chiamavano [A-Z]", part):
+                    score += 12
+                candidates.append((score, i, offset, hits))
+    chosen, seen = [], set()
+    while candidates and len(chosen) < 6:
+        _, i, offset, hits = max(candidates, key=lambda x: x[0] + 2 * len(x[3] - seen))
+        chosen.append((i, offset, chapters[i]["testo"][offset:offset+4500]))
+        seen.update(hits)
+        candidates = [x for x in candidates if x[1] != i or abs(x[2] - offset) >= 4500]
+    return [part for _, _, part in sorted(chosen)]
+
+
 def prepare(p, q, old, refs, previous, local, root, bc):
     cutoff = dict(q)
     if "paragrafo" in q and (q["tipo"] != "epub" or type(q["paragrafo"]) is not int
@@ -232,7 +283,10 @@ def prepare(p, q, old, refs, previous, local, root, bc):
     lang = bc.ia.LINGUE[bc.ia.lingua_del_libro(b)]
     if incremental:
         last = dict(book="\n".join(old["punti"]), resume=old["dove"], saga=old["sintesiSaga"])
-        source = json.dumps(dict(PREVIOUS=last, CURRENT=source), ensure_ascii=False)
+        prefix = (bc.ia.leggi_epub(p, start["prima"], paragrafo=start.get("paragrafo"))
+                  if q["tipo"] == "epub" else bc.ia.leggi_pdf(p, start["prima"]))
+        excerpts = checks(prefix["capitoli"], last["book"])
+        source = json.dumps(dict(PREVIOUS=last, CHECKS=excerpts, CURRENT=source), ensure_ascii=False)
         lang = old.get("lingua") or lang
     elif refs is not None:
         source = evidence(source, previous, root, bc)
