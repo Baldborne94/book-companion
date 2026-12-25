@@ -9,8 +9,12 @@ export function richiesta(v, r) {
       !/^[a-f0-9]{32}$/.test(v.documento)) return null;
   const tipo = v.percorso?.split(".").pop().toLowerCase();
   const prima = tipo === "epub" ? frammentoDi(r.progresso) : tipo === "pdf" ? paginaDa(r.progresso) : null;
-  if (!Number.isSafeInteger(prima) || prima <= 1 || prima > 100000) return null;
-  return { id: v.id, documento: v.documento, tipo, prima };
+  if (!Number.isSafeInteger(prima) || prima < 1 || prima > 100000) return null;
+  const m = tipo === "epub" && String(r.progresso).match(/^\/body\/DocFragment\[(\d+)\]\/body\/p\[(\d+)\](?:\/|$)/);
+  const paragrafo = Number(m?.[2]);
+  if (prima === 1 && !(Number.isSafeInteger(paragrafo) && paragrafo > 1)) return null;
+  return { id: v.id, documento: v.documento, tipo, prima,
+    ...(Number.isSafeInteger(paragrafo) && paragrafo > 1 ? {paragrafo} : {}) };
 }
 
 async function json(url) {
@@ -38,8 +42,7 @@ export async function accodaIA(righe, libri, lettura, stato, attesa) {
       localStorage.removeItem(key);
       continue;
     }
-    const paragrafo = Number(String(r.progresso).match(/\/body\/p\[(\d+)\]/)?.[1] || 0);
-    const meta = JSON.stringify({ ...q, paragrafo, lettura: lettura(v.id) });
+    const meta = JSON.stringify({ ...q, lettura: lettura(v.id), posizione: 3 });
     if (localStorage.getItem(key) === meta) continue;
     const res = await fetch(base + "ia-coda/" + q.documento + ".json", {
       method: "PUT", body: JSON.stringify(q), signal: AbortSignal.timeout(10000)
@@ -53,7 +56,8 @@ export function protetto(a, q, libri, letto) {
   const r = a?.richiesta;
   if (!q || !r || !Array.isArray(a.volumi) || !Number.isSafeInteger(q.prima) || !Number.isSafeInteger(r.prima) ||
       v?.stato !== "reading" || a?.versione !== 1 || r?.id !== q.id ||
-      r.documento !== q.documento || r.tipo !== q.tipo || !(r.prima > 1 && r.prima <= q.prima)) return null;
+      r.documento !== q.documento || r.tipo !== q.tipo || !(r.prima >= 1 && r.prima <= q.prima) ||
+      (r.prima === 1 && !(r.tipo === "epub" && r.paragrafo > 1))) return null;
   if (r.prima === q.prima && r.paragrafo && !(q.paragrafo >= r.paragrafo)) return null;
   const volumi = a.volumi.filter(p => libri.some(b => b.id === p.id && b.id !== v.id &&
     b.documento === p.documento && b.stato === "read" && letto(b.id) &&
@@ -66,11 +70,11 @@ export function protetto(a, q, libri, letto) {
 
 export async function chiediOpus(id, lettura) {
   const pos = JSON.parse(localStorage.getItem(chiave(id)));
-  if (!pos || pos.lettura !== lettura(id) || !/^[a-f0-9]{32}$/.test(pos.documento)) throw new Error();
-  const { documento, tipo, prima } = pos;
+  if (!pos || pos.id !== id || pos.posizione !== 3 || pos.lettura !== lettura(id) || !/^[a-f0-9]{32}$/.test(pos.documento)) throw new Error();
+  const { documento, tipo, prima, paragrafo } = pos;
   const nonce = crypto.randomUUID();
   const res = await fetch(base+"opus-coda/"+documento+".json", {
-    method:"PUT", body:JSON.stringify({ nonce, tris:true, q:{id,documento,tipo,prima} })
+    method:"PUT", body:JSON.stringify({ nonce, tris:true, q:{id,documento,tipo,prima,paragrafo} })
   });
   if (!res.ok) throw new Error();
   localStorage.setItem("bc.opus."+id, nonce);

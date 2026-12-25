@@ -1252,7 +1252,7 @@ end
 
 local function copertura(a)
     local q=a.richiesta
-    if q.paragrafo and q.paragrafo>1 then return "Sezione "..q.prima.." · fino al paragrafo "..(q.paragrafo-1) end
+    if q.paragrafo and q.paragrafo>1 then return "Sez. "..q.prima.." · fino al par. "..(q.paragrafo-1) end
     return (q.tipo=="epub" and "Fino alla sezione " or "Fino a pagina ")..(q.prima-1)
 end
 

@@ -211,6 +211,8 @@ def esegui(root, richiesta, cache, ai):
     if not DOC.fullmatch(doc):
         return
     q = leggi(richiesta)
+    if q.pop("paragrafo", None) and q.get("prima") == 1:
+        return  # La sintesi locale usa solo sezioni complete.
     limite = q["prima"]
     if q["documento"] != doc or type(limite) is not int or not 1 < limite <= 100000:
         raise ValueError("Posizione")
@@ -235,7 +237,9 @@ def esegui(root, richiesta, cache, ai):
 
     def pubblica():
         aggiornati = leggi(catalogo)["libri"]
-        if (leggi(richiesta) != q or v not in aggiornati or precedenti(aggiornati, v) != volumi):
+        aggiornata = leggi(richiesta)
+        aggiornata.pop("paragrafo", None)
+        if (aggiornata != q or v not in aggiornati or precedenti(aggiornati, v) != volumi):
             raise Pausa()
         dest.parent.mkdir(exist_ok=True)
         salva(dest, dati)

@@ -48,7 +48,7 @@ function Opus({ id }) {
     set(await statoOpus(id).catch(() => null) || (a ? "" : "Sincronizza la posizione prima di chiedere il riepilogo."));
   }
   async function chiedi() {
-    if (!window.confirm("Richiedere libro, ripresa e saga insieme? Opus userà le sezioni completate e alcuni estratti dei volumi già letti. Dovrai confermare sul PC l’invio del testo e poi il costo.")) return;
+    if (!window.confirm("Richiedere libro, ripresa e saga insieme? Quando possibile Opus aggiorna i testi salvati con la sola parte nuova. Altrimenti usa il testo già letto e gli estratti dei volumi precedenti. Dovrai confermare sul PC l’invio del testo e poi il costo.")) return;
     lock(true);
     try {
       await chiediOpus(id, getLetturaAt);
@@ -58,7 +58,10 @@ function Opus({ id }) {
   }
   return <details onToggle={e => { if (e.currentTarget.open) aggiorna(); else show(null); }}>
     <summary style={{cursor:"pointer",paddingBlock:10}}>Riassunti · Claude Opus 5.6</summary>
-    {data && <div style={{whiteSpace:"pre-line"}}><small>Fino a {data.richiesta.tipo === "epub" ? "sezione" : "pagina"} {data.richiesta.prima - 1}{data.tris ? "" : " · solo libro"}</small>
+    {data && <div style={{whiteSpace:"pre-line"}}><small>{data.richiesta.paragrafo
+        ? `Sezione ${data.richiesta.prima} · fino al paragrafo ${data.richiesta.paragrafo - 1}`
+        : `Fino a ${data.richiesta.tipo === "epub" ? "sezione" : "pagina"} ${data.richiesta.prima - 1}`}
+        {data.incrementale ? " · aggiornamento incrementale" : ""}{data.tris ? "" : " · solo libro"}</small>
       <details><summary>Riassunto del libro</summary>{data.punti.join("\n\n")}</details>
       {data.dove && <details><summary>Dove eravamo rimasti</summary>{data.dove}</details>}
       {data.sintesiSaga && <details><summary>La saga finora</summary>{data.sintesiSaga}</details>}
