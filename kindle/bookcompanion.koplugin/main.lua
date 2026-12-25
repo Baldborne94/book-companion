@@ -1253,7 +1253,7 @@ end
 local function copertura(a)
     local q=a.richiesta
     if q.paragrafo and q.paragrafo>1 then return "Sez. "..q.prima.." · fino al par. "..(q.paragrafo-1) end
-    return (q.tipo=="epub" and "Fino alla sezione " or "Fino a pagina ")..(q.prima-1)
+    return (q.tipo=="epub" and "Fino alla sezione " or "Fino a pagina ")..(q.prima-1)..((a.tavole or 0)>0 and " · campione" or "")
 end
 
 function BookCompanion:leggiParteBC(parte,metodo)

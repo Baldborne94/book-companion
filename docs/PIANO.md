@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Kindle 2026.12.25.4 · incontri e tavole
+
+Opus su richiesta. Reazioni e conseguenze sostenute da indizi, anche nelle scene silenziose. Per i CBZ e i PDF senza testo, campioni visivi con conferma esplicita e limite alla pagina precedente. Niente lettura delle tavole da parte di Ollama.
+
 ## Kindle 2026.12.25.3 · Opus e contesto narrativo
 
 Libro, ripresa e saga distinguono intenti, conseguenze e luoghi. Per recuperare incontri decisivi il PC propone fino a sei estratti dalle pagine già riassunte, entro 27.000 caratteri. Sempre su richiesta e con doppia conferma. Titolo Libro esplicito sul Kindle.

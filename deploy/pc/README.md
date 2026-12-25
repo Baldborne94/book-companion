@@ -4,6 +4,10 @@
 
 ## Opus 5.6 su richiesta
 
+Per le scene decisive il riassunto distingue reazioni osservabili, interpretazioni e conseguenze. Nessuna generazione automatica. Per CBZ e PDF senza testo, il PC prepara fino a 36 immagini del volume corrente, escludendo la pagina aperta e le successive. Delle ultime sei opere precedenti segnate come lette nella stessa serie può includere quattro immagini ciascuna. Le immagini campionate possono omettere scene. Il primo avviso sul PC indica il numero di immagini prima di qualsiasi invio ad Anthropic, incluso il conteggio dei token. Il secondo autorizza la spesa.
+
+Il lettore di tavole richiede Pillow e PyMuPDF, installati da installa-locale.ps1. Per un CBR o un CBZ con ordine ambiguo usa la copia CBZ numerata preparata per il Kindle e sincronizza il libro aperto. I PDF con testo usano il percorso testuale. I risultati già salvati restano disponibili.
+
 In **Costi e limite mensile · Opus** la scheda del libro mostra lo storico delle nuove richieste e il limite dei riepiloghi per tutti i libri. Il valore iniziale è 5 USD per mese di calendario del PC. Imposta 0 per sospendere le nuove generazioni. Il limite si applica al programma sul PC, separatamente dagli altri utilizzi della chiave. Mantieni un solo PC incaricato della coda.
 
 Il PC registra una riserva in `_Kindle/opus/storico.json` prima della generazione. Se riceve i consumi la sostituisce con una stima dai token, imposte escluse. Senza risposta conserva la riserva per il mese. Le impostazioni sono in `_Kindle/opus/limite.json`. Le risposte complete vengono conservate anche sul PC per facilitare il recupero. Non cancellare lo storico per evitare di azzerare il conteggio.

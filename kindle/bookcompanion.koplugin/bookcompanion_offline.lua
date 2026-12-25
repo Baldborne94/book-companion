@@ -136,7 +136,7 @@ function M.limite(ui,tipo)
         local xp=d:getPageXPointer(d:getCurrentPage())
         return tonumber(tostring(xp):match("^/body/DocFragment%[(%d+)%]/body")), tonumber(tostring(xp):match("^/body/DocFragment%[%d+%]/body/p%[(%d+)%]"))
     end
-    if tipo=="pdf" and not ui.rolling then return ui.view and ui.view.state.page end
+    if (tipo=="pdf" or tipo=="cbz") and not ui.rolling then return ui.view and ui.view.state.page end
 end
 
 return M

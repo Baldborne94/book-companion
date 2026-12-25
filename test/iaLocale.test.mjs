@@ -6,6 +6,10 @@ export default async t => {
   t.eq("frammento escluso",q.prima,4);
   t.eq("no percentuale",richiesta(v,{documento,progresso:"70%"}),null);
   t.eq("PDF",richiesta({...v,percorso:"file.pdf"},{documento,progresso:"6"}).prima,6);
+  const comic = progresso => richiesta({...v,percorso:"file.cbz"},{documento,progresso});
+  t.eq("CBZ pagina esclusa",comic("6").prima,6);
+  for (const pos of ["1","0","70%","2.5","2e2"]) t.eq("CBZ posizione incerta "+pos,comic(pos),null);
+  t.eq("CBZ oltre la posizione",protetto({versione:1,richiesta:comic("7"),volumi:[]},comic("6"),[v],()=>true),null);
   const b = {...v, id:"b", stato:"read", ordine:1, documento:"b".repeat(32)};
   const a = { versione:1, richiesta:q, volumi:[b] };
   t.eq("saga valida",protetto({...a,sintesiSaga:"OK"},q,[v,b],()=>true).sintesiSaga,"OK");

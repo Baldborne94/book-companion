@@ -118,12 +118,13 @@ def salva(p, valore):
 
 
 def sorgente(root, v):
-    pref = "/libri/book-companion/Libri/"
+    pref = "/libri/book-companion/"
     nome = unquote(v["percorso"])
     if not nome.startswith(pref):
         raise ValueError("Percorso")
-    p = (root / "Libri" / nome[len(pref):]).resolve()
-    if not p.is_relative_to(root.resolve() / "Libri") or p.suffix.lower() not in (".pdf", ".epub"):
+    p = (root / nome[len(pref):]).resolve()
+    folders = ("Manga", "Fumetti", "_Kindle/fumetti") if p.suffix.lower() == ".cbz" else ("Libri",)
+    if not any(p.is_relative_to(root.resolve() / folder) for folder in folders) or p.suffix.lower() not in (".pdf", ".epub", ".cbz"):
         raise ValueError("Libro")
     if p.stat().st_size != v["peso"]:
         raise ValueError("Edizione")
@@ -224,7 +225,7 @@ def esegui(root, richiesta, cache, ai):
     v = corrente[0]
     if v["id"] != q["id"] or not v["percorso"].lower().endswith("." + q["tipo"]) or q["tipo"] not in ("epub", "pdf"):
         return
-    volumi = precedenti(libri, v)
+    volumi = [b for b in precedenti(libri, v) if not b["percorso"].lower().endswith(".cbz")]
     dest = root / "_Kindle/ia" / richiesta.name
     firma = [[b["id"], b["documento"], b["ordine"]] for b in volumi]
     if dest.exists():
@@ -239,7 +240,8 @@ def esegui(root, richiesta, cache, ai):
         aggiornati = leggi(catalogo)["libri"]
         aggiornata = leggi(richiesta)
         aggiornata.pop("paragrafo", None)
-        if (aggiornata != q or v not in aggiornati or precedenti(aggiornati, v) != volumi):
+        if (aggiornata != q or v not in aggiornati or
+                [b for b in precedenti(aggiornati, v) if not b["percorso"].lower().endswith(".cbz")] != volumi):
             raise Pausa()
         dest.parent.mkdir(exist_ok=True)
         salva(dest, dati)
