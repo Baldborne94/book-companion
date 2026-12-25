@@ -89,6 +89,13 @@ bc:leggiParteBC("recente","auto")
 assert(ultimo.text=="Ripresa Opus")
 bc:leggiParteBC(true,"auto")
 assert(ultimo.text=="Saga Opus")
+bc.documento=function()return string.rep("b",32) end
+assert(not bc:datiIA(true))
+bc.documento=function()return id end
+doc.getPageXPointer=function()return "/body/DocFragment[4]/body/p[1]" end
+assert(not bc:datiIA(true))
+doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[3]" end
+assert(bc:datiIA(true))
 primo.stato="reading"
 bc:leggiParteBC(true,"opus")
 assert(not ultimo.text:find("Saga Opus"))

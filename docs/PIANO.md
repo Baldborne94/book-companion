@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Kindle 2026.12.25.1 · riepiloghi Opus
+
+Risposta JSON strutturata, storico Opus sul NAS e limite mensile comune ai libri. Controllo della posizione durante il caricamento e prove di cambio libro e ritorno indietro.
+
 ## Kindle 2026.12.24.4 · Opus su richiesta
 
 Una sola generazione per libro, ripresa e saga. Doppia conferma sul PC, lettura dal NAS e copia offline sul Kindle. Le verifiche coprono il cambio di posizione o di volumi, le richieste duplicate e le copie precedenti.

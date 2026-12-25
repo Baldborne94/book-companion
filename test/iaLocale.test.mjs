@@ -1,4 +1,4 @@
-import { richiesta, protetto } from "../src/lib/iaLocale.js";
+import { richiesta, protetto, totaleOpus, salvaLimiteOpus } from "../src/lib/iaLocale.js";
 export default async t => {
   const documento = "a".repeat(32);
   const v = { id:"x", stato:"reading", documento, ordine:2, saga:"S", serie:"T", percorso:"file.epub" };
@@ -18,4 +18,11 @@ export default async t => {
   t.eq("paragrafo precedente",protetto(preciso,{...q,paragrafo:112},[v,b],()=>true),null);
   t.c("paragrafo raggiunto",!!protetto(preciso,{...q,paragrafo:113},[v,b],()=>true));
   t.eq("altra edizione",protetto(a,{...q,documento:"x"},[v,b],()=>true),null);
+  const tris = {...a,tris:true, punti:["book"],dove:"resume",sintesiSaga:"saga"};
+  t.eq("cambio libro",protetto(tris,{...q,id:"y"},[{...v,id:"y"},b],()=>true),null);
+  t.eq("nessun testo oltre il limite",protetto(tris,{...q,prima:2},[v,b],()=>true),null);
+  t.eq("ritorno al limite",protetto(tris,q,[v,b],()=>true).dove,"resume");
+  t.eq("volume riaperto",protetto(tris,q,[v,b],()=>false).sintesiSaga,undefined);
+  t.eq("solo mese corrente",totaleOpus([{data:"2026-11-30",micro:200},{data:"2026-12-01",micro:10},{data:"2026-12-02",micro:1}],"2026-12"),11);
+  t.eq("limite non valido",await salvaLimiteOpus(-1).then(()=>false,()=>true),true);
 }

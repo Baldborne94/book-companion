@@ -51,7 +51,8 @@ export async function accodaIA(righe, libri, lettura, stato, attesa) {
 export function protetto(a, q, libri, letto) {
   const v = libri.find(b => b.id === q.id && b.documento === q.documento);
   const r = a?.richiesta;
-  if (v?.stato !== "reading" || a?.versione !== 1 || r?.id !== q.id ||
+  if (!q || !r || !Array.isArray(a.volumi) || !Number.isSafeInteger(q.prima) || !Number.isSafeInteger(r.prima) ||
+      v?.stato !== "reading" || a?.versione !== 1 || r?.id !== q.id ||
       r.documento !== q.documento || r.tipo !== q.tipo || !(r.prima > 1 && r.prima <= q.prima)) return null;
   if (r.prima === q.prima && r.paragrafo && !(q.paragrafo >= r.paragrafo)) return null;
   const volumi = a.volumi.filter(p => libri.some(b => b.id === p.id && b.id !== v.id &&
@@ -86,6 +87,30 @@ export async function caricaIA(id, lettura, stato, opus=false) {
   const q = JSON.parse(localStorage.getItem(chiave(id)));
   if (!q || q.id !== id || !/^[a-f0-9]{32}$/.test(q.documento) || q.lettura !== lettura(id)) return null;
   const [a, s] = await Promise.all([json(base+(opus ? "opus/" : "ia/")+q.documento+".json"), json(base+"bookcompanion.json")]);
-  if (lettura(id) !== q.lettura || stato(id) !== "reading") return null;
+  if (JSON.stringify(q) !== localStorage.getItem(chiave(id)) || lettura(id) !== q.lettura || stato(id) !== "reading") return null;
   return protetto(a, q, s.libri, k => stato(k) === "read");
+}
+
+export async function costiOpus() {
+  async function carica(nome, iniziale) {
+    const res = await fetch(base+"opus/"+nome+".json", {cache:"no-store", signal:AbortSignal.timeout(10000)});
+    if (res.status === 404) return iniziale;
+    if (!res.ok) throw new Error();
+    return res.json();
+  }
+  const [righe, {centesimi}] = await Promise.all([carica("storico", []), carica("limite", {centesimi:500})]);
+  if (!Array.isArray(righe) || !Number.isInteger(centesimi)) throw new Error();
+  return {righe, centesimi};
+}
+
+export function totaleOpus(righe, mese) {
+  return righe.filter(r => r.data.startsWith(mese)).reduce((s,r) => s+r.micro,0);
+}
+
+export async function salvaLimiteOpus(centesimi) {
+  if (!Number.isInteger(centesimi) || centesimi < 0 || centesimi > 100000) throw new Error();
+  const res = await fetch(base+"opus/limite.json", {
+    method:"PUT", body:JSON.stringify({centesimi}), signal:AbortSignal.timeout(10000)
+  });
+  if (!res.ok) throw new Error();
 }

@@ -131,6 +131,52 @@ class Locale(unittest.TestCase):
             self.assertEqual(text,"OK" if expected==2 else None)
         self.assertIsNone(opus.generate("A","Test","English",lambda _:True,lambda *a:dict(input_tokens=500000))[1])
 
+    def test_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            b = opus.Budget(folder,worker,"id","Book")
+            worker.salva(b.config,dict(centesimi=0))
+            with self.assertRaises(opus.BudgetError):
+                opus.generate("A","Test","English",lambda _:self.fail(),budget=b)
+            worker.salva(b.config,dict(centesimi=10))
+            worker.salva(b.history,[dict(id="old",data="2000-01-01",micro=5000000)])
+            self.assertEqual(b.check(100000),100000)
+            with self.assertRaises(opus.BudgetError):
+                b.check(100001)
+            b.check(100000,True)
+            with self.assertRaises(opus.BudgetError):
+                b.check(1)
+            b.settle(dict(usage=dict(input_tokens=500,output_tokens=200)))
+            self.assertEqual(b.check(1),94000)
+            with self.assertRaises(opus.BudgetError):
+                b.check(1,True)
+            worker.salva(b.config,dict(centesimi=-1))
+            with self.assertRaises(opus.BudgetError):
+                b.check(1)
+
+    def test_budget_errore(self):
+        with tempfile.TemporaryDirectory() as d:
+            b = opus.Budget(Path(d),worker,"test","A")
+            def post(path, body):
+                if path.endswith("count_tokens"):
+                    return {"input_tokens":1000}
+                self.assertEqual(body["output_config"]["format"]["type"],"json_schema")
+                raise TimeoutError()
+            with self.assertRaises(TimeoutError):
+                opus.generate("A","Test","English",lambda _:True,post,volumes=[],budget=b)
+            self.assertEqual(worker.leggi(b.history)[0]["micro"],108000)
+
+    def test_budget_modificato(self):
+        with tempfile.TemporaryDirectory() as d:
+            b = opus.Budget(Path(d),worker,"test","A")
+            def conferma(msg):
+                if "USD" in msg:
+                    worker.salva(b.config,dict(centesimi=0))
+                return True
+            with self.assertRaises(opus.BudgetError):
+                opus.generate("A","Test","English",conferma,lambda *_:dict(input_tokens=10),budget=b)
+            self.assertFalse(b.history.exists())
+
     def test_tris(self):
         calls = []
         def post(path, body):
