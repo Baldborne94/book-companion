@@ -4,6 +4,10 @@
 
 ## Opus 5.6 su richiesta
 
+In **Costi e limite mensile · Opus** la scheda del libro mostra lo storico delle nuove richieste e il limite dei riepiloghi per tutti i libri. Il valore iniziale è 5 USD per mese di calendario del PC. Imposta 0 per sospendere le nuove generazioni. Il limite si applica al programma sul PC, separatamente dagli altri utilizzi della chiave. Mantieni un solo PC incaricato della coda.
+
+Il PC registra una riserva in `_Kindle/opus/storico.json` prima della generazione. Se riceve i consumi la sostituisce con una stima dai token, imposte escluse. Senza risposta conserva la riserva per il mese. Le impostazioni sono in `_Kindle/opus/limite.json`. Le risposte complete vengono conservate anche sul PC per facilitare il recupero. Non cancellare lo storico per evitare di azzerare il conteggio.
+
 Nella scheda del libro sul NAS apri **Riassunti · Claude Opus 5.6**. Leggere il risultato salvato non chiama Anthropic. Per un nuovo riepilogo sincronizza prima la posizione e scegli **Richiedi i tre riassunti**. Lascia attivo il PC Windows con ANTHROPIC_API_KEY configurata. Il servizio controlla le richieste ogni minuto mentre il PC è attivo.
 
 La prima conferma sul PC autorizza il trasferimento ad Anthropic del testo delle sezioni completate e di estratti (massimo 8.000 caratteri per volume) dei libri precedenti della stessa serie segnati come letti per il conteggio. La seconda autorizza una generazione a pagamento. Il servizio esclude la sezione o pagina corrente, rifiuta stime superiori a 1,50 USD prima delle imposte e non ripete automaticamente richieste fallite. Le tariffe in opus_bc.py sono statiche. Questa spesa è separata dai contatori dell’Oracolo.

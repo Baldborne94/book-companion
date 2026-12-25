@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { caricaIA, chiediOpus, statoOpus, sulServerLocale } from "../lib/iaLocale.js";
+import { costiOpus, salvaLimiteOpus, totaleOpus, caricaIA, chiediOpus, statoOpus, sulServerLocale } from "../lib/iaLocale.js";
 import { getLetturaAt, getStatus } from "../lib/library.js";
 
 export default function RiepilogoLocale({ book }) {
@@ -14,7 +14,8 @@ export default function RiepilogoLocale({ book }) {
     set("In attesa di un punto sincronizzato e del PC inattivo. Il PC sospende il lavoro mentre giochi.");
   }
   return <>
-    <Opus id={book.id} />
+    <Opus key={getLetturaAt(book.id)} id={book.id} />
+    <CostiOpus />
     <details onToggle={e => e.currentTarget.open ? aggiorna() : set(null)}>
     <summary style={{ cursor: "pointer", paddingBlock: 10 }}>Eventi principali · IA locale</summary>
     <div aria-live="polite">
@@ -65,5 +66,53 @@ function Opus({ id }) {
     <p role="status">{msg}</p>
     <button type="button" onClick={aggiorna}>Leggi dal NAS · gratis</button>
     <button type="button" disabled={busy} onClick={chiedi}>Richiedi i tre riassunti · a pagamento</button>
+  </details>;
+}
+
+const dollari = micro => (micro / 1e6).toLocaleString("it-IT", {minimumFractionDigits:2,maximumFractionDigits:4})+" USD";
+
+function CostiOpus() {
+  const [dati, set] = useState(null);
+  const [limite, cambia] = useState("");
+  const [msg, scrivi] = useState("");
+  const [busy, blocca] = useState(false);
+  const ora = new Date();
+  const mese = ora.getFullYear()+"-"+String(ora.getMonth()+1).padStart(2,"0");
+  async function aggiorna(salva=false) {
+    blocca(true);
+    scrivi("");
+    try {
+      if (salva) {
+        if (!/^\d+(?:[.,]\d{1,2})?$/.test(limite)) return scrivi("Inserisci da 0 a 1.000 USD con al massimo due decimali.");
+        const cents = Math.round(Number(limite.replace(",","."))*100);
+        if (cents>100000) return scrivi("Il limite massimo è 1.000 USD.");
+        await salvaLimiteOpus(cents);
+      }
+      const d = await costiOpus();
+      set(d);
+      cambia((d.centesimi/100).toFixed(2));
+      if (salva) scrivi("Limite salvato sul NAS.");
+    } catch { set(null); scrivi("Controlla la connessione al NAS e riprova."); }
+    finally { blocca(false); }
+  }
+  return <details onToggle={e => { if (e.currentTarget.open) aggiorna(); }}>
+    <summary style={{cursor:"pointer",paddingBlock:10}}>Costi e limite mensile · Opus</summary>
+    {dati && <>
+      <p>Questo mese, incluse le riserve · {dollari(totaleOpus(dati.righe,mese))} su {dollari(dati.centesimi*10000)}</p>
+      <label>Limite mensile in USD per tutti i libri
+        <input inputMode="decimal" value={limite} onChange={e => cambia(e.target.value)} disabled={busy} style={{width:"7em",padding:8,margin:8}}/>
+      </label>
+      <button type="button" disabled={busy} onClick={() => aggiorna(true)}>Salva limite</button>
+      <p>0 blocca le nuove generazioni. Le copie salvate restano gratuite. Costi stimati dai token, imposte escluse. Le richieste senza conferma dei consumi impegnano il budget per prudenza.</p>
+      <details><summary>Storico dei riassunti Opus</summary>
+        {!dati.righe.length && <p>Nessuna richiesta registrata.</p>}
+        {[...dati.righe].reverse().map(r => <p key={r.id}>
+          {new Date(r.data).toLocaleString("it-IT")} · {r.titolo} · {dollari(r.micro)}
+          <br/>{r.stato==="calcolato" ? r.ingresso+" token in ingresso · "+r.uscita+" in uscita" : "Riserva · costo da verificare"}
+        </p>)}
+      </details>
+    </>}
+    <p role="status">{msg}</p>
+    <button type="button" disabled={busy} onClick={() => aggiorna()}>Aggiorna storico</button>
   </details>;
 }
