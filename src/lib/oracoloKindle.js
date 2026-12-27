@@ -184,3 +184,20 @@ async function trasferisci(id, stato, conferma) {
   if (n === voci.length) conferma();
   return "Schede sul NAS: "+n+" di "+voci.length+". Le schede non verificabili restano sul dispositivo.";
 }
+
+export async function dalKindle(id, nome, segno) {
+  if (!sulServerLocale()) return null;
+  const blob = await getFile(id);
+  if (!blob) throw Error();
+  const doc = await improntaDelFile(blob);
+  const a = await leggi(base+"oracolo-"+doc+".json");
+  if (!a) return null;
+  if (a.id !== id || a.documento !== doc || a.versione !== 1) throw Error();
+  const normal = s => s.normalize().toLowerCase().replace(/’/g,"'").replace(/\s+/g," ").replace(/^[ .,!?;:«»"]+|[ .,!?;:«»"]+$/g,"");
+  const c = a.schede.find(v => v.azione === "chi" && normal(v.nome) === normal(nome));
+  if (!c) return null;
+  const qui = dopo(segno,c.tipo);
+  if (!qui || !Number.isInteger(c.prima) || c.prima < 2 || qui-1 < c.prima ||
+      c.volumi?.length !== 0 || typeof c.testo !== "string") return {error:"posizioneKindle"};
+  return {answer:c.testo};
+}

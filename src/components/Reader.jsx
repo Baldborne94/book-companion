@@ -2224,7 +2224,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     if (!vivo() || !finito) return;
     // in cache solo le risposte: un errore di rete non deve restare
     // appiccicato alla parola per tutta la lettura
-    if (finito.answer) {
+    if (finito.answer && !finito.diretta) {
       const voce = { dato: finito, segno: segnoOra(), tocco };
       chiCache.current.set(chiave, voce);
       if (chiCache.current.size > MAX_SCHEDE) {

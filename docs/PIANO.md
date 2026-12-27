@@ -254,3 +254,7 @@ I fumetti (CBZ e CBR, manga compresi): `lib/fumetto.js` e `components/ComicReade
 Lexicanum sul dispositivo per i libri del 40K (`lib/lexicanum.js`, `components/VoceLore.jsx`): voci senza rete nella scheda del dizionario, paragrafi velati per fonte. Dopo, se il lettore li vuole: i nomi del 40K segnati nel testo come il glossario del Mondo Disco, l'elenco dei personaggi incontrati fin dove sei, il capitolo delle fonti («Chapter 9») per non velare quel che di questo libro hai già letto, il wiki di Fandom come seconda fonte.
 
 Wiktionary inglese sul dispositivo (`lib/wiktionaryOffline.js`, costruito dalla CI da kaikki.org): i significati in inglese, con esempi d'uso, senza rete, accanto alla resa italiana di WordNet.
+
+### 27 dicembre 2026 · Oracolo diretto su KOReader
+
+Implementato per EPUB e PDF testuali. Chi è e Spiega riusano le risposte per edizione, azione e selezione. Genera crea libro, ripresa e saga al limite di lettura verificato. Solo su tocco, PC e NAS online, massimo 5 USD mensili sul registro Opus del PC. Le chiamate autonome della PWA hanno contabilità separata. In attesa della prova reale su Kindle.

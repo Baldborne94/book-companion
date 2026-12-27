@@ -583,6 +583,13 @@ const etichette = (tappe) => {
 export async function schedaChiE({ nome, book, libri, statusOf, cfiOf, vivo, passo }) {
   const tappe = frontiera(book, libri, { statusOf, cfiOf });
   passo({ nome, fase: "nomi", tappe });
+  if (globalThis.location?.hostname?.endsWith(".ts.net")) {
+    const { dalKindle } = await import("./oracoloKindle.js");
+    const diretta = await dalKindle(book.id, nome, cfiOf(book.id)).catch(() => ({error:"rete"}));
+    if (!vivo()) return null;
+    if (diretta) return { nome, fase:diretta.answer ? "fatto" : "errore", tappe:tappe.slice(-1),
+      diretta:true, alias:[], passaggi:[], ...diretta };
+  }
   // prima gli ALTRI nomi: nel libro la stessa persona e' anche il suo cognome
   // e il suo soprannome, e cercando solo la parola toccata meta' della sua
   // storia non verrebbe raccolta

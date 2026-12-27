@@ -147,7 +147,8 @@ function M.schede(raw,doc)
 end
 
 -- Nessun nome, neppure nel menu, prima del controllo della posizione viva.
-function M.consultabili(a,ind,ui,selezione)
+function M.nome(s) return (s:lower():gsub("’", "'"):gsub("%s+", " "):gsub("^[%s%p]+",""):gsub("[%s%p]+$","")) end
+function M.consultabili(a,ind,ui,selezione,azione)
     local v=a and ind and ind.perDocumento[a.documento]
     local elenco={}
     if not v or v.id~=a.id or v.documento~=a.documento then return elenco end
@@ -170,7 +171,7 @@ function M.consultabili(a,ind,ui,selezione)
             and fine>=1 and fine%1==0 and par>fine
     end
     for _,c in ipairs(a.schede) do
-        if type(c)=="table" and c.tipo==tipo and type(c.prima)=="number" and
+        if type(c)=="table" and (c.azione or "chi")==(azione or "chi") and c.tipo==tipo and type(c.prima)=="number" and
            c.prima>=2 and c.prima%1==0 and letto(c) and type(c.volumi)=="table" and
            type(c.nome)=="string" and type(c.testo)=="string" then
             local sicura=true
@@ -184,7 +185,7 @@ function M.consultabili(a,ind,ui,selezione)
             if sicura and totale==#c.volumi then
                 local copia={id=a.id,documento=a.documento,volumi=c.volumi}
                 if M.filtra(copia,ind) and #copia.volumi==totale then
-                    local nome=c.nome:lower()
+                    local nome=M.nome(c.nome)
                     if not elenco[nome] or elenco[nome].prima<=c.prima then elenco[nome]=c end
                 end
             end

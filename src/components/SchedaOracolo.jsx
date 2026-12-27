@@ -143,6 +143,7 @@ export default function SchedaOracolo({ scheda, attese, vuoto, onRiprova }) {
     );
   }
   if (fase === "errore") {
+    if (scheda.error === "posizioneKindle") return <p>Scheda Kindle salvata. Per evitare anticipazioni sarà visibile dalla sezione o pagina successiva alle fonti. Nessun addebito.</p>;
     // IL TETTO FINITO NON E' UN GUASTO: e' la tua decisione che funziona, e
     // si racconta coi numeri veri invece che con «l'Oracolo non ha risposto»
     if (scheda.error === "tetto") {

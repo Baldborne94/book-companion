@@ -938,7 +938,7 @@ function BookCompanion:pacchettoBC()
     if s then return Offline.filtra(a,Scaffale.indice(s)) end
 end
 
-function BookCompanion:scaricaOfflineBC(manuale)
+function BookCompanion:scaricaOfflineBC(manuale,dopo)
     local doc=self:documento()
     local cred=self:credenziali()
     local function esito(t)
@@ -951,13 +951,15 @@ function BookCompanion:scaricaOfflineBC(manuale)
     local file=fileBC(doc)
     local prima=ultimoBC(file)
     local pid=ffiutil.runInSubProcess(function()
-        local stato,schede=prendi(cred.server.."/libri/book-companion/_Kindle/schede-"..doc..".json")
+        for prefisso,ext in pairs({schede=".schede",oracolo=".dirette"}) do
+        local stato,schede=prendi(cred.server.."/libri/book-companion/_Kindle/"..prefisso.."-"..doc..".json")
         if stato==200 and Offline.schede(schede,doc) then
-            local out=io.open(file..".schede.part","wb")
+            local out=io.open(file..ext..".part","wb")
             if out then
                 local scritto=out:write(schede)
-                if out:close() and scritto then os.rename(file..".schede.part",file..".schede") end
+                if out:close() and scritto then os.rename(file..ext..".part",file..ext) end
             end
+        end
         end
         for _,tipo in ipairs({"opus","ia"}) do
         local status, raw=prendi(cred.server.."/libri/book-companion/_Kindle/"..tipo.."/"..doc..".json")
@@ -983,6 +985,7 @@ function BookCompanion:scaricaOfflineBC(manuale)
         if not ffiutil.isSubProcessDone(pid) then return UIManager:scheduleIn(2,pronto) end
         self.offlineInCorso=nil
         if not manuale or self:documento()~=doc then return end
+        if dopo then return dopo() end
         local ora=ultimoBC(file)
         if ora and ora~=prima then
             esito(os.date("Contenuti scaricati · %d/%m %H:%M",ora))
@@ -1247,16 +1250,83 @@ function BookCompanion:interoBC(doc, pagina, modalita, termine)
     UIManager:scheduleIn(0.1,avanti)
 end
 
-function BookCompanion:oracoloBC(termine,selezione)
+function BookCompanion:richiediIA(tipo,nome,selezione)
+    local doc=self:documento()
+    if not Offline.valido(doc) then return avviso("Edizione non riconosciuta.") end
+    if self.inAttesaIA then return avviso("Richiesta già in corso.") end
+    local cred=self:credenziali()
+    if not cred or not NetworkMgr:isConnected() then
+        return avviso("Nessuna risposta salvata qui. Per crearla attiva Wi-Fi e sincronizzazione.")
+    end
+    local d=self.ui.document
+    local formato=tostring(d.file):lower():match("%.([a-z]+)$")
+    if formato~="epub" and formato~="pdf" then return avviso("Serve un EPUB o PDF.") end
+    local prima,par=Offline.limite(self.ui,formato)
+    if not prima then return avviso("Posizione non verificabile.") end
+    if formato=="epub" and type(selezione)=="string" and d.getPageFromXPointer then
+        local ok,page=pcall(d.getPageFromXPointer,d,selezione)
+        local f,p=selezione:match("^/body/DocFragment%[(%d+)%]/body/p%[(%d+)%]")
+        if ok and page==d:getCurrentPage() and tonumber(f)==prima then par=tonumber(p) or par end
+    end
+    local json=require("rapidjson")
+    local token=require("ffi/sha2").sha256(doc..tipo..os.time()..tostring({}))
+    local corpo=json.encode{token=token,documento=doc,azione=tipo,nome=nome,prima=prima,
+        paragrafo=par and par>1 and par or nil}
+    local tmp=fileBC(doc)..token
+    local pid=ffiutil.runInSubProcess(function()
+        local code=manda(cred.server.."/bookcompanion/oracolo/"..token..".json",corpo,cred)
+        local msg="Invio non riuscito. Controlla rete e credenziali KOReader."
+        if code==201 or code==204 then
+            msg="Risposta in attesa. Controlla che il PC sia acceso e riprova fra poco."
+            for i=1,40 do
+                require("socket").sleep(3)
+                local status,raw=prendi(cred.server.."/libri/book-companion/_Kindle/oracolo-esiti/"..token..".json")
+                if status==200 then
+                    local ok,r=pcall(json.decode,raw)
+                    if ok and type(r)=="table" and r.token==token then msg=r.messaggio break end
+                end
+            end
+        end
+        local out=io.open(tmp,"wb")
+        if out then out:write(msg) out:close() end
+    end)
+    if not pid then return avviso("Invio non avviato.") end
+    self.inAttesaIA=true
+    UIManager:show(Notification:new{text="Controllo le risposte salvate e il limite Opus. Puoi continuare a leggere."})
+    local function pronto()
+        if not ffiutil.isSubProcessDone(pid) then return UIManager:scheduleIn(2,pronto) end
+        local msg=util.readFromFile(tmp,"rb")
+        os.remove(tmp)
+        self.inAttesaIA=nil
+        if self:documento()~=doc then return end
+        if msg~="OK" then return avviso(msg or "Risposta non ricevuta.") end
+        local function aggiorna()
+            if self:documento()~=doc then return end
+            if self.offlineInCorso then return UIManager:scheduleIn(2,aggiorna) end
+            self:scaricaOfflineBC(true,function()
+                if tipo=="tris" then return self:leggiBC("opus") end
+                self:oracoloBC(nome,selezione,tipo,true)
+            end)
+        end
+        aggiorna()
+    end
+    UIManager:scheduleIn(2,pronto)
+end
+
+function BookCompanion:oracoloBC(termine,selezione,tipo,finito)
     local doc=self:documento()
     if not Offline.valido(doc) then return avviso("Edizione non riconosciuta.") end
     local a=Offline.schede(util.readFromFile(fileBC(doc)..".schede","rb"),doc)
     local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
-    local elenco=Offline.consultabili(a,s and Scaffale.indice(s),self.ui,selezione)
+    local ind=s and Scaffale.indice(s)
+    local elenco=Offline.consultabili(a,ind,self.ui,selezione,tipo)
+    local b=Offline.schede(util.readFromFile(fileBC(doc)..".dirette","rb"),doc)
+    for n,c in pairs(Offline.consultabili(b,ind,self.ui,selezione,tipo)) do elenco[n]=elenco[n] or c end
     if termine then
-        local c=elenco[termine:lower()]
-        if c then return paginaTesto("Chi è "..c.nome.." · Oracolo",c.testo) end
-        if selezione then
+        local c=elenco[Offline.nome(termine)]
+        if c then return paginaTesto(tipo=="spiega" and "Spiegazione" or "Chi è "..c.nome.." · Oracolo",c.testo) end
+        if tipo and not finito then return self:richiediIA(tipo,termine,selezione) end
+        if selezione and tipo~="spiega" then
             UIManager:show(Notification:new{text="Scheda non disponibile qui. Cerco nelle pagine già lette."})
             return self:ricapitola(termine)
         end
@@ -1417,13 +1487,14 @@ function BookCompanion:assistenteBC()
             end),
             azione("Disponibilità offline e ultimo download",stato),
             azione("Guida · "..Aiuto.versione,function()
-                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce Claude Opus, poi l’IA locale e infine gli estratti. Il Kindle non richiede generazioni a pagamento.\n\nSeleziona il testo e tocca Book Companion. Solo la traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
+                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce Claude Opus, poi l’IA locale e infine gli estratti. Chi è, Spiega e Genera inviano la selezione o la posizione al PC via NAS. Se necessario il PC usa Claude a pagamento, massimo 5 USD al mese sul registro Opus.\n\nSeleziona il testo e tocca Book Companion. La traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
             end),
         })
     end
     menu("Assistente di lettura",{
         azione("Riassunto del libro ›",function()
             menu("Libro · senza anticipazioni",{
+                azione("Genera libro, ripresa e saga · Opus",function() self:richiediIA("tris") end),
                 azione("Riassunto fino a qui",function() self:leggiBC(preferito) end),
                 azione("Dove eravamo rimasti",function() self:leggiParteBC("recente",preferito) end),
                 azione("Estratti delle ultime 24 pagine",function() self:ricapitola() end),
@@ -1509,7 +1580,8 @@ function BookCompanion:parolaBC(selezione)
     local voci = {
         azione("Definizione nei dizionari locali",function() self.ui.dictionary:onLookupWord(testo,true) end),
         azione("Traduci in italiano · online",function() traduci(testo) end),
-        azione("Chi è? · Oracolo offline",function() self:oracoloBC(testo,selezione.pos0) end),
+        azione("Chi è? · IA o salvata",function() self:oracoloBC(testo,selezione.pos0,"chi") end),
+        azione("Spiega il passaggio · IA",function() self:oracoloBC(testo,selezione.pos0,"spiega") end),
         azione("Nel libro finora · riferimenti precedenti",function() self:ricapitola(testo) end),
         azione("Enciclopedia 40K · possibili spoiler",function()
             self.ui.dictionary:stardictLookup(testo,{"Lexicanum (Book Companion)","Fandom 40K (Book Companion)"},false)

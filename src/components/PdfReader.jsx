@@ -609,7 +609,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
     const vivo = () => chiRun.current === mio;
     const finito = await avvia({ ...doveSono(), vivo, passo: (s) => vivo() && setChi(s) });
     if (!vivo() || !finito) return;
-    if (finito.answer) {
+    if (finito.answer && !finito.diretta) {
       const voce = { dato: finito, segno: String(live.current.page), tocco };
       chiCache.current.set(chiave, voce);
       if (chiCache.current.size > MAX_SCHEDE) {
