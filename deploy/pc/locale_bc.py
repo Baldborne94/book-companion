@@ -282,12 +282,27 @@ if __name__ == "__main__":
     CASA.mkdir(parents=True, exist_ok=True)
     import msvcrt
     import opus_bc
+    import oracolo_bc
     with (CASA / "attivo.lock").open("a+b") as lock:
         msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        # Un solo scrittore per il registro Opus. Le richieste esplicite
+        # dal Kindle funzionano anche mentre Ollama è occupato.
+        def richieste():
+            root = Path(sys.argv[1])
+            ultimo = -60
+            while True:
+                try:
+                    if not (CASA / "pausa").exists():
+                        oracolo_bc.process(root, CASA, sys.modules[__name__])
+                    if time.monotonic() - ultimo >= 60 and not inattivo():
+                        ultimo = time.monotonic()
+                        opus_bc.process(root, CASA, sys.modules[__name__])
+                except OSError:
+                    pass
+                time.sleep(5)
+        threading.Thread(target=richieste, daemon=True).start()
         while True:
             try:
-                if not inattivo():
-                    opus_bc.process(Path(sys.argv[1]), CASA, sys.modules[__name__])
                 if inattivo() and not (CASA / "pausa").exists():
                     giro(Path(sys.argv[1]))
             except OSError:

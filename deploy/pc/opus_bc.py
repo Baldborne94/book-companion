@@ -1,4 +1,4 @@
-"""Opus on demand. Only the interactive PC can approve a transfer and a charge."""
+"""Opus on demand. Interactive summaries and budgeted Kindle requests."""
 from datetime import datetime
 import ctypes
 import http.client
@@ -76,6 +76,7 @@ class Budget:
         now = datetime.now().astimezone().isoformat(timespec="seconds")
         if not isinstance(rows, list) or any(type(r["micro"]) is not int or r["micro"] < 0 for r in rows):
             raise BudgetError("Storico Opus non valido.")
+        cents = min(cents, getattr(self, "cap", cents))
         left = cents * 10000 - sum(r["micro"] for r in rows if r["data"][:7] == now[:7])
         if amount > left:
             raise BudgetError(f"Limite mensile Opus. Restano {max(0,left)/1e6:.4f} USD.")

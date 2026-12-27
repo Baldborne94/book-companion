@@ -566,5 +566,47 @@ class Prove(unittest.TestCase):
             r.Ollama("http://api.example.com:11434", "qwen3:8b")
 
 
+
+class OracoloDiretto(unittest.TestCase):
+    def test_richiesta(self):
+        from unittest.mock import patch
+        import oracolo_bc as o
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(o.os.environ, ANTHROPIC_API_KEY="test"):
+            root = Path(tmp)
+            base = root / "_Kindle"
+            base.mkdir()
+            queue = root / "_Oracolo"
+            queue.mkdir()
+            doc = "a"*32
+            v = dict(id="id",documento=doc,stato="reading",titolo="Libro")
+            worker.salva(base/"bookcompanion.json",dict(libri=[v]))
+            calls = []
+            def post(endpoint, body):
+                calls.append(endpoint)
+                if endpoint.endswith("tokens"):
+                    return dict(input_tokens=50)
+                return dict(content=[dict(type="text",text="Risposta")],model=opus.MODEL,
+                            stop_reason="end_turn",usage=dict(input_tokens=50,output_tokens=20))
+            def ask(i,name,kind="chi"):
+                token = str(i)*64
+                worker.salva(queue/(token+".json"),dict(token=token,documento=doc,azione=kind,
+                    nome=name,prima=3,paragrafo=6))
+                o.process(root,root,worker,post)
+                return worker.leggi(base/"oracolo-esiti"/(token+".json"))["messaggio"]
+            with patch.object(worker,"sorgente",return_value=root/"libro.epub"), \
+                 patch.object(worker.ia,"leggi_epub",return_value=dict(capitoli=[dict(testo="Phosis T’kar")])) as read:
+                self.assertEqual(ask(1,"Phosis T’kar"),"OK")
+                read.assert_called_once_with(root/"libro.epub",3,paragrafo=6)
+                self.assertEqual(ask(2,"PHOSIS T'KAR"),"OK")
+                self.assertEqual(calls.count("messages"),1)
+                card = worker.leggi(base/("oracolo-"+doc+".json"))["schede"][0]
+                self.assertEqual((card["prima"],card["ultimoParagrafo"]),(4,5))
+                worker.salva(base/("schede-"+doc+".json"),dict(versione=1,id="id",documento=doc,
+                    schede=[dict(nome="Canis Vertex")]))
+                self.assertEqual(ask(3,"Canis Vertex"),"OK")
+                worker.salva(base/"opus"/"limite.json",dict(centesimi=0))
+                self.assertIn("Limite",ask(4,"Frase","spiega"))
+                self.assertEqual(calls.count("messages"),1)
+
 if __name__ == "__main__":
     unittest.main()
