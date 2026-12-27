@@ -32,7 +32,9 @@ BLOCCO = 12000
 TENTATIVI = 2
 GPU_OCCUPATA = 40
 
-LINGUE = {"en": "English", "it": "Italian"}
+LINGUE = {"en": "English", "it": "Italian", "fr": "French", "de": "German",
+          "es": "Spanish", "pt": "Portuguese", "nl": "Dutch", "pl": "Polish",
+          "ru": "Russian", "ja": "Japanese", "zh": "Chinese", "ko": "Korean"}
 TESTI = {
     "en": dict(titolo="Key events so far", dove="Where you left off", fino="Up to {p} of the book",
                nota="Generated locally from the text before your reading position. The model can still get details wrong."),

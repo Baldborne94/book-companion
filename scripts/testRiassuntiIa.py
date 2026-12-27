@@ -580,7 +580,7 @@ class OracoloDiretto(unittest.TestCase):
             worker.salva(base/"bookcompanion.json",dict(libri=[v]))
             worker.salva(base/("schede-"+doc+".json"),dict(versione=1,id="id",documento=doc,
                 schede=[dict(nome="Wolf King"),dict(nome="Wolf Knot"),dict(nome="Khalophis")]))
-            past = dict(capitoli=[dict(testo="Khalophis saw the Wolf King.")])
+            past = dict(lingua="it-IT",capitoli=[dict(testo="Khalophis saw the Wolf King.")])
             old = dict(id="old",documento="a"*32,ordine=1)
             rows = o.indice(base,worker,doc,[(old,past)],5,None,"epub")
             self.assertEqual({c["nome"] for c in rows},{"Wolf King","Khalophis"})
@@ -596,13 +596,25 @@ class OracoloDiretto(unittest.TestCase):
                 self.assertEqual(o.run(root,root,worker,f,job,self.fail),"OK")
                 next(root.glob("oracolo-*.json")).unlink()
                 self.assertEqual(o.run(root,root,worker,f,job,self.fail),"OK")
-                read.assert_called_once_with(root/"libro.epub",5,paragrafo=3)
+                self.assertEqual(read.call_count,2)
+                read.assert_called_with(root/"libro.epub",5,paragrafo=3)
                 self.assertEqual(ask.call_count,1)
                 card = worker.leggi(base/("oracolo-"+doc+".json"))["schede"][0]
                 self.assertEqual(card["ultimoParagrafo"],2)
                 self.assertEqual(card["testo"],"Sinossi\n\nUn titolo.\n\nRiassunto\n\nIl re incontra Khalophis.")
+                self.assertIn("in Italian",ask.call_args.args[0])
+                past["lingua"]="en-GB"
+                ask.return_value=dict(synopsis="A title.",summary="The king meets Khalophis.")
+                self.assertEqual(o.run(root,root,worker,f,job,self.fail),"OK")
+                en=worker.leggi(base/("oracolo-"+doc+".json"))["schede"][-1]
+                self.assertEqual(en["lingua"],"en")
+                self.assertIn("entirely in English",ask.call_args.args[0])
+                self.assertNotEqual(card["chiave"],en["chiave"])
+                self.assertEqual(en["testo"],"Synopsis\n\nA title.\n\nSummary\n\nThe king meets Khalophis.")
+                ask.return_value=dict(synopsis="Il re della terra e della luna.",summary="The king arrives.")
+                self.assertIsNone(o.sinossi(worker,"Test",["The king arrives."],"en"))
                 ask.return_value=dict(sinossi="Una frase",riassunto="uno due tre quattro cinque sei sette otto nove dieci")
-                self.assertIsNone(o.sinossi(worker,"Test",[ask.return_value["riassunto"]]))
+                self.assertIsNone(o.sinossi(worker,"Test",[ask.return_value["riassunto"]],"it"))
 
     def test_richiesta(self):
         from unittest.mock import patch

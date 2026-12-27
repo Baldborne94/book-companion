@@ -61,6 +61,8 @@ local primo={id="p",documento="old",stato="read",ordine=1,saga="S",serie="T"}
 package.loaded.rapidjson.decode=function(f)
     if f:match("%.schede$") then
         return {versione=1,id="c",documento=id,schede={
+            {tipo="epub",prima=5,nome="Wolf King",azione="sinossi",lingua="en",testo="Synopsis",volumi={}},
+            {tipo="epub",prima=5,nome="Wolf King",azione="sinossi",testo="Obsoleta",volumi={}},
             {tipo="epub",prima=5,nome="Canis Vertex",testo="Ritratto",volumi={}},
             {tipo="epub",prima=6,ultimoParagrafo=7,nome="Canis Vertex",testo="Futuro",volumi={}},
             {tipo="epub",prima=3,nome="Altro",testo="Edizione diversa",volumi={{id="p",documento=id,ordine=1}}}}}
@@ -83,6 +85,10 @@ package.loaded.rapidjson.decode=function(f)
 end
 local xp=doc.getPageXPointer
 doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[3]" end
+bc:oracoloBC("Wolf King",nil,"sinossi",true)
+assert(ultimo.text=="Synopsis")
+bc:oracoloBC("Canis Vertex",nil,"sinossi",true)
+assert(ultimo.text:find("Nessuna scheda"))
 bc:oracoloBC("canis vertex")
 assert(ultimo.text=="Ritratto")
 doc.getPageFromXPointer=function()return 5 end
