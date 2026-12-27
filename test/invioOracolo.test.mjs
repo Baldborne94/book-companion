@@ -13,10 +13,14 @@ export default async t => {
     });
     await page.goto("https://prova.ts.net/");
     const esito = await page.evaluate(async () => {
-      const { inviaSchede, riprovaSchede } = await import("/src/lib/oracoloKindle.js");
+      const { inviaSchede, riprovaSchede, fineFonti } = await import("/src/lib/oracoloKindle.js");
       const { putFile } = await import("/src/lib/bookStore.js");
       const { scriviSchede } = await import("/src/lib/schedeCache.js");
       const { improntaDelFile } = await import("/src/lib/kosync.js");
+      const doc = new DOMParser().parseFromString("<p>Primo</p><p><i>Canis Vertex</i> era qui.</p>", "text/html");
+      const punto = () => doc.querySelector("i").firstChild;
+      const fine = fineFonti(doc,[{testo:"Canis Vertex era qui."}],punto);
+      const errata = fineFonti(doc,[{testo:"altro testo"}],punto);
       const blob = new Blob(["libro di prova"]);
       const documento = await improntaDelFile(blob);
       const libro = { id:"x", documento, percorso:"/libri/prova.pdf" };
@@ -40,8 +44,10 @@ export default async t => {
       await salva();
       await inviaSchede("x",()=>null);
       await inviaSchede("x",()=>null);
-      return { put, archivio, inCoda, recuperata };
+      return { put, archivio, inCoda, recuperata, fine, errata };
     });
+    t.eq("paragrafo sorgente con corsivo",esito.fine,2);
+    t.eq("testo non corrispondente",esito.errata,null);
     t.eq("cache offline in coda",esito.inCoda,true);
     t.eq("ritenta automaticamente",esito.recuperata,true);
     t.eq("invii ripetuti, una scrittura",esito.put,1);

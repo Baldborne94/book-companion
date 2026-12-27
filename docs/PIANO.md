@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Kindle 2026.12.27.1 · Oracolo al punto di lettura
+
+Soglia ricavata dalle fonti della risposta, con controllo del paragrafo EPUB selezionato. Ricalcolo dalle schede in cache senza richiamare il modello. In assenza di risposta sicura si cercano i riferimenti già letti.
+
 ## Oracolo · invio automatico
 
 Invio delle nuove risposte EPUB e PDF dal dispositivo al NAS. Riprova alla riapertura, al ritorno online e ogni cinque minuti in primo piano. Nessuna nuova generazione.

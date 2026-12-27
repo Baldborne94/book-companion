@@ -1,4 +1,4 @@
-import { getFile } from "./bookStore.js";
+import { chiaviAuxPrefisso, getFile } from "./bookStore.js";
 import { leggiSchede } from "./schedeCache.js";
 import { improntaDelFile } from "./kosync.js";
 
@@ -16,6 +16,15 @@ export function accodaSchede(id, stato) {
 
 export async function riprovaSchede(stato) {
   if (!sulServerLocale()) return;
+  // Una volta per dispositivo ricalcola le soglie dalle fonti già in cache.
+  const migrazione = "bc.oracolo.fonti.1";
+  if (!localStorage.getItem(migrazione)) {
+    for (const key of await chiaviAuxPrefisso("schede_")) {
+      const k = prefisso + key.slice("schede_".length);
+      if (!localStorage.getItem(k)) localStorage.setItem(k, crypto.randomUUID());
+    }
+    localStorage.setItem(migrazione, "1");
+  }
   for (const k of Object.keys(localStorage)) {
     if (k.startsWith(prefisso)) await inviaSchede(k.slice(prefisso.length), stato).catch(() => {});
   }
@@ -42,7 +51,7 @@ const base = "/libri/book-companion/_Kindle/";
 const valido = doc => /^[a-f0-9]{32}$/.test(doc);
 
 // L'Oracolo usa il paragrafo intero, anche quando il CFI cade a metà.
-// Attendere la sezione successiva evita di esporne la fine su KOReader.
+// Soglia di riserva quando manca un paragrafo verificabile.
 export function dopo(segno, tipo) {
   const s = String(segno || "");
   if (tipo === "pdf" && /^[1-9]\d{0,5}$/.test(s)) return Number(s) + 1;
@@ -51,11 +60,17 @@ export function dopo(segno, tipo) {
   return n > 0 && n <= 200000 && n % 2 === 0 ? n / 2 + 1 : null;
 }
 
+function aliasNelleFonti(dato) {
+  return (dato.alias || []).every(alias =>
+    dato.passaggi.some(p => p.testo?.toLowerCase().includes(alias.toLowerCase())));
+}
+
 export function prepara(dato, libro, tipo, catalogo, stato) {
   const qui = dato?.tappe?.at(-1);
   if (typeof dato?.answer !== "string" || !dato.answer.trim() || !dato.nome || qui?.libro?.id !== libro.id ||
       !dato.passaggi?.length || !valido(libro.documento)) return null;
   const prima = dopo(qui.fino, tipo);
+  let ultima = 0;
   if (!prima) return null;
   const volumi = [];
   for (const p of dato.passaggi) {
@@ -63,6 +78,7 @@ export function prepara(dato, libro, tipo, catalogo, stato) {
     if (id === libro.id) {
       const limite = dopo(p.cfi, tipo);
       if (!limite || limite > prima) return null;
+      ultima = Math.max(ultima, limite);
       continue;
     }
     const v = catalogo.find(b => b.id === id);
@@ -71,7 +87,43 @@ export function prepara(dato, libro, tipo, catalogo, stato) {
         v.stato !== "read" || stato(id) !== "read") return null;
     if (!volumi.some(b => b.id === id)) volumi.push({ id, documento:v.documento, ordine:v.ordine });
   }
-  return { nome:dato.nome, testo:dato.answer, prima, tipo, volumi };
+  // I vecchi alias possono provenire da parti del capitolo non citate.
+  const aliasSicuri = aliasNelleFonti(dato);
+  const soglia = aliasSicuri && ultima ? ultima : prima;
+  return { nome:dato.nome, testo:dato.answer, prima:soglia, tipo, volumi };
+}
+
+// Il CFI identifica la menzione, ma al modello arriva anche il resto del
+// paragrafo. Verifica il testo e conta soltanto i p diretti del body, come
+// negli XPointer di KOReader. Altri layout mantengono il limite di sezione.
+export function fineFonti(doc, passaggi, risolvi) {
+  const paragrafi = Array.from(doc.body.children).filter(el => el.localName === "p");
+  let ultimo = 0;
+  for (const p of passaggi) {
+    const nodo = risolvi(p.cfi);
+    const el = (nodo?.parentElement || nodo)?.closest("p");
+    const numero = paragrafi.indexOf(el) + 1;
+    const testo = p.testo?.replace(/^…|…$/g,"").trim();
+    if (!numero || !testo || !el.textContent.replace(/\s+/g," ").includes(testo)) return null;
+    ultimo = Math.max(ultimo, numero);
+  }
+  return ultimo || null;
+}
+
+async function precisa(voce, dato, id, apri) {
+  const fonti = dato.passaggi.filter(p => p.libro.id === id && dopo(p.cfi,"epub") === voce.prima);
+  if (!fonti.length || !aliasNelleFonti(dato)) return;
+  const { eb, CFI } = await apri();
+  const item = eb.spine.get(voce.prima-2);
+  if (!item || item.index !== voce.prima-2) return;
+  try {
+    await item.load(eb.load.bind(eb));
+    const fine = fineFonti(item.document, fonti, cfi => {
+      if (eb.spine.get(cfi) !== item) return null;
+      return new CFI(cfi).toRange(item.document)?.startContainer;
+    });
+    if (fine) voce.ultimoParagrafo = fine;
+  } finally { item.unload(); }
 }
 
 async function leggi(url) {
@@ -83,7 +135,10 @@ async function leggi(url) {
 
 async function trasferisci(id, stato, conferma) {
   const voci = await leggiSchede(id);
-  if (!voci.length) return "Nessuna scheda salvata su questo dispositivo.";
+  if (!voci.length) {
+    conferma();
+    return "Nessuna scheda salvata su questo dispositivo.";
+  }
   const { libri } = await leggi(base+"bookcompanion.json");
   const libro = libri.find(v => v.id === id);
   const tipo = libro?.percorso?.split(".").pop().toLowerCase();
@@ -101,14 +156,25 @@ async function trasferisci(id, stato, conferma) {
   const a = await leggi(url) ?? { versione:1, id, documento, schede:[] };
   if (a.versione !== 1 || a.documento !== documento || a.id !== id || !Array.isArray(a.schede)) throw Error();
   let n = 0, nuove = 0;
-  for (const { dato } of voci) {
-    const voce = prepara(dato, libro, tipo, libri, stato);
-    if (!voce || !(await Promise.all(voce.volumi.map(verifica))).every(Boolean)) continue;
-    n++;
-    if (a.schede.some(v => JSON.stringify(v) === JSON.stringify(voce))) continue;
-    a.schede.push(voce);
-    nuove++;
+  let epub;
+  async function apri() {
+    const { default: ePub } = await import("epubjs");
+    if (!epub) epub = ePub(await (await getFile(id)).arrayBuffer());
+    await epub.ready;
+    return { eb:epub, CFI:ePub.CFI };
   }
+  try {
+    for (const { dato } of voci) {
+      const voce = prepara(dato, libro, tipo, libri, stato);
+      if (!voce || !(await Promise.all(voce.volumi.map(verifica))).every(Boolean)) continue;
+      if (tipo === "epub") await precisa(voce, dato, id, apri).catch(() => {});
+      n++;
+      if (a.schede.some(v => JSON.stringify(v) === JSON.stringify(voce))) continue;
+      a.schede = a.schede.filter(v => v.nome !== voce.nome || v.testo !== voce.testo);
+      a.schede.push(voce);
+      nuove++;
+    }
+  } finally { epub?.destroy(); }
   if (nuove) {
     const body = JSON.stringify(a);
     if (new Blob([body]).size > 1900000) return "Archivio pieno. Schede precedenti conservate.";

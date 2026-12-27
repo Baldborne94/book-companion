@@ -75,7 +75,7 @@ package.loaded.rapidjson.decode=function(f)
     if f:match("%.schede$") then
         return {versione=1,id="c",documento=id,schede={
             {tipo="epub",prima=5,nome="Canis Vertex",testo="Ritratto",volumi={}},
-            {tipo="epub",prima=6,nome="Canis Vertex",testo="Futuro",volumi={}},
+            {tipo="epub",prima=6,ultimoParagrafo=7,nome="Canis Vertex",testo="Futuro",volumi={}},
             {tipo="epub",prima=3,nome="Altro",testo="Edizione diversa",volumi={{id="p",documento=id,ordine=1}}}}}
     end
     if f:match("%.opus$") then
@@ -100,6 +100,14 @@ local xp=doc.getPageXPointer
 doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[3]" end
 bc:oracoloBC("canis vertex")
 assert(ultimo.text=="Ritratto")
+doc.getPageFromXPointer=function()return 5 end
+bc:oracoloBC("Canis Vertex","/body/DocFragment[5]/body/p[7]/text().2")
+assert(ultimo.text=="Ritratto")
+bc:oracoloBC("Canis Vertex","/body/DocFragment[5]/body/p[8]/text().2")
+assert(ultimo.text=="Futuro")
+bc:oracoloBC("Canis Vertex")
+assert(ultimo.text=="Ritratto")
+doc.getPageFromXPointer=nil
 bc:oracoloBC("Altro")
 assert(ultimo.text:find("Nessuna scheda"))
 doc.getPageXPointer=function()return "/body/DocFragment[4]/body" end

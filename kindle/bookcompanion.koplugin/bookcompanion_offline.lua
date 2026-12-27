@@ -147,17 +147,31 @@ function M.schede(raw,doc)
 end
 
 -- Nessun nome, neppure nel menu, prima del controllo della posizione viva.
-function M.consultabili(a,ind,ui)
+function M.consultabili(a,ind,ui,selezione)
     local v=a and ind and ind.perDocumento[a.documento]
     local elenco={}
     if not v or v.id~=a.id or v.documento~=a.documento then return elenco end
     local tipo=tostring(v.percorso):lower():match("%.([a-z]+)$")
     if tipo~="epub" and tipo~="pdf" then return elenco end
-    local ok,limite=pcall(M.limite,ui,tipo)
+    local ok,limite,par=pcall(M.limite,ui,tipo)
     if not ok or type(limite)~="number" then return elenco end
+    local d=ui.document
+    if tipo=="epub" and type(selezione)=="string" and d.getPageFromXPointer then
+        local valido,pagina=pcall(d.getPageFromXPointer,d,selezione)
+        if valido and pagina==d:getCurrentPage() then
+            local f,p=selezione:match("^/body/DocFragment%[(%d+)%]/body/p%[(%d+)%]")
+            if tonumber(f)==limite then par=tonumber(p) or par end
+        end
+    end
+    local function letto(c)
+        if limite>=c.prima then return true end
+        local fine=c.ultimoParagrafo
+        return tipo=="epub" and limite==c.prima-1 and par and type(fine)=="number"
+            and fine>=1 and fine%1==0 and par>fine
+    end
     for _,c in ipairs(a.schede) do
         if type(c)=="table" and c.tipo==tipo and type(c.prima)=="number" and
-           c.prima>=2 and c.prima%1==0 and limite>=c.prima and type(c.volumi)=="table" and
+           c.prima>=2 and c.prima%1==0 and letto(c) and type(c.volumi)=="table" and
            type(c.nome)=="string" and type(c.testo)=="string" then
             local sicura=true
             local totale=0
