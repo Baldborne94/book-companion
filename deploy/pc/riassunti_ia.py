@@ -347,7 +347,12 @@ class Ollama:
         if self.pensa:
             dati["think"] = False
         try:
-            r = self._post("/api/chat", dati)
+            if getattr(self,"lettura_kindle",False):
+                dati["options"].update(num_gpu=0, num_predict=450, num_thread=4)
+                dati["keep_alive"] = 0
+                r = self._post("/api/chat", dati, tempo=95)
+            else:
+                r = self._post("/api/chat", dati)
         except urllib.error.HTTPError as e:
             with e:
                 corpo_errore = e.read().decode("utf8", "replace").lower()

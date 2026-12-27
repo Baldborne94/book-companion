@@ -172,7 +172,7 @@ function M.consultabili(a,ind,ui,selezione,azione)
     end
     for _,c in ipairs(a.schede) do
         if type(c)=="table" and (c.azione or "chi")==(azione or "chi") and c.tipo==tipo and type(c.prima)=="number" and
-           c.prima>=2 and c.prima%1==0 and letto(c) and type(c.volumi)=="table" and
+           (c.prima>=2 or (c.prima==1 and (azione=="indice" or azione=="sinossi") and type(c.volumi)=="table" and #c.volumi>0)) and c.prima%1==0 and letto(c) and type(c.volumi)=="table" and
            type(c.nome)=="string" and type(c.testo)=="string" then
             local sicura=true
             local totale=0
