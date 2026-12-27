@@ -401,7 +401,9 @@ def run(root, local, bc, file, job, post):
     if kind == "sinossi":
         if any(c.get("lingua")==lingua and (c.get("chiave")==key or
                (c.get("azione")=="sinossi" and normal(c["nome"])==normal(name) and
-                not c.get("volumi") and c.get("tipo")==tipo and c["prima"]<=prima))
+                not c.get("volumi") and c.get("tipo")==tipo and
+                (c["prima"]<=prima or (tipo=="epub" and c["prima"]==prima+1 and
+                 par and type(c.get("ultimoParagrafo")) is int and 0<c["ultimoParagrafo"]<par))))
                for c in data["schede"]):
             return "OK"
     elif present(data) or present(archive(app)):

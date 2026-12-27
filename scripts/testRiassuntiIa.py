@@ -601,6 +601,8 @@ class OracoloDiretto(unittest.TestCase):
                 self.assertEqual(ask.call_count,1)
                 card = worker.leggi(base/("oracolo-"+doc+".json"))["schede"][0]
                 self.assertEqual(card["ultimoParagrafo"],2)
+                self.assertEqual(o.run(root,root,worker,f,dict(job,paragrafo=4),self.fail),"OK")
+                self.assertEqual(ask.call_count,1)
                 self.assertEqual(card["testo"],"Sinossi\n\nUn titolo.\n\nRiassunto\n\nIl re incontra Khalophis.")
                 self.assertIn("in Italian",ask.call_args.args[0])
                 past["lingua"]="en-GB"
