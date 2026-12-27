@@ -2,6 +2,42 @@ import { getFile } from "./bookStore.js";
 import { leggiSchede } from "./schedeCache.js";
 import { improntaDelFile } from "./kosync.js";
 
+import { sulServerLocale } from "./iaLocale.js";
+
+const prefisso = "bc.oracolo.invio.";
+const attivi = new Map();
+
+// Una nuova scheda può arrivare durante un PUT. Cancella solo la revisione inviata.
+export function accodaSchede(id, stato) {
+  if (!sulServerLocale()) return;
+  localStorage.setItem(prefisso + id, crypto.randomUUID());
+  return inviaSchede(id, stato).catch(() => {});
+}
+
+export async function riprovaSchede(stato) {
+  if (!sulServerLocale()) return;
+  for (const k of Object.keys(localStorage)) {
+    if (k.startsWith(prefisso)) await inviaSchede(k.slice(prefisso.length), stato).catch(() => {});
+  }
+}
+
+export function inviaSchede(id, stato) {
+  if (attivi.has(id)) return attivi.get(id);
+  const k = prefisso + id;
+  const invio = (async () => {
+    let revisione, esito;
+    do {
+      revisione = localStorage.getItem(k);
+      esito = await trasferisci(id, stato, () => {
+        if (revisione && localStorage.getItem(k) === revisione) localStorage.removeItem(k);
+      });
+    } while (localStorage.getItem(k) && localStorage.getItem(k) !== revisione);
+    return esito;
+  })().finally(() => attivi.delete(id));
+  attivi.set(id, invio);
+  return invio;
+}
+
 const base = "/libri/book-companion/_Kindle/";
 const valido = doc => /^[a-f0-9]{32}$/.test(doc);
 
@@ -45,7 +81,7 @@ async function leggi(url) {
   return r.json();
 }
 
-export async function inviaSchede(id, stato) {
+async function trasferisci(id, stato, conferma) {
   const voci = await leggiSchede(id);
   if (!voci.length) return "Nessuna scheda salvata su questo dispositivo.";
   const { libri } = await leggi(base+"bookcompanion.json");
@@ -79,5 +115,6 @@ export async function inviaSchede(id, stato) {
     const r = await fetch(url, {method:"PUT", body, signal:AbortSignal.timeout(15000)});
     if (!r.ok || JSON.stringify(await leggi(url)) !== body) throw Error();
   }
+  if (n === voci.length) conferma();
   return "Schede sul NAS: "+n+" di "+voci.length+". Le schede non verificabili restano sul dispositivo.";
 }

@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Oracolo · invio automatico
+
+Invio delle nuove risposte EPUB e PDF dal dispositivo al NAS. Riprova alla riapertura, al ritorno online e ogni cinque minuti in primo piano. Nessuna nuova generazione.
+
 ## Kindle 2026.12.26.1 · Oracolo offline
 
 Implementato sul ramo di sviluppo. Ricerca progressiva sulle pagine precedenti e invio manuale delle schede già salvate, senza generazione. Verifiche di posizione, edizione e volumi completati. Da verificare sul dispositivo fisico.

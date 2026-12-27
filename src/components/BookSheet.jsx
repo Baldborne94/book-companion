@@ -1049,8 +1049,8 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
             setInvio("Invio…");
             try { setInvio(await inviaSchede(book.id, getStatus)); }
             catch { setInvio("Invio non verificato. Controlla il NAS e riprova."); }
-          }}>Invia schede «Chi è?» al Kindle</button>
-          <p role="status" style={{color:C.muted,fontSize:F.nota,margin:"6px 0 16px"}}>{invio || "Copia sul NAS le risposte già salvate qui, senza costi. Sul Kindle aggiorna i contenuti dal NAS."}</p>
+          }}>Sincronizza ora le schede «Chi è?»</button>
+          <p role="status" style={{color:C.muted,fontSize:F.nota,margin:"6px 0 16px"}}>{invio || "Le nuove schede vengono inviate automaticamente al NAS. Il Kindle le scarica con il Wi-Fi attivo, senza costi aggiuntivi."}</p>
         </div>}
         <RiepilogoLocale key={"ia-"+book.id} book={book} />
         <Ricevuta key={book.id} id={book.id} />

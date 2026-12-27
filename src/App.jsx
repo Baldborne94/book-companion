@@ -936,7 +936,24 @@ function Impostazioni({ current, onPick, onClose, misura, onMisura, consigliata,
   );
 }
 
+import { riprovaSchede } from "./lib/oracoloKindle.js";
+
 export default function App() {
+  useEffect(() => {
+    const riprova = () => {
+      if (!document.hidden) riprovaSchede(getStatus).catch(() => {});
+    };
+    riprova();
+    const timer = setInterval(riprova, 300000);
+    window.addEventListener("online", riprova);
+    document.addEventListener("visibilitychange", riprova);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", riprova);
+      document.removeEventListener("visibilitychange", riprova);
+    };
+  }, []);
+
   // la sezione la puo' dire l'URL: sono le scorciatoie dell'icona
   // («Libreria», «Musica»), e si legge prima del primo render
   const [section, setSection] = useState(() => sezioneDaUrl(window.location.search, SECTIONS) || "home");

@@ -582,7 +582,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
   const posa = (chiave, voce) => {
     if (!daTenere(chiave)) return;
     leggiSchede(book.id)
-      .then((voci) => scriviSchede(book.id, riponi(voci, { chiave, ...voce })))
+      .then((voci) => scriviSchede(book.id, riponi(voci, { chiave, ...voce }), getStatus))
       .catch(() => {});
   };
 
