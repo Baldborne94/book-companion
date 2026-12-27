@@ -266,3 +266,7 @@ Sinossi e riassunto in italiano tramite Ollama sul PC. Nessun ripiego su citazio
 ### Kindle · 2026.12.27.5
 
 Sinossi e riassunti seguono la lingua del libro aperto, anche con fonti di altri volumi. Titoli localizzati e cache distinta per lingua. Interfaccia e spiegazioni separate restano in italiano.
+
+### 27 dicembre · Riformulazione locale
+
+Il PC riformula una sola volta i campi scartati e li ricontrolla. Il Kindle distingue una risposta troppo simile al testo originale da problemi di connessione a Ollama. Nessun passaggio automatico a Opus.

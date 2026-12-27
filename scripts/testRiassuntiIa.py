@@ -612,9 +612,28 @@ class OracoloDiretto(unittest.TestCase):
                 self.assertNotEqual(card["chiave"],en["chiave"])
                 self.assertEqual(en["testo"],"Synopsis\n\nA title.\n\nSummary\n\nThe king meets Khalophis.")
                 ask.return_value=dict(synopsis="Il re della terra e della luna.",summary="The king arrives.")
-                self.assertIsNone(o.sinossi(worker,"Test",["The king arrives."],"en"))
+                with self.assertRaisesRegex(o.SintesiErrore,"lingua diversa"):
+                    o.sinossi(worker,"Test",["The king arrives."],"en")
                 ask.return_value=dict(sinossi="Una frase",riassunto="uno due tre quattro cinque sei sette otto nove dieci")
-                self.assertIsNone(o.sinossi(worker,"Test",[ask.return_value["riassunto"]],"it"))
+                source = ask.return_value["riassunto"]
+                with self.assertRaisesRegex(o.SintesiErrore,"troppo simile"):
+                    o.sinossi(worker,"Test",[source],"it")
+                ask.reset_mock()
+                ask.side_effect=[dict(sinossi="Un conteggio.",riassunto=source),
+                                 dict(riassunto="Conta fino a dieci.")]
+                text=o.sinossi(worker,"Test",[source],"it")
+                self.assertEqual(ask.call_count,2)
+                self.assertEqual(ask.call_args.args[2]["required"],["riassunto"])
+                self.assertIn("Un conteggio.",text)
+                self.assertIn("Conta fino a dieci.",text)
+                self.assertNotIn(source,text)
+                ask.side_effect=[dict(synopsis="A captain.",summary=source),dict(summary="He met Hastar.")]
+                with self.assertRaisesRegex(o.SintesiErrore,"non verificabile"):
+                    o.sinossi(worker,"Test",[source],"en")
+                self.assertIn(source,json.loads(ask.call_args.args[1])["excerpts"])
+                ask.side_effect=TimeoutError()
+                with self.assertRaisesRegex(o.SintesiErrore,"tempo scaduto"):
+                    o.sinossi(worker,"Test",[source],"it")
 
     def test_richiesta(self):
         from unittest.mock import patch
