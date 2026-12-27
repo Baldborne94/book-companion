@@ -258,3 +258,7 @@ Wiktionary inglese sul dispositivo (`lib/wiktionaryOffline.js`, costruito dalla 
 ### 27 dicembre 2026 · Oracolo diretto su KOReader
 
 Implementato per EPUB e PDF testuali. Chi è e Spiega riusano le risposte per edizione, azione e selezione. Genera crea libro, ripresa e saga al limite di lettura verificato. Solo su tocco, PC e NAS online, massimo 5 USD mensili sul registro Opus del PC. Le chiamate autonome della PWA hanno contabilità separata. Prova reale del 27 dicembre con risposta troncata. Correzione 2026.12.27.3 per Chi è e Spiega con ricerca gratuita negli indici StarDict, scelta esplicita a pagamento, 4000 token e salvataggio prima della validazione. Riepiloghi incompleti conservati sul PC. Da verificare sul dispositivo.
+
+### Kindle · 2026.12.27.4
+
+Sinossi e riassunto in italiano tramite Ollama sul PC. Nessun ripiego su citazioni o API a pagamento. Indice dei termini incontrati nei precedenti volumi letti della saga e nel testo corrente fino al limite verificato. Le voci 40K bloccate rimandano alla sintesi sicura. Prova fisica da confermare.

@@ -46,26 +46,13 @@ assert(tradotto:find("page 1") and tradotto:find("Ahriman"))
 apri()
 scegli("Enciclopedia")
 assert(#diz==2 and diz[1]=="Lexicanum (Book Companion)")
+local cerca=bc.oracoloBC
+local az
+bc.oracoloBC=function(_,nome,pos,tipo) az=tipo end
 apri()
-scegli("Nel libro")
-assert(ultimo.text:find("Ahriman") and max==5 and not ultimo.text:find("Spoiler"))
-bc:ricapitola(true)
-scegli("Ahriman")
-assert(ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
-bc:ricapitola(nil,true)
-assert(ultimo.text:find("Ahriman") and max==5 and not ultimo.text:find("Spoiler"))
-local originale=bc.ui.document
-bc.ui.document={
-    getCurrentPage=function() return 636 end,
-    getPageXPointer=function(_,n) assert(n<=636) return n end,
-    getTextFromXPointers=function(_,n)
-        if n==8 then return "Canis Vertex was a great Warlord Titan." end
-        if n==613 then return "CHAPTER TWENTY-SEVEN Thunder/Canis Vertex THE FIRST BOMBS struck." end
-        return ""
-    end}
-bc:ricapitola("Canis Vertex")
-assert(ultimo.text:find("Warlord") and not ultimo.text:find("BOMBS"))
-bc.ui.document=originale
+scegli("Sinossi e riassunto")
+assert(az=="sinossi")
+bc.oracoloBC=cerca
 local id=string.rep("a",32)
 bc.documento=function()return id end
 package.loaded.util.readFromFile=function(f)return f end
@@ -94,8 +81,6 @@ package.loaded.rapidjson.decode=function(f)
     return {libri={primo,{id="c",percorso="a.epub",documento=id,ordine=2,saga="S",serie="T"},
         {id="f",ordine=3,saga="S",serie="T",stato="read"}}}
 end
-bc:ricapitola(nil,"saga")
-assert(ultimo.text:find("Inizio") and ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
 local xp=doc.getPageXPointer
 doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[3]" end
 bc:oracoloBC("canis vertex")
@@ -164,7 +149,7 @@ function bc:datiIA(opus)
 end
 scegli("Riassunto fino")
 bc.datiIA=datiIA
-assert(ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
+assert(ultimo.text:find("nascosto") and not ultimo.text:find("Ahriman"))
 doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[2]" end
 bc:leggiBC("auto")
 assert(ultimo.text:find("Presente"))
@@ -188,19 +173,9 @@ scegli("Disattiva")
 assert(prefs.auto_assistente==false)
 doc.getPageXPointer=xp
 primo.stato="reading"
-bc:ricapitola(nil,"saga")
-assert(not ultimo.text:find("Inizio"))
-bc:ricapitola(nil,"indice")
-scegli("Ahriman")
-assert(ultimo.text:find("page 1") and not ultimo.text:find("Spoiler"))
 bc.ui.annotation={annotations={{drawer=true,pos1={page=4},text="Prima"},{drawer=true,pos1={page=5},text="Spoiler"}}}
 bc:ricapitola(nil,"segni")
 assert(ultimo.text:find("Prima") and not ultimo.text:find("Spoiler"))
-doc.getCurrentPage=function()return 3 end
-bc:ricapitola(nil,"indice")
-scegli("Ahriman")
-assert(not ultimo.text:find("page 3"))
-doc.getCurrentPage=function()return 5 end
 local a={id="a",titolo="Alpha",ordine=2,serie="Serie",saga="Saga",autore="Ada",stato="reading",documento="a1"}
 local b={id="b",titolo="Beta",ordine=1,serie="Serie",saga="Saga",autore="Ada",preferito=true,percorso="/libri/test.epub"}
 local s={libri={a,b},seguito={a="b"}}
@@ -227,11 +202,13 @@ assert(not richiesta)
 bc.ui.rolling=nil
 bc.ui.view={state={page=2}}
 bc.ui.document={getPageTextBoxes=function(_,n)assert(n==1) return {{{word="A previous sentence in a PDF with text."}}} end}
-bc:ricapitola()
-assert(ultimo.text:find("PDF with text"))
-bc.ui.view.state.page=1
-bc:ricapitola()
-assert(ultimo.text:find("Nessuna pagina"))
+bc.documento=function()return id end
+bc.ui.dictionary.showDict=function() error("voce nascosta") end
+bc:collegaDizionarioBC()
+bc.oracoloBC=function(_,nome,pos,tipo) az=tipo..nome end
+bc.ui.dictionary:showDict("Khalophis",{{dict="Fandom 40K (Book Companion)",definition="<i>Voce nascosta</i>"}})
+assert(az=="sinossiKhalophis")
+bc.oracoloBC=cerca
 local spese=0
 bc.richiediIA=function() spese=spese+1 end
 package.loaded.datastorage.getDataDir=function() return "." end

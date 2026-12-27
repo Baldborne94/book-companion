@@ -951,7 +951,7 @@ function BookCompanion:scaricaOfflineBC(manuale,dopo)
     local file=fileBC(doc)
     local prima=ultimoBC(file)
     local pid=ffiutil.runInSubProcess(function()
-        for prefisso,ext in pairs({schede=".schede",oracolo=".dirette"}) do
+        for prefisso,ext in pairs({schede=".schede",oracolo=".dirette",indice=".indice"}) do
         local stato,schede=prendi(cred.server.."/libri/book-companion/_Kindle/"..prefisso.."-"..doc..".json")
         if stato==200 and Offline.schede(schede,doc) then
             local out=io.open(file..ext..".part","wb")
@@ -1003,6 +1003,7 @@ end
 function BookCompanion:onReaderReady()
     self:pianifica(self.offlineBC,25)
     self:collegaAssistente()
+    self:collegaDizionarioBC()
     local sync = self.ui.kosync
     local documento = self:documento()
     local cred = self:credenziali()
@@ -1034,7 +1035,7 @@ end
 
 function BookCompanion:onCloseDocument()
     UIManager:unschedule(self.offlineBC)
-    self.riepilogoBC = nil
+    if self.originaleDictBC and self.ui.dictionary then self.ui.dictionary.showDict=self.originaleDictBC self.originaleDictBC=nil end
     UIManager:unschedule(self.manda_note)
     self:preparaNote()
     self:mandaTutto()
@@ -1179,75 +1180,46 @@ function BookCompanion:catalogoBC(aperto)
     })
 end
 
-local function enciclopediaBC(indice)
+function BookCompanion:indiceLetto(aggiornato)
+    local doc=self:documento()
+    if not Offline.valido(doc) then return avviso("Edizione non riconosciuta.") end
+    local a=Offline.schede(util.readFromFile(fileBC(doc)..".indice","rb"),doc)
+    local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
+    local nomi=Offline.consultabili(a,s and Scaffale.indice(s),self.ui,nil,"indice")
     local voci={}
-    for nome in pairs(indice) do
+    for _,c in pairs(nomi) do
+        local nome=c.nome
         voci[#voci+1]=azione(nome,function()
-            paginaTesto(nome,Offline.voce(indice,nome))
+            if self:documento()==doc then self:oracoloBC(nome,nil,"sinossi") end
         end)
     end
+    if #voci==0 and not aggiornato then return self:richiediIA("indice") end
+    if #voci==0 then return avviso("Nessuna voce verificata fino a qui.") end
     table.sort(voci,function(a,b) return a.text<b.text end)
-    if #voci==0 then return avviso("Nessuna voce precedente disponibile.") end
-    menuBC("Enciclopedia offline · "..#voci,voci)
+    table.insert(voci,1,azione("Aggiorna fino a qui · gratis",function() self:richiediIA("indice") end))
+    menuBC("Voci già incontrate",voci)
 end
 
-function BookCompanion:interoBC(doc, pagina, modalita, termine)
-    if self.riepilogoBC then
-        self.riepilogoBC = nil
-        return avviso("Riepilogo interrotto.")
-    end
-    local dati
-    if not termine then dati=self:pacchettoBC() end
-    local saga=modalita=="saga"
-    local indice=modalita=="indice" and Offline.indice(dati) or nil
-    if (saga or indice) and not dati then
-        return avviso("Pacchetto assente. Aggiorna i riepiloghi con il Wi-Fi attivo.")
-    end
-    if pagina==1 then
-        if indice then return enciclopediaBC(indice) end
-        if saga then return paginaTesto("Volumi precedenti",Offline.saga(dati)) end
-        return avviso("Nessuna pagina precedente.")
-    end
-    local turno, da, blocco, righe = {}, 1, {}, {}
-    self.riepilogoBC = turno
-    local passo = math.max(12,math.ceil((pagina-1)/12))
-    local function avanti()
-        if self.riepilogoBC ~= turno or self.ui.document ~= doc then return end
-        local ora=self.ui.view and self.ui.view.state and self.ui.view.state.page
-        if self.ui.rolling and doc.getCurrentPage then ora=doc:getCurrentPage() end
-        if tonumber(ora)~=pagina then
-            self.riepilogoBC=nil
-            return avviso("Pagina cambiata. Riapri il riepilogo.")
-        end
-        local fino = math.min(da+2, pagina-1)
-        for _, p in ipairs(Aiuto.blocco(doc,da,fino)) do blocco[#blocco+1] = p end
-        if fino % passo < 3 or #blocco >= 24 or fino == pagina-1 then
-            if termine then
-                Aiuto.riferimenti(righe,blocco,termine)
-            else
-                local pezzo = Offline.pagine(dati,blocco,indice) or Aiuto.estratti(blocco,nil,1)
-                if pezzo ~= "" then righe[#righe+1] = pezzo end
+function BookCompanion:collegaDizionarioBC()
+    local d=self.ui.dictionary
+    if not d or not d.showDict or self.originaleDictBC then return end
+    local originale=d.showDict
+    self.originaleDictBC=originale
+    d.showDict=function(dict,word,results,boxes,link,close,...)
+        local bloccate=0
+        for _,r in ipairs(results or {}) do
+            if (r.dict=="Fandom 40K (Book Companion)" or r.dict=="Lexicanum (Book Companion)") and
+                type(r.definition)=="string" and r.definition:find("Voce nascosta",1,true) then
+                bloccate=bloccate+1
+                r.definition="Apri Book Companion e scegli Sinossi e riassunto per una spiegazione senza anticipazioni."
             end
-            blocco = {}
         end
-        da = fino+1
-        if da < pagina then return UIManager:scheduleIn(0.06,avanti) end
-        self.riepilogoBC = nil
-        if termine then
-            if #righe==0 then return avviso("Nessun riferimento utile nelle pagine precedenti.") end
-            for i,v in ipairs(righe) do righe[i]="p. "..v.n.." · "..v.testo end
-            return paginaTesto(termine,"Pagine 1–"..(pagina-1).." · testo originale\n\n"..table.concat(righe,"\n\n"))
+        if bloccate>0 and bloccate==#results and type(word)=="string" and Offline.valido(self:documento()) then
+            if type(close)=="function" then close() end
+            return self:oracoloBC(word,nil,"sinossi")
         end
-        if indice then return enciclopediaBC(indice) end
-        if saga then
-            local testo=Offline.saga(dati).."\n\nLibro in corso · fino a p. "..(pagina-1).."\n"
-            return paginaTesto("La saga finora",testo..(#righe>0 and table.concat(righe,"\n\n") or "Nessun testo leggibile."))
-        end
-        if #righe == 0 then return avviso("Nessun testo leggibile.") end
-        paginaTesto("Dall’inizio a p. "..(pagina-1),"Passaggi chiave in ordine di lettura · testo originale\n\n"..table.concat(righe,"\n\n"))
+        return originale(dict,word,results,boxes,link,close,...)
     end
-    UIManager:show(Notification:new{ text="Preparo il riepilogo. Per fermarlo scegli Interrompi estrazione in Assistente di lettura." })
-    UIManager:scheduleIn(0.1,avanti)
 end
 
 function BookCompanion:richiediIA(tipo,nome,selezione)
@@ -1270,7 +1242,7 @@ function BookCompanion:richiediIA(tipo,nome,selezione)
     end
     local json=require("rapidjson")
     local token=require("ffi/sha2").sha256(doc..tipo..os.time()..tostring({}))
-    local corpo=json.encode{token=token,documento=doc,azione=tipo,confermaOpus=true,nome=nome,prima=prima,
+    local corpo=json.encode{token=token,documento=doc,azione=tipo,confermaOpus=tipo=="chi" or tipo=="spiega" or tipo=="tris",nome=nome,prima=prima,
         paragrafo=par and par>1 and par or nil}
     local tmp=fileBC(doc)..token
     local pid=ffiutil.runInSubProcess(function()
@@ -1292,7 +1264,7 @@ function BookCompanion:richiediIA(tipo,nome,selezione)
     end)
     if not pid then return avviso("Invio non avviato.") end
     self.inAttesaIA=true
-    UIManager:show(Notification:new{text="Controllo le risposte salvate e il limite Opus. Puoi continuare a leggere."})
+    UIManager:show(Notification:new{text="Verifico le fonti già lette. Puoi continuare a leggere."})
     local function pronto()
         if not ffiutil.isSubProcessDone(pid) then return UIManager:scheduleIn(2,pronto) end
         local msg=util.readFromFile(tmp,"rb")
@@ -1304,6 +1276,7 @@ function BookCompanion:richiediIA(tipo,nome,selezione)
             if self:documento()~=doc then return end
             if self.offlineInCorso then return UIManager:scheduleIn(2,aggiorna) end
             self:scaricaOfflineBC(true,function()
+                if tipo=="indice" then return self:indiceLetto(true) end
                 if tipo=="tris" then return self:leggiBC("opus") end
                 self:oracoloBC(nome,selezione,tipo,true)
             end)
@@ -1340,7 +1313,7 @@ function BookCompanion:fontiBC(tipo,termine,selezione)
     local doc=self:documento()
     local pagina,par=Offline.limite(self.ui,self.ui.rolling and "epub" or "pdf")
     local voci={
-        azione("Nel libro finora · gratis",function() self:ricapitola(termine) end),
+        azione("Sinossi e riassunto · gratis",function() self:oracoloBC(termine,selezione,"sinossi") end),
         azione("Dizionari locali · gratis",function() self.ui.dictionary:onLookupWord(termine,true) end),
         azione("Cerca schede sul NAS · gratis",function()
             self:scaricaOfflineBC(true,function() self:oracoloBC(termine,selezione,tipo,true) end)
@@ -1366,14 +1339,19 @@ function BookCompanion:oracoloBC(termine,selezione,tipo,finito)
     local elenco=Offline.consultabili(a,ind,self.ui,selezione,tipo)
     local b=Offline.schede(util.readFromFile(fileBC(doc)..".dirette","rb"),doc)
     for n,c in pairs(Offline.consultabili(b,ind,self.ui,selezione,tipo)) do elenco[n]=elenco[n] or c end
+    if tipo=="chi" or tipo=="sinossi" or not tipo then
+        local altro=tipo=="sinossi" and "chi" or "sinossi"
+        for _,archivio in pairs({a,b}) do
+            for n,c in pairs(Offline.consultabili(archivio,ind,self.ui,selezione,altro)) do elenco[n]=elenco[n] or c end
+        end
+    end
     if termine then
         local c=elenco[Offline.nome(termine)]
+        if c and c.azione=="sinossi" then return paginaTesto(c.nome.." · Sinossi",c.testo) end
         if c then return paginaTesto(tipo=="spiega" and "Spiegazione" or "Chi è "..c.nome.." · Oracolo",c.testo) end
+        if tipo=="sinossi" and not finito then return self:richiediIA(tipo,termine,selezione) end
         if tipo and not finito then return self:fontiBC(tipo,termine,selezione) end
-        if selezione and tipo~="spiega" then
-            UIManager:show(Notification:new{text="Scheda non disponibile qui. Cerco nelle pagine già lette."})
-            return self:ricapitola(termine)
-        end
+
     else
         local voci={}
         for _,c in pairs(elenco) do
@@ -1416,10 +1394,7 @@ local function copertura(a)
 end
 
 function BookCompanion:leggiParteBC(parte,metodo)
-    if metodo=="testo" then
-        if parte=="recente" then return self:ricapitola() end
-        return self:ricapitola(nil,"saga")
-    end
+
     if metodo=="auto" or metodo=="opus" then
         local a,_,motivo=self:datiIA(true)
         local testo
@@ -1442,7 +1417,7 @@ function BookCompanion:mostraIA(saga,opus,automatico)
     if not a then
         if not automatico then return avviso(motivo) end
         if opus then return self:mostraIA(false,false,true) end
-        return self:ricapitola(nil,true)
+        return avviso(motivo or "Sintesi non disponibile.")
     end
     if opus then return paginaTesto("Libro · Opus · "..copertura(a).." · offline",table.concat(a.punti,"\n\n")) end
     local righe={}
@@ -1470,14 +1445,13 @@ function BookCompanion:mostraIA(saga,opus,automatico)
 end
 
 local metodiBC = {
-    {"auto","Automatico","Prima Opus, poi IA locale, infine estratti"},
+    {"auto","Automatico","Prima Opus, poi IA locale"},
     {"opus","Claude Opus","Riassunto richiesto nell’app"},
     {"ia","IA locale","Riassunto preparato dal PC"},
-    {"testo","Senza IA","Estratti dall’inizio del libro"},
 }
 
 function BookCompanion:leggiBC(metodo)
-    if metodo=="testo" then return self:ricapitola(nil,true) end
+
     self:mostraIA(false,metodo~="ia",metodo=="auto")
 end
 
@@ -1489,6 +1463,7 @@ function BookCompanion:assistenteBC()
         self.memoria:flush()
     end
     local preferito=self.memoria:readSetting("metodo_assistente") or "auto"
+    if preferito=="testo" then preferito="auto" end
     local function metodi(imposta)
         local v={}
         for i,m in ipairs(metodiBC) do
@@ -1531,7 +1506,7 @@ function BookCompanion:assistenteBC()
             end),
             azione("Disponibilità offline e ultimo download",stato),
             azione("Guida · "..Aiuto.versione,function()
-                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce Claude Opus, poi l’IA locale e infine gli estratti. Chi è e Spiega cercano prima tra le schede e nei titoli dei dizionari 40K. Solo le voci a pagamento inviano la selezione o la posizione al PC via NAS. Se necessario il PC usa Claude a pagamento, massimo 5 USD al mese sul registro Opus.\n\nSeleziona il testo e tocca Book Companion. La traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
+                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce le sintesi salvate di Opus e poi quelle locali. Sinossi e riassunto usa il PC senza costi API. Chi è e Spiega cercano prima tra le schede e nei titoli dei dizionari 40K. Le sintesi locali e le richieste a pagamento inviano la selezione o la posizione al PC via NAS. Se necessario il PC usa Claude a pagamento, massimo 5 USD al mese sul registro Opus.\n\nSeleziona il testo e tocca Book Companion. La traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
             end),
         })
     end
@@ -1541,27 +1516,23 @@ function BookCompanion:assistenteBC()
                 azione("Genera libro, ripresa e saga · a pagamento",function() self:richiediIA("tris") end),
                 azione("Riassunto fino a qui",function() self:leggiBC(preferito) end),
                 azione("Dove eravamo rimasti",function() self:leggiParteBC("recente",preferito) end),
-                azione("Estratti delle ultime 24 pagine",function() self:ricapitola() end),
                 azione("Altri metodi ›",function() metodi(false) end),
             })
         end),
         azione("Riassunto della saga ›",function()
             menu("Saga · solo fino a qui",{
                 azione("Storia dei volumi letti e di questo libro",function() self:leggiParteBC(true,preferito) end),
-                azione("Estratti della saga senza IA",function() self:ricapitola(nil,"saga") end),
             })
         end),
         azione("Personaggi e luoghi ›",function()
             menu("Personaggi e luoghi",{
                 azione("Oracolo · schede salvate",function() self:oracoloBC() end),
-                azione("Consulta l’indice offline",function() self:ricapitola(nil,"indice") end),
-                azione("Nomi ricorrenti nelle ultime 24 pagine",function() self:ricapitola(true) end),
+                azione("Voci già incontrate",function() self:indiceLetto() end),
             })
         end),
         azione("Le mie evidenziazioni",function() self:ricapitola(nil,"segni") end),
         azione("Aggiorna contenuti dal NAS",function() self:scaricaOfflineBC(true) end),
         azione("Impostazioni assistente ›",impostazioni),
-        self.riepilogoBC and azione("Interrompi estrazione",function() self.riepilogoBC=nil end) or nil,
     })
 end
 
@@ -1570,33 +1541,11 @@ function BookCompanion:ricapitola(termine, tutto)
     local pagina = self.ui.view and self.ui.view.state and self.ui.view.state.page
     if self.ui.rolling and doc.getCurrentPage then pagina = doc:getCurrentPage() end
     pagina = tonumber(pagina)
-    if pagina and pagina>=1 and type(tutto)=="string" then
-        if tutto=="segni" then
-            local testo=Offline.segni(self.ui,pagina)
-            if testo=="" then return avviso("Nessuna evidenziazione prima di questa pagina.") end
-            return paginaTesto("Evidenziazioni precedenti",testo)
-        end
-        return self:interoBC(doc,pagina,tutto)
+    if pagina and tutto=="segni" then
+        local testo=Offline.segni(self.ui,pagina)
+        if testo=="" then return avviso("Nessuna evidenziazione prima di questa pagina.") end
+        return paginaTesto("Evidenziazioni precedenti",testo)
     end
-    if not pagina or pagina < 2 then return avviso("Nessuna pagina precedente da riassumere.") end
-    if tutto then return self:interoBC(doc,pagina) end
-    if type(termine)=="string" then return self:interoBC(doc,pagina,nil,termine) end
-    local pagine = Aiuto.passato(doc,pagina)
-    if termine == true then
-        local voci = {}
-        for _,nome in ipairs(Aiuto.nomi(pagine)) do
-            voci[#voci+1] = azione(nome,function()
-                local voce = Aiuto.estratti(pagine,nome)
-                paginaTesto(nome,voce ~= "" and voce or "Nessun passaggio completo. Seleziona il nome nel testo per consultare i dizionari.")
-            end)
-        end
-        if #voci == 0 then return avviso("Nessun nome ricorrente nelle ultime pagine. Seleziona un nome nel libro per cercarlo.") end
-        return menuBC("Nomi ricorrenti · ultime 24 pagine",voci)
-    end
-    local testo = Aiuto.estratti(pagine,termine)
-    if testo == "" then return avviso(termine and "Nessun riferimento nelle ultime 24 pagine leggibili." or "Testo insufficiente. Serve un EPUB o un PDF con testo selezionabile.") end
-    paginaTesto(termine or "Estratti delle ultime 24 pagine",
-        "Passaggi chiave dalle pagine "..pagine[1].n.."–"..(pagina-1).." · testo originale\n\n"..testo)
 end
 
 function BookCompanion:parolaBC(selezione)
@@ -1626,7 +1575,7 @@ function BookCompanion:parolaBC(selezione)
         azione("Traduci in italiano · online",function() traduci(testo) end),
         azione("Chi è? · prima gratis",function() self:oracoloBC(testo,selezione.pos0,"chi") end),
         azione("Spiega il passaggio · prima gratis",function() self:oracoloBC(testo,selezione.pos0,"spiega") end),
-        azione("Nel libro finora · riferimenti precedenti",function() self:ricapitola(testo) end),
+        azione("Sinossi e riassunto · gratis",function() self:oracoloBC(testo,selezione.pos0,"sinossi") end),
         azione("Enciclopedia 40K · possibili spoiler",function()
             self.ui.dictionary:stardictLookup(testo,{"Lexicanum (Book Companion)","Fandom 40K (Book Companion)"},false)
         end),

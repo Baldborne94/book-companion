@@ -568,6 +568,42 @@ class Prove(unittest.TestCase):
 
 
 class OracoloDiretto(unittest.TestCase):
+    def test_sinossi(self):
+        import oracolo_bc as o
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root/"_Kindle"
+            base.mkdir()
+            doc = "b"*32
+            v = dict(id="id",documento=doc,stato="reading",titolo="Libro")
+            worker.salva(base/"bookcompanion.json",dict(libri=[v]))
+            worker.salva(base/("schede-"+doc+".json"),dict(versione=1,id="id",documento=doc,
+                schede=[dict(nome="Wolf King"),dict(nome="Wolf Knot"),dict(nome="Khalophis")]))
+            past = dict(capitoli=[dict(testo="Khalophis saw the Wolf King.")])
+            old = dict(id="old",documento="a"*32,ordine=1)
+            rows = o.indice(base,worker,doc,[(old,past)],5,None,"epub")
+            self.assertEqual({c["nome"] for c in rows},{"Wolf King","Khalophis"})
+            self.assertTrue(all(c["prima"]==1 and c["volumi"]==[old] for c in rows))
+            job = dict(documento=doc,azione="sinossi",nome="Wolf King",prima=5,paragrafo=3)
+            f = root/"job.json"
+            worker.salva(f,job)
+            with patch.object(worker,"sorgente",return_value=root/"libro.epub"), \
+                 patch.object(worker.ia,"leggi_epub",return_value=past) as read, \
+                 patch.object(worker.ia,"Ollama") as model:
+                ask = model.return_value.chiedi
+                ask.return_value = dict(sinossi="Un titolo.",riassunto="Il re incontra Khalophis.")
+                self.assertEqual(o.run(root,root,worker,f,job,self.fail),"OK")
+                next(root.glob("oracolo-*.json")).unlink()
+                self.assertEqual(o.run(root,root,worker,f,job,self.fail),"OK")
+                read.assert_called_once_with(root/"libro.epub",5,paragrafo=3)
+                self.assertEqual(ask.call_count,1)
+                card = worker.leggi(base/("oracolo-"+doc+".json"))["schede"][0]
+                self.assertEqual(card["ultimoParagrafo"],2)
+                self.assertEqual(card["testo"],"Sinossi\n\nUn titolo.\n\nRiassunto\n\nIl re incontra Khalophis.")
+                ask.return_value=dict(sinossi="Una frase",riassunto="uno due tre quattro cinque sei sette otto nove dieci")
+                self.assertIsNone(o.sinossi(worker,"Test",[ask.return_value["riassunto"]]))
+
     def test_richiesta(self):
         from unittest.mock import patch
         import oracolo_bc as o
