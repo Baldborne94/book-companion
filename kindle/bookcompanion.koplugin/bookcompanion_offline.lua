@@ -139,4 +139,44 @@ function M.limite(ui,tipo)
     if (tipo=="pdf" or tipo=="cbz") and not ui.rolling then return ui.view and ui.view.state.page end
 end
 
+function M.schede(raw,doc)
+    if not M.valido(doc) or type(raw)~="string" or #raw>2000000 then return end
+    local ok,a=pcall(json.decode,raw)
+    if ok and type(a)=="table" and a.versione==1 and a.documento==doc and
+       type(a.id)=="string" and type(a.schede)=="table" then return a end
+end
+
+-- Nessun nome, neppure nel menu, prima del controllo della posizione viva.
+function M.consultabili(a,ind,ui)
+    local v=a and ind and ind.perDocumento[a.documento]
+    local elenco={}
+    if not v or v.id~=a.id or v.documento~=a.documento then return elenco end
+    local tipo=tostring(v.percorso):lower():match("%.([a-z]+)$")
+    if tipo~="epub" and tipo~="pdf" then return elenco end
+    local ok,limite=pcall(M.limite,ui,tipo)
+    if not ok or type(limite)~="number" then return elenco end
+    for _,c in ipairs(a.schede) do
+        if type(c)=="table" and c.tipo==tipo and type(c.prima)=="number" and
+           c.prima>=2 and c.prima%1==0 and limite>=c.prima and type(c.volumi)=="table" and
+           type(c.nome)=="string" and type(c.testo)=="string" then
+            local sicura=true
+            local totale=0
+            for i,b in pairs(c.volumi) do
+                totale=totale+1
+                local libro=type(b)=="table" and ind.perId[b.id]
+                if type(i)~="number" or not libro or not M.valido(b.documento) or
+                   libro.documento~=b.documento or type(b.ordine)~="number" then sicura=false end
+            end
+            if sicura and totale==#c.volumi then
+                local copia={id=a.id,documento=a.documento,volumi=c.volumi}
+                if M.filtra(copia,ind) and #copia.volumi==totale then
+                    local nome=c.nome:lower()
+                    if not elenco[nome] or elenco[nome].prima<=c.prima then elenco[nome]=c end
+                end
+            end
+        end
+    end
+    return elenco
+end
+
 return M

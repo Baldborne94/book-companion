@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+## Kindle 2026.12.26.1 · Oracolo offline
+
+Implementato sul ramo di sviluppo. Ricerca progressiva sulle pagine precedenti e invio manuale delle schede già salvate, senza generazione. Verifiche di posizione, edizione e volumi completati. Da verificare sul dispositivo fisico.
+
 ## Kindle 2026.12.25.4 · incontri e tavole
 
 Opus su richiesta. Reazioni e conseguenze sostenute da indizi, anche nelle scene silenziose. Per i CBZ e i PDF senza testo, campioni visivi con conferma esplicita e limite alla pagina precedente. Niente lettura delle tavole da parte di Ollama.

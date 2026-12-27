@@ -37,3 +37,12 @@ Alla prima installazione copia `kindle/bcautopull.koplugin` in `koreader/plugins
 All’apertura, alla ripresa o al ritorno del Wi-Fi, il modulo cerca il pacchetto HTTPS sul NAS. Dopo una verifica riuscita aspetta almeno 30 minuti prima di ricontrollare. Il modulo controlla certificato, nome, digest e sintassi Lua e conserva `bookcompanion.koplugin/main.lua.previous` prima della sostituzione. La nuova versione entra in funzione al riavvio di KOReader. Per tornare alla precedente, chiudi KOReader, togli `nas.txt` e copia `main.lua.previous` su `main.lua`. Il modulo di aggiornamento stesso resta separato.
 
 Le prove di PostgreSQL e Lua sono eseguite dal workflow di test con dipendenze temporanee. Il test di aggiornamento simula il proxy e il filesystem. Sul dispositivo verifica `koreader/settings/bc_update.time` e le righe `BC Auto` del log dopo che il NAS ha pubblicato il pacchetto.
+
+
+### Schede «Chi è?» già pagate
+
+Nell’app NAS, dal dispositivo che ha generato la risposta, apri la scheda del libro e scegli **Invia schede «Chi è?» al Kindle**. Copia le schede disponibili nella cache locale (fino a otto per libro) in un archivio condiviso sul NAS, leggibile da chi ha accesso alla biblioteca. Non invia i passaggi né la chiave e non contatta il modello. Conserva le versioni precedenti. Servono le copie locali delle edizioni coinvolte per verificarne le impronte.
+
+Con il libro aperto in KOReader scegli **Assistente di lettura → Aggiorna contenuti dal NAS**. Seleziona il nome esatto e scegli **Book Companion → Chi è? · Oracolo offline**, oppure **Personaggi e luoghi → Oracolo · schede salvate**. Il testo è quello dell’app. Per sicurezza attendi la sezione EPUB o pagina PDF successiva a quella in cui è stata generata la risposta. Tornando indietro le schede successive vengono nascoste. Offline valgono gli stati dell’ultimo catalogo scaricato.
+
+**Nel libro finora** funziona anche senza schede: scorre le pagine precedenti a blocchi e conserva fino a dodici estratti in ordine di lettura. Per fermarlo usa **Interrompi estrazione**.

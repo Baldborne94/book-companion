@@ -1,5 +1,5 @@
 -- Decisioni locali e testo già superato. Nessuna chiamata di rete.
-local M = { versione = "2026.12.25.4" }
+local M = { versione = "2026.12.26.1" }
 
 local function pulito(s)
     if type(s) ~= "string" then return "" end
@@ -97,6 +97,37 @@ function M.nomi(pagine)
     end
     table.sort(lista)
     return lista
+end
+
+-- Conserva al massimo dodici citazioni, con priorità alla prima,
+-- all'ultima e alle frasi descrittive. Non accumulare pagine intere.
+function M.riferimenti(lista, pagine, termine)
+    local nome=pulito(termine):lower()
+    if nome=="" then return end
+    for _,p in ipairs(pagine) do
+        for frase in (p.testo.." "):gmatch("[^%.!?]+[%.!?]*") do
+            frase=pulito(frase)
+            local s=frase:lower()
+            local i,j=s:find(nome,1,true)
+            local titolo=s:match("^chapter%s") or s:match("^capitolo%s") or (i and i>1 and s:sub(i-1,i-1)=="/")
+            if i and not titolo and #s>#nome+12 and #s<=650 and
+               (i==1 or not s:sub(i-1,i-1):match("%w")) and not s:sub(j+1,j+1):match("%w") then
+                local doppio=false
+                for _,v in ipairs(lista) do if v.testo==frase then doppio=true end end
+                if not doppio then
+                    local peso=math.min(#s,230)+(i<=40 and 50 or 0)
+                    lista[#lista+1]={n=p.n,testo=frase,peso=peso}
+                    if #lista>12 then
+                        local minimo=2
+                        for z=3,#lista-1 do
+                            if lista[z].peso<lista[minimo].peso then minimo=z end
+                        end
+                        table.remove(lista,minimo)
+                    end
+                end
+            end
+        end
+    end
 end
 
 function M.estratti(pagine, termine, limite)

@@ -922,7 +922,7 @@ end
 
 local function ultimoBC(file)
     local ultimo
-    for _,ext in ipairs({"",".ia",".opus"}) do
+    for _,ext in ipairs({"",".ia",".opus",".schede"}) do
         local ora=lfs.attributes(file..ext,"modification")
         if ora and (not ultimo or ora>ultimo) then ultimo=ora end
     end
@@ -951,6 +951,14 @@ function BookCompanion:scaricaOfflineBC(manuale)
     local file=fileBC(doc)
     local prima=ultimoBC(file)
     local pid=ffiutil.runInSubProcess(function()
+        local stato,schede=prendi(cred.server.."/libri/book-companion/_Kindle/schede-"..doc..".json")
+        if stato==200 and Offline.schede(schede,doc) then
+            local out=io.open(file..".schede.part","wb")
+            if out then
+                local scritto=out:write(schede)
+                if out:close() and scritto then os.rename(file..".schede.part",file..".schede") end
+            end
+        end
         for _,tipo in ipairs({"opus","ia"}) do
         local status, raw=prendi(cred.server.."/libri/book-companion/_Kindle/"..tipo.."/"..doc..".json")
         if status==200 and Offline.ia(raw,doc) then
@@ -1180,12 +1188,13 @@ local function enciclopediaBC(indice)
     menuBC("Enciclopedia offline · "..#voci,voci)
 end
 
-function BookCompanion:interoBC(doc, pagina, modalita)
+function BookCompanion:interoBC(doc, pagina, modalita, termine)
     if self.riepilogoBC then
         self.riepilogoBC = nil
         return avviso("Riepilogo interrotto.")
     end
-    local dati=self:pacchettoBC()
+    local dati
+    if not termine then dati=self:pacchettoBC() end
     local saga=modalita=="saga"
     local indice=modalita=="indice" and Offline.indice(dati) or nil
     if (saga or indice) and not dati then
@@ -1210,13 +1219,22 @@ function BookCompanion:interoBC(doc, pagina, modalita)
         local fino = math.min(da+2, pagina-1)
         for _, p in ipairs(Aiuto.blocco(doc,da,fino)) do blocco[#blocco+1] = p end
         if fino % passo < 3 or #blocco >= 24 or fino == pagina-1 then
-            local pezzo = Offline.pagine(dati,blocco,indice) or Aiuto.estratti(blocco,nil,1)
-            if pezzo ~= "" then righe[#righe+1] = pezzo end
+            if termine then
+                Aiuto.riferimenti(righe,blocco,termine)
+            else
+                local pezzo = Offline.pagine(dati,blocco,indice) or Aiuto.estratti(blocco,nil,1)
+                if pezzo ~= "" then righe[#righe+1] = pezzo end
+            end
             blocco = {}
         end
         da = fino+1
         if da < pagina then return UIManager:scheduleIn(0.06,avanti) end
         self.riepilogoBC = nil
+        if termine then
+            if #righe==0 then return avviso("Nessun riferimento utile nelle pagine precedenti.") end
+            for i,v in ipairs(righe) do righe[i]="p. "..v.n.." · "..v.testo end
+            return paginaTesto(termine,"Pagine 1–"..(pagina-1).." · testo originale\n\n"..table.concat(righe,"\n\n"))
+        end
         if indice then return enciclopediaBC(indice) end
         if saga then
             local testo=Offline.saga(dati).."\n\nLibro in corso · fino a p. "..(pagina-1).."\n"
@@ -1227,6 +1245,29 @@ function BookCompanion:interoBC(doc, pagina, modalita)
     end
     UIManager:show(Notification:new{ text="Preparo il riepilogo. Per fermarlo scegli Interrompi estrazione in Assistente di lettura." })
     UIManager:scheduleIn(0.1,avanti)
+end
+
+function BookCompanion:oracoloBC(termine)
+    local doc=self:documento()
+    if not Offline.valido(doc) then return avviso("Edizione non riconosciuta.") end
+    local a=Offline.schede(util.readFromFile(fileBC(doc)..".schede","rb"),doc)
+    local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
+    local elenco=Offline.consultabili(a,s and Scaffale.indice(s),self.ui)
+    if termine then
+        local c=elenco[termine:lower()]
+        if c then return paginaTesto("Chi è "..c.nome.." · Oracolo",c.testo) end
+    else
+        local voci={}
+        for _,c in pairs(elenco) do
+            local nome=c.nome
+            voci[#voci+1]=azione(nome,function()
+                if self:documento()==doc then self:oracoloBC(nome) end
+            end)
+        end
+        table.sort(voci,function(x,y) return x.text<y.text end)
+        if #voci>0 then return menuBC("Oracolo · schede salvate",voci) end
+    end
+    return avviso("Nessuna scheda disponibile a questo punto. Invia le schede dalla scheda del libro nell’app e aggiorna dal NAS. Per evitare anticipazioni attendi la sezione EPUB o pagina PDF successiva.")
 end
 
 function BookCompanion:datiIA(opus)
@@ -1393,6 +1434,7 @@ function BookCompanion:assistenteBC()
         end),
         azione("Personaggi e luoghi ›",function()
             menu("Personaggi e luoghi",{
+                azione("Oracolo · schede salvate",function() self:oracoloBC() end),
                 azione("Consulta l’indice offline",function() self:ricapitola(nil,"indice") end),
                 azione("Nomi ricorrenti nelle ultime 24 pagine",function() self:ricapitola(true) end),
             })
@@ -1419,6 +1461,7 @@ function BookCompanion:ricapitola(termine, tutto)
     end
     if not pagina or pagina < 2 then return avviso("Nessuna pagina precedente da riassumere.") end
     if tutto then return self:interoBC(doc,pagina) end
+    if type(termine)=="string" then return self:interoBC(doc,pagina,nil,termine) end
     local pagine = Aiuto.passato(doc,pagina)
     if termine == true then
         local voci = {}
@@ -1462,6 +1505,7 @@ function BookCompanion:parolaBC(selezione)
     local voci = {
         azione("Definizione nei dizionari locali",function() self.ui.dictionary:onLookupWord(testo,true) end),
         azione("Traduci in italiano · online",function() traduci(testo) end),
+        azione("Chi è? · Oracolo offline",function() self:oracoloBC(testo) end),
         azione("Nel libro finora · riferimenti precedenti",function() self:ricapitola(testo) end),
         azione("Enciclopedia 40K · possibili spoiler",function()
             self.ui.dictionary:stardictLookup(testo,{"Lexicanum (Book Companion)","Fandom 40K (Book Companion)"},false)
