@@ -262,3 +262,7 @@ Implementato per EPUB e PDF testuali. Chi è e Spiega riusano le risposte per ed
 ### Kindle · 2026.12.27.4
 
 Sinossi e riassunto in italiano tramite Ollama sul PC. Nessun ripiego su citazioni o API a pagamento. Indice dei termini incontrati nei precedenti volumi letti della saga e nel testo corrente fino al limite verificato. Le voci 40K bloccate rimandano alla sintesi sicura. Prova fisica da confermare.
+
+### Kindle · 2026.12.27.5
+
+Sinossi e riassunti seguono la lingua del libro aperto, anche con fonti di altri volumi. Titoli localizzati e cache distinta per lingua. Interfaccia e spiegazioni separate restano in italiano.

@@ -1339,15 +1339,15 @@ function BookCompanion:oracoloBC(termine,selezione,tipo,finito)
     local elenco=Offline.consultabili(a,ind,self.ui,selezione,tipo)
     local b=Offline.schede(util.readFromFile(fileBC(doc)..".dirette","rb"),doc)
     for n,c in pairs(Offline.consultabili(b,ind,self.ui,selezione,tipo)) do elenco[n]=elenco[n] or c end
-    if tipo=="chi" or tipo=="sinossi" or not tipo then
-        local altro=tipo=="sinossi" and "chi" or "sinossi"
+    if tipo=="chi" or not tipo then
+        local altro="sinossi"
         for _,archivio in pairs({a,b}) do
             for n,c in pairs(Offline.consultabili(archivio,ind,self.ui,selezione,altro)) do elenco[n]=elenco[n] or c end
         end
     end
     if termine then
         local c=elenco[Offline.nome(termine)]
-        if c and c.azione=="sinossi" then return paginaTesto(c.nome.." · Sinossi",c.testo) end
+        if c and c.azione=="sinossi" then return paginaTesto(c.nome,c.testo) end
         if c then return paginaTesto(tipo=="spiega" and "Spiegazione" or "Chi è "..c.nome.." · Oracolo",c.testo) end
         if tipo=="sinossi" and not finito then return self:richiediIA(tipo,termine,selezione) end
         if tipo and not finito then return self:fontiBC(tipo,termine,selezione) end
