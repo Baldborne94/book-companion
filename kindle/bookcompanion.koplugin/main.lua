@@ -1247,15 +1247,19 @@ function BookCompanion:interoBC(doc, pagina, modalita, termine)
     UIManager:scheduleIn(0.1,avanti)
 end
 
-function BookCompanion:oracoloBC(termine)
+function BookCompanion:oracoloBC(termine,selezione)
     local doc=self:documento()
     if not Offline.valido(doc) then return avviso("Edizione non riconosciuta.") end
     local a=Offline.schede(util.readFromFile(fileBC(doc)..".schede","rb"),doc)
     local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
-    local elenco=Offline.consultabili(a,s and Scaffale.indice(s),self.ui)
+    local elenco=Offline.consultabili(a,s and Scaffale.indice(s),self.ui,selezione)
     if termine then
         local c=elenco[termine:lower()]
         if c then return paginaTesto("Chi è "..c.nome.." · Oracolo",c.testo) end
+        if selezione then
+            UIManager:show(Notification:new{text="Scheda non disponibile qui. Cerco nelle pagine già lette."})
+            return self:ricapitola(termine)
+        end
     else
         local voci={}
         for _,c in pairs(elenco) do
@@ -1267,7 +1271,7 @@ function BookCompanion:oracoloBC(termine)
         table.sort(voci,function(x,y) return x.text<y.text end)
         if #voci>0 then return menuBC("Oracolo · schede salvate",voci) end
     end
-    return avviso("Nessuna scheda disponibile a questo punto. Invia le schede dalla scheda del libro nell’app e aggiorna dal NAS. Per evitare anticipazioni attendi la sezione EPUB o pagina PDF successiva.")
+    return avviso("Nessuna scheda consultabile qui. Le risposte che usano passaggi successivi restano nascoste. Controlla il Wi-Fi per ricevere le schede già salvate.")
 end
 
 function BookCompanion:datiIA(opus)
@@ -1505,7 +1509,7 @@ function BookCompanion:parolaBC(selezione)
     local voci = {
         azione("Definizione nei dizionari locali",function() self.ui.dictionary:onLookupWord(testo,true) end),
         azione("Traduci in italiano · online",function() traduci(testo) end),
-        azione("Chi è? · Oracolo offline",function() self:oracoloBC(testo) end),
+        azione("Chi è? · Oracolo offline",function() self:oracoloBC(testo,selezione.pos0) end),
         azione("Nel libro finora · riferimenti precedenti",function() self:ricapitola(testo) end),
         azione("Enciclopedia 40K · possibili spoiler",function()
             self.ui.dictionary:stardictLookup(testo,{"Lexicanum (Book Companion)","Fandom 40K (Book Companion)"},false)

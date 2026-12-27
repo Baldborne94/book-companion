@@ -4,7 +4,8 @@ export default async t => {
   const dato = { nome:"Canis Vertex", answer:"Ritratto", tappe:[{libro,fino:"epubcfi(/6/74[cap]!/4/2:5)"}],
     passaggi:[{libro,cfi:"epubcfi(/6/2!/4/2:1)",testo:"privato"}] };
   const voce = prepara(dato,libro,"epub",[],()=>null);
-  t.eq("attende il capitolo seguente",voce.prima,38);
+  t.eq("contano le fonti e non la richiesta",voce.prima,2);
+  t.eq("alias senza riscontro",prepara({...dato,alias:["sconosciuto"]},libro,"epub",[],()=>null).prima,38);
   t.eq("testo identico",voce.testo,dato.answer);
   t.eq("nessun estratto",JSON.stringify(voce).includes("privato"),false);
   t.eq("PDF",dopo("8","pdf"),9);
