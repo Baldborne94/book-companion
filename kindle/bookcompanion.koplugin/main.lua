@@ -1270,7 +1270,7 @@ function BookCompanion:richiediIA(tipo,nome,selezione)
     end
     local json=require("rapidjson")
     local token=require("ffi/sha2").sha256(doc..tipo..os.time()..tostring({}))
-    local corpo=json.encode{token=token,documento=doc,azione=tipo,nome=nome,prima=prima,
+    local corpo=json.encode{token=token,documento=doc,azione=tipo,confermaOpus=true,nome=nome,prima=prima,
         paragrafo=par and par>1 and par or nil}
     local tmp=fileBC(doc)..token
     local pid=ffiutil.runInSubProcess(function()
@@ -1313,6 +1313,50 @@ function BookCompanion:richiediIA(tipo,nome,selezione)
     UIManager:scheduleIn(2,pronto)
 end
 
+-- Controlla solo le intestazioni StarDict. Nessuna trama nel menu.
+local function voce40K(termine)
+    local parola=Offline.nome(termine)
+    if #parola>120 or parola=="" then return false end
+    for _,cartella in ipairs(Dizionari.CARTELLE) do
+        local base=cartellaDeiDizionari().."/"..cartella.."/"..cartella
+        for _,ext in ipairs({".idx",".syn"}) do
+            local raw=util.readFromFile(base..ext,"rb")
+            if raw then
+                local i=1
+                while i<=#raw do
+                    local z=raw:find("\0",i,true)
+                    if not z then break end
+                    if Offline.nome(raw:sub(i,z-1))==parola then return true end
+                    i=z+1+(ext==".idx" and 8 or 4)
+                end
+            end
+        end
+    end
+    return false
+end
+
+function BookCompanion:fontiBC(tipo,termine,selezione)
+    local ok,trovata=pcall(voce40K,termine)
+    local doc=self:documento()
+    local pagina,par=Offline.limite(self.ui,self.ui.rolling and "epub" or "pdf")
+    local voci={
+        azione("Nel libro finora · gratis",function() self:ricapitola(termine) end),
+        azione("Dizionari locali · gratis",function() self.ui.dictionary:onLookupWord(termine,true) end),
+        azione("Cerca schede sul NAS · gratis",function()
+            self:scaricaOfflineBC(true,function() self:oracoloBC(termine,selezione,tipo,true) end)
+        end),
+        azione((tipo=="chi" and "Chi è?" or "Spiega").." · usa Claude a pagamento",function()
+            local p,n=Offline.limite(self.ui,self.ui.rolling and "epub" or "pdf")
+            if self:documento()~=doc or p~=pagina or n~=par then return avviso("Seleziona di nuovo il testo.") end
+            self:richiediIA(tipo,termine,selezione)
+        end),
+    }
+    table.insert(voci,ok and trovata and 1 or 3,azione(
+        (ok and trovata and "Voce 40K trovata" or "Cerca in Fandom e Lexicanum").." · possibili spoiler",
+        function() self.ui.dictionary:stardictLookup(termine,{"Lexicanum (Book Companion)","Fandom 40K (Book Companion)"},false) end))
+    menuBC("Prima le fonti gratuite",voci)
+end
+
 function BookCompanion:oracoloBC(termine,selezione,tipo,finito)
     local doc=self:documento()
     if not Offline.valido(doc) then return avviso("Edizione non riconosciuta.") end
@@ -1325,7 +1369,7 @@ function BookCompanion:oracoloBC(termine,selezione,tipo,finito)
     if termine then
         local c=elenco[Offline.nome(termine)]
         if c then return paginaTesto(tipo=="spiega" and "Spiegazione" or "Chi è "..c.nome.." · Oracolo",c.testo) end
-        if tipo and not finito then return self:richiediIA(tipo,termine,selezione) end
+        if tipo and not finito then return self:fontiBC(tipo,termine,selezione) end
         if selezione and tipo~="spiega" then
             UIManager:show(Notification:new{text="Scheda non disponibile qui. Cerco nelle pagine già lette."})
             return self:ricapitola(termine)
@@ -1487,14 +1531,14 @@ function BookCompanion:assistenteBC()
             end),
             azione("Disponibilità offline e ultimo download",stato),
             azione("Guida · "..Aiuto.versione,function()
-                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce Claude Opus, poi l’IA locale e infine gli estratti. Chi è, Spiega e Genera inviano la selezione o la posizione al PC via NAS. Se necessario il PC usa Claude a pagamento, massimo 5 USD al mese sul registro Opus.\n\nSeleziona il testo e tocca Book Companion. La traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
+                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce Claude Opus, poi l’IA locale e infine gli estratti. Chi è e Spiega cercano prima tra le schede e nei titoli dei dizionari 40K. Solo le voci a pagamento inviano la selezione o la posizione al PC via NAS. Se necessario il PC usa Claude a pagamento, massimo 5 USD al mese sul registro Opus.\n\nSeleziona il testo e tocca Book Companion. La traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
             end),
         })
     end
     menu("Assistente di lettura",{
         azione("Riassunto del libro ›",function()
             menu("Libro · senza anticipazioni",{
-                azione("Genera libro, ripresa e saga · Opus",function() self:richiediIA("tris") end),
+                azione("Genera libro, ripresa e saga · a pagamento",function() self:richiediIA("tris") end),
                 azione("Riassunto fino a qui",function() self:leggiBC(preferito) end),
                 azione("Dove eravamo rimasti",function() self:leggiParteBC("recente",preferito) end),
                 azione("Estratti delle ultime 24 pagine",function() self:ricapitola() end),
@@ -1580,8 +1624,8 @@ function BookCompanion:parolaBC(selezione)
     local voci = {
         azione("Definizione nei dizionari locali",function() self.ui.dictionary:onLookupWord(testo,true) end),
         azione("Traduci in italiano · online",function() traduci(testo) end),
-        azione("Chi è? · IA o salvata",function() self:oracoloBC(testo,selezione.pos0,"chi") end),
-        azione("Spiega il passaggio · IA",function() self:oracoloBC(testo,selezione.pos0,"spiega") end),
+        azione("Chi è? · prima gratis",function() self:oracoloBC(testo,selezione.pos0,"chi") end),
+        azione("Spiega il passaggio · prima gratis",function() self:oracoloBC(testo,selezione.pos0,"spiega") end),
         azione("Nel libro finora · riferimenti precedenti",function() self:ricapitola(testo) end),
         azione("Enciclopedia 40K · possibili spoiler",function()
             self.ui.dictionary:stardictLookup(testo,{"Lexicanum (Book Companion)","Fandom 40K (Book Companion)"},false)

@@ -585,21 +585,26 @@ class OracoloDiretto(unittest.TestCase):
                 calls.append(endpoint)
                 if endpoint.endswith("tokens"):
                     return dict(input_tokens=50)
+                self.assertEqual(body["max_tokens"],4000)
                 return dict(content=[dict(type="text",text="Risposta")],model=opus.MODEL,
-                            stop_reason="end_turn",usage=dict(input_tokens=50,output_tokens=20))
-            def ask(i,name,kind="chi"):
+                            stop_reason="max_tokens",usage=dict(input_tokens=50,output_tokens=20))
+            def ask(i,name,kind="chi",paid=True):
                 token = str(i)*64
                 worker.salva(queue/(token+".json"),dict(token=token,documento=doc,azione=kind,
-                    nome=name,prima=3,paragrafo=6))
+                    nome=name,confermaOpus=paid,prima=3,paragrafo=6))
                 o.process(root,root,worker,post)
                 return worker.leggi(base/"oracolo-esiti"/(token+".json"))["messaggio"]
             with patch.object(worker,"sorgente",return_value=root/"libro.epub"), \
                  patch.object(worker.ia,"leggi_epub",return_value=dict(capitoli=[dict(testo="Phosis T’kar")])) as read:
+                self.assertIn("Nessuna spesa",ask(0,"Phosis T’kar",paid=False))
+                self.assertFalse(calls)
                 self.assertEqual(ask(1,"Phosis T’kar"),"OK")
                 read.assert_called_once_with(root/"libro.epub",3,paragrafo=6)
                 self.assertEqual(ask(2,"PHOSIS T'KAR"),"OK")
                 self.assertEqual(calls.count("messages"),1)
                 card = worker.leggi(base/("oracolo-"+doc+".json"))["schede"][0]
+                self.assertIn("Risposta parziale",card["testo"])
+                self.assertEqual(len(list(root.glob("risposta-*.json"))),1)
                 self.assertEqual((card["prima"],card["ultimoParagrafo"]),(4,5))
                 worker.salva(base/("schede-"+doc+".json"),dict(versione=1,id="id",documento=doc,
                     schede=[dict(nome="Canis Vertex")]))

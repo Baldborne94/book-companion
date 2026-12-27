@@ -232,4 +232,14 @@ assert(ultimo.text:find("PDF with text"))
 bc.ui.view.state.page=1
 bc:ricapitola()
 assert(ultimo.text:find("Nessuna pagina"))
+local spese=0
+bc.richiediIA=function() spese=spese+1 end
+package.loaded.datastorage.getDataDir=function() return "." end
+package.loaded.util.readFromFile=function(f)
+    if f:match("fandom.idx$") then return "Ahriman\0"..string.rep("x",8) end
+end
+bc:fontiBC("chi","Ahriman",nil)
+assert(spese==0 and ultimo.item_table[1].text:find("Voce 40K trovata"))
+scegli("a pagamento")
+assert(spese==1)
 print("Assistente KOReader OK")
