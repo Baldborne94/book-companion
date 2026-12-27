@@ -59,10 +59,14 @@ export async function leggiSchede(bookId) {
   }
 }
 
-export async function scriviSchede(bookId, voci) {
+export async function scriviSchede(bookId, voci, stato) {
   if (!bookId) return;
   try {
     await putAux(CHIAVE(bookId), { v: 1, voci });
+    if (stato) {
+      const { accodaSchede } = await import("./oracoloKindle.js");
+      return accodaSchede(bookId, stato);
+    }
   } catch {
     /* niente spazio o niente store: la scheda resta buona per questa sessione */
   }
