@@ -54,12 +54,30 @@ scegli("Ahriman")
 assert(ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
 bc:ricapitola(nil,true)
 assert(ultimo.text:find("Ahriman") and max==5 and not ultimo.text:find("Spoiler"))
+local originale=bc.ui.document
+bc.ui.document={
+    getCurrentPage=function() return 636 end,
+    getPageXPointer=function(_,n) assert(n<=636) return n end,
+    getTextFromXPointers=function(_,n)
+        if n==8 then return "Canis Vertex was a great Warlord Titan." end
+        if n==613 then return "CHAPTER TWENTY-SEVEN Thunder/Canis Vertex THE FIRST BOMBS struck." end
+        return ""
+    end}
+bc:ricapitola("Canis Vertex")
+assert(ultimo.text:find("Warlord") and not ultimo.text:find("BOMBS"))
+bc.ui.document=originale
 local id=string.rep("a",32)
 bc.documento=function()return id end
 package.loaded.util.readFromFile=function(f)return f end
 local tris=false
 local primo={id="p",documento="old",stato="read",ordine=1,saga="S",serie="T"}
 package.loaded.rapidjson.decode=function(f)
+    if f:match("%.schede$") then
+        return {versione=1,id="c",documento=id,schede={
+            {tipo="epub",prima=5,nome="Canis Vertex",testo="Ritratto",volumi={}},
+            {tipo="epub",prima=6,nome="Canis Vertex",testo="Futuro",volumi={}},
+            {tipo="epub",prima=3,nome="Altro",testo="Edizione diversa",volumi={{id="p",documento=id,ordine=1}}}}}
+    end
     if f:match("%.opus$") then
         return {versione=1,richiesta={documento=id,id="c",tipo="epub",prima=5,paragrafo=3},punti={"Opus"},tris=tris,dove=tris and "Ripresa Opus" or "",sintesiSaga=tris and "Saga Opus" or nil,volumi=tris and {{id="p",documento="old",ordine=1}} or {}}
     end
@@ -73,12 +91,20 @@ package.loaded.rapidjson.decode=function(f)
             {id="p",ordine=1,titolo="Primo",sintesi={"Inizio"},indice={}},
             {id="f",ordine=3,titolo="Spoiler",sintesi={"Spoiler"},indice={}}}}
     end
-    return {libri={primo,{id="c",documento=id,ordine=2,saga="S",serie="T"},
+    return {libri={primo,{id="c",percorso="a.epub",documento=id,ordine=2,saga="S",serie="T"},
         {id="f",ordine=3,saga="S",serie="T",stato="read"}}}
 end
 bc:ricapitola(nil,"saga")
 assert(ultimo.text:find("Inizio") and ultimo.text:find("Ahriman") and not ultimo.text:find("Spoiler"))
 local xp=doc.getPageXPointer
+doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[3]" end
+bc:oracoloBC("canis vertex")
+assert(ultimo.text=="Ritratto")
+bc:oracoloBC("Altro")
+assert(ultimo.text:find("Nessuna scheda"))
+doc.getPageXPointer=function()return "/body/DocFragment[4]/body" end
+bc:oracoloBC("Canis Vertex")
+assert(ultimo.text:find("Nessuna scheda"))
 doc.getPageXPointer=function()return "/body/DocFragment[5]/body/p[3]" end
 bc:mostraIA(false,true)
 assert(ultimo.text=="Opus")

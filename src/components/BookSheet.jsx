@@ -3,6 +3,8 @@ import { cronologia, getCfi } from "../lib/annotations.js";
 import { scambi } from "../lib/scambi.js";
 import { puntoDalKindle } from "../lib/kosync.js";
 import Ricevuta from "./Ricevuta.jsx";
+import { inviaSchede } from "../lib/oracoloKindle.js";
+import { sulServerLocale } from "../lib/iaLocale.js";
 import RiepilogoLocale from "./RiepilogoLocale.jsx";
 import Stars from "./Stelle.jsx";
 import { fraseDelPasso } from "../lib/convertiCbr.js";
@@ -96,6 +98,7 @@ function Field({ label, value, onChange, placeholder, options, listId }) {
 }
 
 export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDelete, onTogliEbook, onConvertiCbr, onRead, notify }) {
+  const [invio, setInvio] = useState("");
   const [title, setTitle] = useState(book.title);
   const [author, setAuthor] = useState(book.author || "");
   const [series, setSeries] = useState(book.series || "");
@@ -1040,6 +1043,15 @@ export default function BookSheet({ book, books = [], onClose, onSaveMeta, onDel
           </button>
         )}
 
+        {sulServerLocale() && /^(epub|pdf)$/i.test(book.fileType) && <div>
+          <button type="button" style={{width:"100%", minHeight:44, padding:"10px 14px", borderRadius:R.piccolo,
+            border:`1px solid ${C.arcane}55`, color:C.text, fontSize:F.nota}} disabled={invio === "Invio…"} onClick={async () => {
+            setInvio("Invio…");
+            try { setInvio(await inviaSchede(book.id, getStatus)); }
+            catch { setInvio("Invio non verificato. Controlla il NAS e riprova."); }
+          }}>Invia schede «Chi è?» al Kindle</button>
+          <p role="status" style={{color:C.muted,fontSize:F.nota,margin:"6px 0 16px"}}>{invio || "Copia sul NAS le risposte già salvate qui, senza costi. Sul Kindle aggiorna i contenuti dal NAS."}</p>
+        </div>}
         <RiepilogoLocale key={"ia-"+book.id} book={book} />
         <Ricevuta key={book.id} id={book.id} />
         <details>
