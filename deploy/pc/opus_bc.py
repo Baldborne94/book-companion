@@ -195,10 +195,12 @@ def generate(title, text, lang, confirm=ask, post=call, *, volumes=None, increme
             "required": keys, "additionalProperties": False}}}
     r = post("messages", dict(body, max_tokens=limit))
     if budget:
-        budget.settle(r)
-        if budget.local and triple and r.get("model") == MODEL and r.get("stop_reason") == "end_turn":
+        if budget.local:
             budget.bc.salva(budget.local / ("risposta-" + budget.nonce + ".json"),
                             dict(risposta=r, richiesta=budget.q, volumi=volumes))
+        budget.settle(r)
+        if r.get("stop_reason") == "max_tokens":
+            raise BudgetError("Riepilogo incompleto conservato sul PC. Nessun nuovo tentativo automatico.")
     return "Disponibile", result(r)
 
 
