@@ -283,6 +283,8 @@ if __name__ == "__main__":
     import msvcrt
     import opus_bc
     import oracolo_bc
+    import enciclopedia_bc
+    scrittura = threading.Lock()
     with (CASA / "attivo.lock").open("a+b") as lock:
         msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         # Un solo scrittore per il registro Opus. Le richieste esplicite
@@ -293,7 +295,8 @@ if __name__ == "__main__":
             while True:
                 try:
                     if not (CASA / "pausa").exists():
-                        oracolo_bc.process(root, CASA, sys.modules[__name__])
+                        with scrittura:
+                            oracolo_bc.process(root, CASA, sys.modules[__name__])
                     if time.monotonic() - ultimo >= 60 and not inattivo():
                         ultimo = time.monotonic()
                         opus_bc.process(root, CASA, sys.modules[__name__])
@@ -305,6 +308,8 @@ if __name__ == "__main__":
             try:
                 if inattivo() and not (CASA / "pausa").exists():
                     giro(Path(sys.argv[1]))
-            except OSError:
+                    if inattivo() and not (CASA / "pausa").exists():
+                        enciclopedia_bc.giro(Path(sys.argv[1]), sys.modules[__name__], scrittura)
+            except (OSError, ValueError, KeyError, TypeError):
                 pass
             time.sleep(60)
