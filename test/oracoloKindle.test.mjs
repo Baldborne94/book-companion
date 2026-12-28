@@ -1,6 +1,14 @@
-import { prepara, dopo } from "../src/lib/oracoloKindle.js";
+import { prepara, dopo, profiloLocale } from "../src/lib/oracoloKindle.js";
 export default async t => {
   const libro = { id:"x", documento:"a".repeat(32), saga:"S", ordine:2 };
+  const c = {azione:"profilo",revisione:2,prima:3,tipo:"epub",volumi:[],nome:"Aramis",testo:"Già letto"};
+  const archivio = {...libro,versione:1,schede:[c,{...c,prima:5,testo:"Futuro"}]};
+  const consulta = n => profiloLocale(archivio,"x",libro.documento,"ARAMIS","epubcfi(/6/"+(2*n)+"!/4/2:5)");
+  t.eq("il profilo resta chiuso prima della soglia",consulta(2).error,"posizioneKindle");
+  t.eq("riuso gratuito solo del profilo ammesso",consulta(3).answer,"Già letto");
+  t.eq("profilo successivo",consulta(5).answer,"Futuro");
+  c.volumi=[{id:"z"}];
+  t.eq("fonti non verificabili",consulta(3).error,"posizioneKindle");
   const dato = { nome:"Canis Vertex", answer:"Ritratto", tappe:[{libro,fino:"epubcfi(/6/74[cap]!/4/2:5)"}],
     passaggi:[{libro,cfi:"epubcfi(/6/2!/4/2:1)",testo:"privato"}] };
   const voce = prepara(dato,libro,"epub",[],()=>null);
