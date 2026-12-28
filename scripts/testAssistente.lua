@@ -4,7 +4,7 @@ local widget = { new=function(_,t) return t end }
 for _, k in ipairs({"ui/widget/menu","ui/widget/infomessage","ui/widget/notification","ui/widget/textviewer"}) do package.loaded[k]=widget end
 package.loaded["ui/widget/container/widgetcontainer"]={extend=function(_,t) return t end}
 package.loaded["ui/uimanager"]={show=function(_,t) ultimo=t end,nextTick=function(_,f) f() end,scheduleIn=function(_,_,f) f() end}
-package.loaded["ui/network/manager"]={runWhenConnected=function(_,f) f() end}
+package.loaded["ui/network/manager"]={isConnected=function()return true end,runWhenConnected=function(_,f) f() end}
 package.loaded["ui/translator"]={showTranslation=function(_,s,_,_,lingua) assert(lingua=="it") tradotto=s end}
 package.loaded["device"]={screen={getWidth=function()return 600 end,getHeight=function()return 800 end}}
 package.loaded["datastorage"]={getSettingsDir=function() return "settings" end}
@@ -48,10 +48,12 @@ scegli("Enciclopedia")
 assert(#diz==2 and diz[1]=="Lexicanum (Book Companion)")
 local cerca=bc.oracoloBC
 local az
-bc.oracoloBC=function(_,nome,pos,tipo) az=tipo end
+local iniziale=bc.profiloBC
+bc.profiloBC=function() az="profilo" end
 apri()
 scegli("Sinossi e riassunto")
-assert(az=="sinossi")
+assert(az=="profilo")
+bc.profiloBC=iniziale
 bc.oracoloBC=cerca
 local id=string.rep("a",32)
 bc.documento=function()return id end
@@ -238,12 +240,12 @@ assert(invio[1]=="profilo" and invio[3]:find("rapporti"))
 package.loaded.util.readFromFile=function(f)return f end
 package.loaded.rapidjson.decode=function(f)
  if f:match("%.profili$") then
-    return {versione=1,id="c",documento=id,schede={{nome="Leman Russ",alias={"Wolf King"},azione="profilo",tipo="pdf",prima=2,volumi={},testo="Known"}}}
+    return {versione=1,id="c",documento=id,schede={{nome="Leman Russ",alias={"Wolf King"},azione="profilo",tipo="pdf",prima=2,volumi={},revisione=2,wiki={"fandom","lexicanum"},testo="Known"}}}
  end
  return {libri={{id="c",percorso="a.pdf",documento=id,stato="reading"}}}
 end
 bc:profiloBC("Wolf King",nil,nil,true)
-assert(ultimo.text:find("Known") and ultimo.buttons_table)
+assert(ultimo.text:find("Known") and ultimo.buttons_table and ultimo.text:find("Fandom") and ultimo.text:find("Lexicanum"))
 bc.ui.view.state.page=1
 bc:profiloBC("Wolf King",nil,nil,true)
 assert(not ultimo.text:find("Known"))

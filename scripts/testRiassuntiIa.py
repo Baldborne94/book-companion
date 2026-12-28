@@ -568,6 +568,30 @@ class Prove(unittest.TestCase):
 
 
 class Profili(unittest.TestCase):
+    def test_legione(self):
+        import profili_bc as a
+        names=["Azure Stars"]
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            for key in ["fandom","lexicanum"]:
+                folder=base/"dizionari"/("bookcompanion-"+key)
+                folder.mkdir(parents=True)
+                row=[names[0],["future","crossing"],[["Primarch","Alar the Bold"],["Homeworld","Future"]]]
+                (folder/"completo.ndjson").write_text(json.dumps(row)+"\n",encoding="utf-8")
+            facts=[]
+            wiki=a.topics(base,names,facts)
+            self.assertEqual(set(wiki),{"fandom","lexicanum"})
+            lines=a.excerpts(dict(capitoli=[dict(testo="ALAR\nTHE BOLD, Primarch of the Azure Stars Legion\n"
+                "The organisation of the Azure Stars into a Circle of nine Fellowships was complete.\n"
+                "The warriors of the Azure Stars had died, forcing Alar to reduce his Legion from ten fellowships to the Circle, the nine fellowships.")]),names)
+            self.assertEqual(a.corroborated(names,lines,facts,"en"),["The primarch of the Azure Stars is Alar the Bold."])
+            self.assertEqual(a.corroborated(names,lines[1:],facts,"en"),[])
+            self.assertIn("nine Fellowships",a.legion(names,lines,"en"))
+            self.assertIn("ten to nine",a.history(names,lines))
+            self.assertIsNone(a.legion(names,lines,"it"))
+            self.assertIsNone(a.legion(names,lines[1:],"en"))
+            self.assertEqual(a.rank_sources(["Azure Stars camp.","Azure Stars crossing."],names,"",wiki)[0],"Azure Stars crossing.")
+
     def test_fonti(self):
         import profili_bc as a
         from unittest.mock import patch

@@ -180,6 +180,38 @@ const leggiJson = (st, k) => {
   }
 };
 
+// I termini degli articoli aiutano il PC a scegliere i passi già letti.
+// Nessun paragrafo non filtrato entra in StarDict o nel manifesto del Kindle.
+export function temiVoce(v) {
+  const campi = (v.ib?.c || (Array.isArray(v.ib) ? v.ib : [])).flat().concat((v.p || []).slice(0, 20).map(b => b.x || b.h));
+  const termini = new Set();
+  for (const x of campi) {
+    for (const p of pezzi(x)) {
+      for (const w of p.s.toLowerCase().match(/[\p{L}\d]{4,}/gu) || []) {
+        if (w.length <= 32) termini.add(w);
+        if (termini.size >= 100) return [...termini].sort();
+      }
+    }
+  }
+  return [...termini].sort();
+}
+
+async function indicePC(d, leggiPagina) {
+  const parti = [];
+  for await (const pagina of pagineDelWiki(d.wiki.prefisso, leggiPagina)) {
+    const righe = [];
+    for (const [, v] of pagina) {
+      if (!v.t || v.r) continue;
+      const temi = temiVoce(v);
+      const dati = (v.ib?.c || []).filter(([k]) => /^(primarch|(?:old )?home ?world)$/i.test(k))
+        .map(([k, x]) => [k, pezzi(x).map(p => p.s).join("").slice(0, 60)]);
+      if (temi.length) righe.push(JSON.stringify([v.t, temi, dati]));
+    }
+    if (righe.length) parti.push(righe.join("\n") + "\n");
+  }
+  return new Blob(parti, { type: "application/x-ndjson" });
+}
+
 // IL GIRO, alla fine di ogni giro del NAS. Un dizionario si scrive solo per
 // un wiki sceso intero su questo dispositivo (cartellino, nessuno
 // scaricamento a meta') e solo se la sua chiave e' cambiata da quella che
@@ -194,7 +226,28 @@ export async function scriviIDizionari(casa, { libri, statusOf, leggiAux, leggiP
   for (const d of DIZIONARI) {
     try {
       const meta = await leggiAux(d.wiki.meta);
-      if (!meta?.voci || (await leggiAux(d.wiki.giro))) continue;
+      const giro = await leggiAux(d.wiki.giro);
+      // Anche un download interrotto può aiutare il PC. Mai sostituire
+      // l'indice completo o il dizionario con una copia parziale.
+      const stato = giro || meta;
+      if (stato?.voci) {
+        const tipo = giro ? "parziale" : "completo";
+        const id = "temi2-" + d.wiki.id + "-" + tipo;
+        const versionePC = [stato.quando || stato.iniziato, stato.voci].join("-");
+        if (fatti[id] !== versionePC) {
+          try {
+            const blob = await indicePC(d, leggiPagina);
+            if (blob.size) {
+              await carica([...casa, CARTELLA_KINDLE, CARTELLA_DIZIONARI, d.cartella, tipo + ".ndjson"], blob);
+              fatti[id] = versionePC;
+              st?.setItem(CHIAVE_FATTI, JSON.stringify(fatti));
+            }
+          } catch {
+            // L'indice per il PC è indipendente dai file StarDict.
+          }
+        }
+      }
+      if (!meta?.voci || giro) continue;
       const versione = chiaveDelDizionario(meta, libri, statusOf);
       if (fatti[d.cartella] === versione) continue;
       const dove = [...casa, CARTELLA_KINDLE, CARTELLA_DIZIONARI, d.cartella];
