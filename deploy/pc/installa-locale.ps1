@@ -9,7 +9,7 @@ if (!$python -or !(Test-Path -LiteralPath $python)) {throw 'Serve Python 3.10+ p
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 py -3 -m pip install --only-binary=:all: Pillow pymupdf
 if ($LASTEXITCODE) {throw 'Installazione lettore tavole non riuscita'}
-foreach ($file in 'locale_bc.py','riassunti_ia.py','opus_bc.py','tavole_bc.py','oracolo_bc.py','profili_bc.py','enciclopedia_bc.py') {
+foreach ($file in 'locale_bc.py','riassunti_ia.py','opus_bc.py','tavole_bc.py','oracolo_bc.py','profili_bc.py','enciclopedia_bc.py','wiki_bc.py') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $dir
 }
 $nome = Join-Path ([Environment]::GetFolderPath('Startup')) 'Book Companion IA locale.lnk'

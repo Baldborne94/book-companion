@@ -24,6 +24,10 @@ class Pausa(Exception):
     pass
 
 
+def pausa_ia():
+    return (CASA / "pausa").exists() or (CASA / "pausa-ia").exists()
+
+
 def inattivo():
     class Ultimo(ctypes.Structure):
         _fields_ = [("size", wintypes.UINT), ("tick", wintypes.DWORD)]
@@ -42,7 +46,7 @@ def inattivo():
 
 
 def consenti(avvio=False):
-    if (CASA / "pausa").exists() or not inattivo():
+    if pausa_ia() or not inattivo():
         raise Pausa()
     if avvio:
         carico = ia.nvidia("utilization.gpu,memory.free")
@@ -284,6 +288,7 @@ if __name__ == "__main__":
     import opus_bc
     import oracolo_bc
     import enciclopedia_bc
+    import wiki_bc
     scrittura = threading.Lock()
     with (CASA / "attivo.lock").open("a+b") as lock:
         msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
@@ -294,21 +299,22 @@ if __name__ == "__main__":
             ultimo = -60
             while True:
                 try:
-                    if not (CASA / "pausa").exists():
+                    if not pausa_ia():
                         with scrittura:
                             oracolo_bc.process(root, CASA, sys.modules[__name__])
-                    if time.monotonic() - ultimo >= 60 and not inattivo():
+                    if not pausa_ia() and time.monotonic() - ultimo >= 60 and not inattivo():
                         ultimo = time.monotonic()
                         opus_bc.process(root, CASA, sys.modules[__name__])
                 except OSError:
                     pass
                 time.sleep(5)
         threading.Thread(target=richieste, daemon=True).start()
+        threading.Thread(target=wiki_bc.servizio, args=(Path(sys.argv[1]), sys.modules[__name__]), daemon=True).start()
         while True:
             try:
-                if inattivo() and not (CASA / "pausa").exists():
+                if inattivo() and not pausa_ia():
                     giro(Path(sys.argv[1]))
-                    if inattivo() and not (CASA / "pausa").exists():
+                    if inattivo() and not pausa_ia():
                         enciclopedia_bc.giro(Path(sys.argv[1]), sys.modules[__name__], scrittura)
             except (OSError, ValueError, KeyError, TypeError):
                 pass

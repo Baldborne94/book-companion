@@ -185,19 +185,43 @@ async function trasferisci(id, stato, conferma) {
   return "Schede sul NAS: "+n+" di "+voci.length+". Le schede non verificabili restano sul dispositivo.";
 }
 
+// Solo il libro corrente. Per i profili con fonti di altri volumi servirebbe
+// verificare anche lo stato e l'edizione di ciascuna fonte.
+export function profiloLocale(archivio, id, doc, nome, segno) {
+  if (!archivio) return null;
+  if (!valido(doc) || archivio.id !== id || archivio.documento !== doc ||
+      archivio.versione !== 1 || !Array.isArray(archivio.schede)) throw Error();
+  const normal = s => s.normalize().toLowerCase().replace(/’/g,"'").replace(/\s+/g," ").trim();
+  const cerca = normal(nome);
+  if (!cerca) return null;
+  let migliore, trovato = false;
+  for (const c of archivio.schede) {
+    if (c?.azione !== "profilo" || c.revisione !== 2 ||
+        ![c.nome,...(Array.isArray(c.alias) ? c.alias : [])].some(n => typeof n === "string" && normal(n) === cerca)) continue;
+    trovato = true;
+    const qui = dopo(segno,c.tipo);
+    if (!qui || !Number.isInteger(c.prima) || c.prima < 2 || qui-1 < c.prima ||
+        !Array.isArray(c.volumi) || c.volumi.length || typeof c.testo !== "string" || !c.testo.trim()) continue;
+    if (!migliore || c.prima >= migliore.prima) migliore = c;
+  }
+  if (migliore) return {answer:migliore.testo};
+  return trovato ? {error:"posizioneKindle"} : null;
+}
+
 export async function dalKindle(id, nome, segno) {
   if (!sulServerLocale()) return null;
   const blob = await getFile(id);
   if (!blob) throw Error();
   const doc = await improntaDelFile(blob);
-  const a = await leggi(base+"oracolo-"+doc+".json");
-  if (!a) return null;
+  const [a, profili] = await Promise.all(["oracolo-", "profili-"].map(p => leggi(base+p+doc+".json")));
+  const locale = profiloLocale(profili,id,doc,nome,segno);
+  if (!a) return locale;
   if (a.id !== id || a.documento !== doc || a.versione !== 1) throw Error();
   const normal = s => s.normalize().toLowerCase().replace(/’/g,"'").replace(/\s+/g," ").replace(/^[ .,!?;:«»"]+|[ .,!?;:«»"]+$/g,"");
   const c = a.schede.find(v => v.azione === "chi" && normal(v.nome) === normal(nome));
-  if (!c) return null;
+  if (!c) return locale;
   const qui = dopo(segno,c.tipo);
   if (!qui || !Number.isInteger(c.prima) || c.prima < 2 || qui-1 < c.prima ||
-      c.volumi?.length !== 0 || typeof c.testo !== "string") return {error:"posizioneKindle"};
+      c.volumi?.length !== 0 || typeof c.testo !== "string") return locale || {error:"posizioneKindle"};
   return {answer:c.testo};
 }

@@ -78,7 +78,9 @@ def prepara(root, bc, lock, v):
             lines = p.excerpts(letto, [nome])
             if not lines or lang not in p.TITOLI:
                 raise p.SintesiErrore()
-            testo = p.grounded(bc, [nome], p.choose(lines, ""), lang)
+            wiki = p.indici(base,v,[nome])
+            ranked = p.rank_sources(lines,[nome],"",wiki) if wiki else lines
+            testo = p.grounded(bc, [nome], p.choose(ranked, ""), lang)
             if not testo.startswith(p.TITOLI[lang][0] + "\n"):
                 raise p.SintesiErrore()
         except (p.SintesiErrore, ValueError):
@@ -86,7 +88,7 @@ def prepara(root, bc, lock, v):
             bc.salva(stato, cache)
             return True
         card = dict(nome=nome, alias=[nome], azione="profilo", tipo=tipo, testo=testo,
-                    lingua=lang, revisione=p.REVISION, wiki=[], volumi=[], prima=prima,
+                    lingua=lang, revisione=p.REVISION, wiki=sorted(wiki), volumi=[], prima=prima,
                     domanda="", automatica=True)
         with lock:
             if v not in bc.leggi(base / "bookcompanion.json")["libri"] or bc.sorgente(root, v) != path:

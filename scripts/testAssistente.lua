@@ -240,12 +240,13 @@ assert(invio[1]=="profilo" and invio[3]:find("rapporti"))
 package.loaded.util.readFromFile=function(f)return f end
 package.loaded.rapidjson.decode=function(f)
  if f:match("%.profili$") then
-    return {versione=1,id="c",documento=id,schede={{nome="Leman Russ",alias={"Wolf King"},azione="profilo",tipo="pdf",prima=2,volumi={},revisione=2,wiki={"fandom","lexicanum"},testo="Known"}}}
+    return {versione=1,id="c",documento=id,schede={{nome="Leman Russ",alias={"Wolf King"},azione="profilo",tipo="pdf",prima=2,volumi={},revisione=2,wiki={"fandom","lexicanum","coppermind","testo non sicuro"},testo="Known"}}}
  end
  return {libri={{id="c",percorso="a.pdf",documento=id,stato="reading"}}}
 end
 bc:profiloBC("Wolf King",nil,nil,true)
 assert(ultimo.text:find("Known") and ultimo.buttons_table and ultimo.text:find("Fandom") and ultimo.text:find("Lexicanum"))
+assert(ultimo.text:find("The Coppermind") and not ultimo.text:find("testo non sicuro"))
 bc.ui.view.state.page=1
 bc:profiloBC("Wolf King",nil,nil,true)
 assert(not ultimo.text:find("Known"))

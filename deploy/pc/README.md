@@ -2,6 +2,12 @@
 
 `riassunti_ia.py` scrive gli **eventi principali** di un libro fino al punto in cui sei arrivato, nella lingua del libro, con **Ollama sul PC**. Niente costi, niente account, il testo non esce dal computer: lo script parla solo con `localhost` e rifiuta qualunque altro indirizzo.
 
+## Wiki delle saghe
+
+Il servizio indicizza le saghe del catalogo Kindle anche con PC in uso. Il file vuoto `pausa-ia` nella cartella del servizio ferma nuove elaborazioni IA locali e richieste Opus del servizio, lasciando attive le wiki. `pausa-wiki` sospende le wiki e `pausa` sospende entrambi. Rimuovi solo il file della funzione da riprendere. Le richieste già partite possono terminare.
+
+In `_Kindle/wiki-saghe` ogni saga ha indici di titoli e ID, termini estratti dai collegamenti delle voci pertinenti e stato per fonte. Questi file tecnici possono includere anticipazioni. Non aprirli come dizionari. Sul Kindle arrivano i profili soggetti ai normali controlli di lettura. Le voci originali restano sui siti delle rispettive comunità. Le wiki possono essere indisponibili o avere nomi ambigui.
+
 ## Opus 5.6 su richiesta
 
 Per le scene decisive il riassunto distingue reazioni osservabili, interpretazioni e conseguenze. Nessuna generazione automatica. Per CBZ e PDF senza testo, il PC prepara fino a 36 immagini del volume corrente, escludendo la pagina aperta e le successive. Delle ultime sei opere precedenti segnate come lette nella stessa serie può includere quattro immagini ciascuna. Le immagini campionate possono omettere scene. Il primo avviso sul PC indica il numero di immagini prima di qualsiasi invio ad Anthropic, incluso il conteggio dei token. Il secondo autorizza la spesa.
