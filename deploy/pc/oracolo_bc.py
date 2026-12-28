@@ -306,7 +306,7 @@ def process(root, local, bc, post=opus.call):
 def run(root, local, bc, file, job, post):
     base = root / "_Kindle"
     doc, kind = job["documento"], job["azione"]
-    if not bc.DOC.fullmatch(doc) or kind not in ("chi", "spiega", "tris", "sinossi","indice"):
+    if not bc.DOC.fullmatch(doc) or kind not in ("chi", "spiega", "tris", "sinossi","indice","profilo"):
         raise ValueError()
     catalog = base / "bookcompanion.json"
     books = bc.leggi(catalog)["libri"]
@@ -324,6 +324,9 @@ def run(root, local, bc, file, job, post):
             raise ValueError()
         q["paragrafo"] = par
     name = " ".join(job.get("nome", "").split())
+    if kind == "profilo":
+        import profili_bc
+        return profili_bc.profile(root,bc,v,path,books,q,job)
     if kind == "indice":
         rows = indice(base,bc,doc,fonti(bc,root,books,v,path,q),prima,par,tipo)
         bc.salva(base/("indice-"+doc+".json"),dict(versione=1,id=v["id"],documento=doc,schede=rows))

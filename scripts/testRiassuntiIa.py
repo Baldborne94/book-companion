@@ -567,6 +567,62 @@ class Prove(unittest.TestCase):
 
 
 
+class Profili(unittest.TestCase):
+    def test_fonti(self):
+        import profili_bc as a
+        from unittest.mock import patch
+        self.assertFalse(a.supported("Maat commands the 6th Fellowship.","Maat commands the 3rd Fellowship.","en"))
+        self.assertFalse(a.supported("Maat meets Olivio.","Maat meets Ahzek.","en"))
+        line="HATHOR MAAT, Captain of the 3rd Fellowship"
+        self.assertIn("3rd",a.role(["Hathor Maat"],[line],"en"))
+        with patch.object(worker.ia,"Ollama") as model:
+            ask=model.return_value.chiedi
+            ask.side_effect=[dict(answer=dict(claim="Russ retreats.",source="1")),dict(answer=False)]
+            with self.assertRaises(a.SintesiErrore):
+                a.grounded(worker,["Russ"],["Russ advances."],"en","What happened?")
+            ask.side_effect=[dict(answer=dict(claim="Russ advances.",source="1")),dict(answer=True)]
+            self.assertEqual(a.grounded(worker,["Russ"],["Russ moves forward."],"en","What happened?"),"Russ advances.")
+
+    def test_lettura(self):
+        import profili_bc as a, oracolo_bc as o
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            base=root/"_Kindle"
+            base.mkdir()
+            doc="c"*32
+            v=dict(documento=doc,id="x",stato="reading",titolo="Titolo")
+            worker.salva(base/"bookcompanion.json",dict(libri=[v]))
+            def query(name,page,question=""):
+                job=dict(documento=doc,azione="profilo",nome=name,prima=page,domanda=question)
+                return o.run(root,root,worker,None,job,self.fail)
+            def book(n):
+                lines=["The Wolf King arrived.", "LEMAN RUSS: THE Wolf King, the Great Wolf.",
+                       "Leman Russ returned to the camp."]
+                return dict(lingua="en",capitoli=[dict(testo="\n".join(lines[:n-1]))])
+            with patch.object(worker,"sorgente",return_value=root/"libro.epub"), \
+                 patch.object(worker.ia,"leggi_epub",side_effect=lambda p,n,**kw:book(n)), \
+                 patch.object(a,"grounded",side_effect=["Russ is the Wolf King.","New event.","At camp."]) as ask:
+                self.assertIn("non ancora",query("Leman Russ",2))
+                self.assertEqual(query("Wolf King",3),"OK")
+                self.assertEqual(query("Leman Russ",3),"OK")
+                self.assertEqual(ask.call_count,1)
+                self.assertEqual(query("Leman Russ",4),"OK")
+                self.assertEqual(query("Wolf King",5),"OK")
+                self.assertEqual(ask.call_count,2)
+                self.assertEqual(query("Wolf King",4,"Where?"),"OK")
+                self.assertEqual(query("Leman Russ",4,"Where?"),"OK")
+                self.assertEqual(ask.call_count,3)
+                cards=worker.leggi(base/("profili-"+doc+".json"))["schede"]
+                self.assertEqual([x["prima"] for x in cards],[3,4,4])
+                self.assertIn("Wolf King",cards[0]["alias"])
+                self.assertEqual(cards[1]["testo"],"Russ is the Wolf King.\n\nNew event.")
+                self.assertNotIn("New event",cards[0]["testo"])
+                self.assertEqual(cards[-1]["domanda"],"Where?")
+                self.assertFalse(a.usable(cards[1],dict(tipo="epub",prima=3),[]))
+                self.assertFalse((base/"opus").exists())
+
+
 class OracoloDiretto(unittest.TestCase):
     def test_sinossi(self):
         import oracolo_bc as o

@@ -148,7 +148,7 @@ end
 
 -- Nessun nome, neppure nel menu, prima del controllo della posizione viva.
 function M.nome(s) return (s:lower():gsub("’", "'"):gsub("%s+", " "):gsub("^[%s%p]+",""):gsub("[%s%p]+$","")) end
-function M.consultabili(a,ind,ui,selezione,azione)
+function M.consultabili(a,ind,ui,selezione,azione,domanda)
     local v=a and ind and ind.perDocumento[a.documento]
     local elenco={}
     if not v or v.id~=a.id or v.documento~=a.documento then return elenco end
@@ -171,8 +171,8 @@ function M.consultabili(a,ind,ui,selezione,azione)
             and fine>=1 and fine%1==0 and par>fine
     end
     for _,c in ipairs(a.schede) do
-        if type(c)=="table" and (c.azione~="sinossi" or type(c.lingua)=="string") and (c.azione or "chi")==(azione or "chi") and c.tipo==tipo and type(c.prima)=="number" and
-           (c.prima>=2 or (c.prima==1 and (azione=="indice" or azione=="sinossi") and type(c.volumi)=="table" and #c.volumi>0)) and c.prima%1==0 and letto(c) and type(c.volumi)=="table" and
+        if type(c)=="table" and (azione~="domanda" or (type(c.domanda)=="string" and c.domanda==domanda)) and (c.azione~="sinossi" or type(c.lingua)=="string") and (c.azione or "chi")==(azione or "chi") and c.tipo==tipo and type(c.prima)=="number" and
+           (c.prima>=2 or (c.prima==1 and (azione=="indice" or azione=="sinossi" or azione=="profilo" or azione=="domanda") and type(c.volumi)=="table" and #c.volumi>0)) and c.prima%1==0 and letto(c) and type(c.volumi)=="table" and
            type(c.nome)=="string" and type(c.testo)=="string" then
             local sicura=true
             local totale=0
@@ -185,8 +185,17 @@ function M.consultabili(a,ind,ui,selezione,azione)
             if sicura and totale==#c.volumi then
                 local copia={id=a.id,documento=a.documento,volumi=c.volumi}
                 if M.filtra(copia,ind) and #copia.volumi==totale then
-                    local nome=M.nome(c.nome)
-                    if not elenco[nome] or elenco[nome].prima<=c.prima then elenco[nome]=c end
+                    local function inserisci(n)
+                        if type(n)~="string" then return end
+                        local nome=M.nome(n)
+                        local old=elenco[nome]
+                        if not old or old.prima<c.prima or old.prima==c.prima and
+                            (old.ultimoParagrafo or 0)<=(c.ultimoParagrafo or 0) then elenco[nome]=c end
+                    end
+                    inserisci(c.nome)
+                    if (azione=="profilo" or azione=="domanda") and type(c.alias)=="table" then
+                        for _,n in ipairs(c.alias) do inserisci(n) end
+                    end
                 end
             end
         end

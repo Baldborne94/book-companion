@@ -951,7 +951,7 @@ function BookCompanion:scaricaOfflineBC(manuale,dopo)
     local file=fileBC(doc)
     local prima=ultimoBC(file)
     local pid=ffiutil.runInSubProcess(function()
-        for prefisso,ext in pairs({schede=".schede",oracolo=".dirette",indice=".indice"}) do
+        for prefisso,ext in pairs({schede=".schede",oracolo=".dirette",indice=".indice",profili=".profili"}) do
         local stato,schede=prendi(cred.server.."/libri/book-companion/_Kindle/"..prefisso.."-"..doc..".json")
         if stato==200 and Offline.schede(schede,doc) then
             local out=io.open(file..ext..".part","wb")
@@ -1190,7 +1190,7 @@ function BookCompanion:indiceLetto(aggiornato)
     for _,c in pairs(nomi) do
         local nome=c.nome
         voci[#voci+1]=azione(nome,function()
-            if self:documento()==doc then self:oracoloBC(nome,nil,"sinossi") end
+            if self:documento()==doc then self:profiloBC(nome,nil) end
         end)
     end
     if #voci==0 and not aggiornato then return self:richiediIA("indice") end
@@ -1216,13 +1216,92 @@ function BookCompanion:collegaDizionarioBC()
         end
         if bloccate>0 and bloccate==#results and type(word)=="string" and Offline.valido(self:documento()) then
             if type(close)=="function" then close() end
-            return self:oracoloBC(word,nil,"sinossi")
+            return self:profiloBC(word,nil)
         end
         return originale(dict,word,results,boxes,link,close,...)
     end
 end
 
-function BookCompanion:richiediIA(tipo,nome,selezione)
+function BookCompanion:domandeBC(nome,selezione)
+    local doc=self:documento()
+    local function chiedi(q)
+        if self:documento()~=doc then return end
+        q=q:gsub("%s+"," "):gsub("^ ",""):gsub(" $","")
+        if q=="" or #q>350 then return avviso("Scrivi una domanda breve.") end
+        self:profiloBC(nome,selezione,q)
+    end
+    local voci={}
+    for _,pair in ipairs({
+        {"Poteri e capacità","Quali poteri e capacità ha mostrato?"},
+        {"Relazioni","Quali rapporti ha con gli altri personaggi?"},
+        {"Fazione e ruolo","A quale gruppo appartiene e quale ruolo ricopre?"},
+        {"Ultimi eventi","Che cosa ha fatto di recente?"}
+    }) do
+        local q=pair[2]
+        voci[#voci+1]=azione(pair[1],function() chiedi(q) end)
+    end
+    voci[#voci+1]=azione("Scrivi una domanda…",function()
+        local box
+        box=require("ui/widget/inputdialog"):new{
+            title=nome.." · domanda gratuita",input="",input_hint="Chiedi qualcosa sul personaggio",
+            buttons={{ {text="Annulla",callback=function() UIManager:close(box) end},
+                {text="Chiedi",is_enter_default=true,callback=function()
+                    local q=box:getInputText()
+                    UIManager:close(box)
+                    chiedi(q)
+                end} }},
+        }
+        UIManager:show(box)
+        box:onShowKeyboard()
+    end)
+    voci[#voci+1]=azione("Altre fonti e opzione Claude",function() self:fontiBC("chi",nome,selezione) end)
+    menuBC(nome.." · approfondisci gratis",voci)
+end
+
+function BookCompanion:profiloBC(nome,selezione,domanda,finito)
+    local doc=self:documento()
+    if not Offline.valido(doc) then return avviso("Edizione non riconosciuta.") end
+    local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
+    local ind=s and Scaffale.indice(s)
+    local function cerca(ext,tipo)
+        local a=Offline.schede(util.readFromFile(fileBC(doc)..ext,"rb"),doc)
+        return Offline.consultabili(a,ind,self.ui,selezione,tipo,domanda)[Offline.nome(nome)]
+    end
+    local c=cerca(".profili",domanda and "domanda" or "profilo")
+    local fresh=c~=nil
+    if not c and not domanda then
+        c=cerca(".dirette","sinossi") or cerca(".dirette","chi") or cerca(".schede","chi")
+    end
+    if not c then
+        if finito then return avviso("Nessuna risposta verificabile a questa posizione.") end
+        return self:richiediIA("profilo",nome,selezione,domanda)
+    end
+    local function mostra()
+        local viewer
+        local function apri()
+            UIManager:close(viewer)
+            if self:documento()==doc then self:domandeBC(nome,selezione) end
+        end
+        local text=c.testo
+        if c.alias and #c.alias>1 then text=table.concat(c.alias," · ").."\n\n"..text end
+        if domanda then text=domanda.."\n\n"..text end
+        viewer=require("ui/widget/textviewer"):new{
+            title=c.nome,text=text,add_default_buttons=true,
+            buttons_table={{{text="Approfondisci · gratis",callback=apri}}},
+        }
+        UIManager:show(viewer)
+    end
+    mostra()
+    if finito or self.inAttesaIA then return end
+    local first,par=Offline.limite(self.ui,c.tipo)
+    local changed=first and (first>c.prima or first==c.prima and (par or 0)>1
+        or first==c.prima-1 and par and c.ultimoParagrafo and par>c.ultimoParagrafo+1)
+    if (changed or not fresh) and NetworkMgr:isConnected() and self:credenziali() then
+        self:richiediIA("profilo",nome,selezione,domanda,true)
+    end
+end
+
+function BookCompanion:richiediIA(tipo,nome,selezione,domanda,silenzioso)
     local doc=self:documento()
     if not Offline.valido(doc) then return avviso("Edizione non riconosciuta.") end
     if self.inAttesaIA then return avviso("Richiesta già in corso.") end
@@ -1242,7 +1321,7 @@ function BookCompanion:richiediIA(tipo,nome,selezione)
     end
     local json=require("rapidjson")
     local token=require("ffi/sha2").sha256(doc..tipo..os.time()..tostring({}))
-    local corpo=json.encode{token=token,documento=doc,azione=tipo,confermaOpus=tipo=="chi" or tipo=="spiega" or tipo=="tris",nome=nome,prima=prima,
+    local corpo=json.encode{token=token,documento=doc,azione=tipo,domanda=domanda,confermaOpus=tipo=="chi" or tipo=="spiega" or tipo=="tris",nome=nome,prima=prima,
         paragrafo=par and par>1 and par or nil}
     local tmp=fileBC(doc)..token
     local pid=ffiutil.runInSubProcess(function()
@@ -1250,7 +1329,7 @@ function BookCompanion:richiediIA(tipo,nome,selezione)
         local msg="Invio non riuscito. Controlla rete e credenziali KOReader."
         if code==201 or code==204 then
             msg="Risposta in attesa. Controlla che il PC sia acceso e riprova fra poco."
-            for i=1,40 do
+            for i=1,(tipo=="profilo" and 75 or 40) do
                 require("socket").sleep(3)
                 local status,raw=prendi(cred.server.."/libri/book-companion/_Kindle/oracolo-esiti/"..token..".json")
                 if status==200 then
@@ -1264,18 +1343,27 @@ function BookCompanion:richiediIA(tipo,nome,selezione)
     end)
     if not pid then return avviso("Invio non avviato.") end
     self.inAttesaIA=true
-    UIManager:show(Notification:new{text="Verifico le fonti già lette. Puoi continuare a leggere."})
+    if not silenzioso then UIManager:show(Notification:new{text="Verifico le fonti già lette. Puoi continuare a leggere."}) end
     local function pronto()
         if not ffiutil.isSubProcessDone(pid) then return UIManager:scheduleIn(2,pronto) end
         local msg=util.readFromFile(tmp,"rb")
         os.remove(tmp)
         self.inAttesaIA=nil
         if self:documento()~=doc then return end
-        if msg~="OK" then return avviso(msg or "Risposta non ricevuta.") end
+        if msg~="OK" then
+            if silenzioso then return end
+            if tipo=="profilo" and not domanda then
+                UIManager:show(Notification:new{text=msg or "Risposta non ricevuta."})
+                return self:fontiBC("chi",nome,selezione)
+            end
+            return avviso(msg or "Risposta non ricevuta.")
+        end
         local function aggiorna()
             if self:documento()~=doc then return end
             if self.offlineInCorso then return UIManager:scheduleIn(2,aggiorna) end
             self:scaricaOfflineBC(true,function()
+                if silenzioso then return end
+                if tipo=="profilo" then return self:profiloBC(nome,selezione,domanda,true) end
                 if tipo=="indice" then return self:indiceLetto(true) end
                 if tipo=="tris" then return self:leggiBC("opus") end
                 self:oracoloBC(nome,selezione,tipo,true)
@@ -1506,7 +1594,7 @@ function BookCompanion:assistenteBC()
             end),
             azione("Disponibilità offline e ultimo download",stato),
             azione("Guida · "..Aiuto.versione,function()
-                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce le sintesi salvate di Opus e poi quelle locali. Sinossi e riassunto usa il PC senza costi API. Chi è e Spiega cercano prima tra le schede e nei titoli dei dizionari 40K. Le sintesi locali e le richieste a pagamento inviano la selezione o la posizione al PC via NAS. Se necessario il PC usa Claude a pagamento, massimo 5 USD al mese sul registro Opus.\n\nSeleziona il testo e tocca Book Companion. La traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
+                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce le sintesi salvate di Opus e poi quelle locali. Sinossi e riassunto usa il PC senza costi API. Chi è cerca schede e alias, poi usa il PC gratuitamente. Riapri la voce per vedere gli aggiornamenti. Approfondisci permette di fare domande sul testo letto. Le sintesi locali e le richieste a pagamento inviano la selezione o la posizione al PC via NAS. Se necessario il PC usa Claude a pagamento, massimo 5 USD al mese sul registro Opus.\n\nSeleziona il testo e tocca Book Companion. La traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
             end),
         })
     end
@@ -1573,7 +1661,8 @@ function BookCompanion:parolaBC(selezione)
     local voci = {
         azione("Definizione nei dizionari locali",function() self.ui.dictionary:onLookupWord(testo,true) end),
         azione("Traduci in italiano · online",function() traduci(testo) end),
-        azione("Chi è? · prima gratis",function() self:oracoloBC(testo,selezione.pos0,"chi") end),
+        azione("Chi è? · gratis",function() self:profiloBC(testo,selezione.pos0) end),
+        azione("Approfondisci · gratis",function() self:domandeBC(testo,selezione.pos0) end),
         azione("Spiega il passaggio · prima gratis",function() self:oracoloBC(testo,selezione.pos0,"spiega") end),
         azione("Sinossi e riassunto · gratis",function() self:oracoloBC(testo,selezione.pos0,"sinossi") end),
         azione("Enciclopedia 40K · possibili spoiler",function()
