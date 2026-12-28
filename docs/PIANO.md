@@ -1,5 +1,11 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### 29/12/2026 · Wiki per saga e Kindle 2026.12.29.1
+
+- Servizio PC, ricerca Fandom per saga o serie del catalogo, verifica del nome e ricerca di collegamenti su Wikipedia. Fonti dedicate per Warhammer 40K, Tolkienverse, Cosmere e A Song of Ice and Fire. Nessun accesso a domini arbitrari.
+- Indici sul NAS a blocchi con ripresa e rinnovo mensile. Voci pertinenti per libri in lettura scaricate per ID, conservati solo termini dei collegamenti per ordinare le prove. Al modello locale arrivano esclusivamente brani ammessi. Nessun alias dalla wiki. Pausa con file pausa-wiki nella cartella del servizio.
+- Disponibilità e copertura variabili. Senza riscontro si usano i soli libri. Sul Kindle offline restano le schede verificate già sincronizzate.
+
 ### 29/12/2026 · Enciclopedia offline
 
 - Implementata per EPUB e PDF testuali in lettura. PC inattivo, un candidato per giro, massimo 400 per edizione, Ollama locale e verifica sul solo prefisso. Priorità ai nomi senza scheda. Ritenta dopo un’ora con più contesto se disponibile, poi ogni 24 ore se la sintesi non è verificabile.

@@ -1292,6 +1292,9 @@ function BookCompanion:profiloBC(nome,selezione,domanda,finito)
             for _,w in ipairs(c.wiki) do
                 if w=="lexicanum" then fonti[#fonti+1]="Lexicanum" end
                 if w=="fandom" then fonti[#fonti+1]="Fandom" end
+                if w=="tolkiengateway" then fonti[#fonti+1]="Tolkien Gateway" end
+                if w=="coppermind" then fonti[#fonti+1]="The Coppermind" end
+                if w=="awoiaf" then fonti[#fonti+1]="A Wiki of Ice and Fire" end
             end
             if #fonti>0 then text=text.."\n\nIndici consultati · "..table.concat(fonti," · ") end
         end

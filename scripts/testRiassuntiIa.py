@@ -567,6 +567,64 @@ class Prove(unittest.TestCase):
 
 
 
+class WikiSaghe(unittest.TestCase):
+    def test_pausa_indipendente(self):
+        import wiki_bc as w
+        with tempfile.TemporaryDirectory() as tmp, patch.object(worker,"CASA",Path(tmp)):
+            casa = Path(tmp)
+            (casa/"pausa-ia").touch()
+            self.assertTrue(worker.pausa_ia())
+            self.assertFalse(w.pausa_wiki(casa))
+            (casa/"pausa").touch()
+            self.assertTrue(w.pausa_wiki(casa))
+
+    def test_scoperta(self):
+        import wiki_bc as w
+        self.assertEqual(list(w.candidati("The Witcher"))[0],"witcher.fandom.com")
+        self.assertEqual(list(w.candidati("Saga Futura")),["sagafutura.fandom.com"])
+        self.assertEqual(w.saga(dict(serie="Serie nuova")),"Serie nuova")
+        self.assertEqual(w.saga(dict(saga="https://example.org")),"")
+        with self.assertRaises(ValueError):
+            w.api("wiki.fandom.com.example.org")
+        links = [{"*":s} for s in ["https://xyz.fandom.com/wiki/A","https://xyz.fandom.com.evil/a","http://localhost/"]]
+        with patch.object(w,"api",return_value=dict(query=dict(pages={"1":dict(extlinks=links)}))):
+            self.assertEqual(w.scopri("Saga Futura"),["xyz.fandom.com"])
+
+    def test_indice_e_limite(self):
+        import wiki_bc as w, profili_bc as p
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            folder=w.cartella(base,"Dune")
+            first=dict(query=dict(general=dict(sitename="Dune Wiki"), allpages=[dict(title="Aramis",ns=0,pageid=7)]))
+            first["continue"]=dict(apcontinue="B")
+            last=dict(query=dict(allpages=[dict(title="Boris",ns=0,pageid=8)]))
+            article=dict(query=dict(pages={"7":dict(title="Aramis",pageid=7,revisions=[{"*":"Secret ending [[Future]] [[Valley]]","revid":45}])}))
+            with patch.object(w,"api",side_effect=[first,last,article]) as api, patch.object(w.time,"time",side_effect=[4000000,4000061,4000122]):
+                w.aggiorna(base,worker,"Dune","fandom")
+                self.assertFalse((folder/"fandom.json").exists())
+                w.aggiorna(base,worker,"Dune","fandom")
+                self.assertEqual(api.call_args.kwargs["apcontinue"],"B")
+                self.assertEqual(worker.leggi(folder/"fandom.json"),{"aramis":7,"boris":8})
+                w.aggiorna(base,worker,"Dune","fandom",["aramis","private"])
+                self.assertEqual(api.call_args.kwargs["pageids"],"7")
+                self.assertNotIn("private",str(api.call_args))
+            self.assertNotIn("Secret ending",(folder/"fandom-temi.json").read_text())
+            self.assertEqual(p.indici(base,dict(saga="Other"),["Aramis"]),{})
+            wiki=p.indici(base,dict(saga="Dune"),["Aramis"])
+            self.assertEqual(wiki,{"fandom":{"future","valley"}})
+            lines=["They greet Aramis.", "They meet Aramis in the valley."]
+            ranked=p.rank_sources(lines,["Aramis"],"",wiki)
+            self.assertEqual(ranked,lines[::-1])
+            self.assertNotIn("Future",str(ranked))
+
+    def test_blocco_e_ripresa(self):
+        import wiki_bc as w
+        with tempfile.TemporaryDirectory() as tmp, patch.object(w,"api",side_effect=w.HTTPError("url",429,"busy",{},None)) as api:
+            base=Path(tmp)
+            self.assertTrue(w.aggiorna(base,worker,"Dune","fandom"))
+            self.assertFalse(w.aggiorna(base,worker,"Dune","fandom"))
+            api.assert_called_once()
+
 class Enciclopedia(unittest.TestCase):
     def test_soglia_pdf(self):
         import enciclopedia_bc as e

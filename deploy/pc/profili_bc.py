@@ -1,5 +1,6 @@
 """Schede locali KOReader. Solo prove anteriori alla selezione, mai API esterne."""
 import json
+import wiki_bc
 import re
 from functools import lru_cache
 
@@ -61,7 +62,7 @@ def dictionaries(base,name):
             continue
 
 
-def aliases(base,name,volumes):
+def aliases(base,name,volumes, usa40k=True):
     candidates = {}
     for book,data in volumes:
         for ch in data["capitoli"]:
@@ -71,7 +72,7 @@ def aliases(base,name,volumes):
                 if label(name) in map(label,group):
                     candidates.setdefault(normal(group[0]),(group,book))
     # I dizionari aiutano con grafia e rinvii, ma non svelano identità future.
-    wiki=list(dictionaries(base,name))
+    wiki=list(dictionaries(base,name)) if usa40k else []
     if len(candidates)!=1:
         return [next((n for n in wiki if normal(n)==normal(name)),name)], []
     group,book=next(iter(candidates.values()))
@@ -354,6 +355,13 @@ def bound(c):
     return (c["prima"]-int("ultimoParagrafo" in c),c.get("ultimoParagrafo",0))
 
 
+def indici(base,v,names,facts=None):
+    wiki=topics(base,names,facts) if wiki_bc.warhammer(v) else {}
+    for key,terms in wiki_bc.temi(base,v,names).items():
+        wiki.setdefault(key,set()).update(terms)
+    return wiki
+
+
 def profile(root,bc,v,path,books,q,job):
     base=root/"_Kindle"
     name=" ".join(job["nome"].split())
@@ -372,13 +380,14 @@ def profile(root,bc,v,path,books,q,job):
     lang=bc.ia.lingua_del_libro(current)
     volumes=list(fonti(bc,root,books,v,path,q,current))
     refs=references([book for book,_ in volumes if book])
-    names,used=aliases(base,name,volumes)
+    usa40k=wiki_bc.warhammer(v)
+    names,used=aliases(base,name,volumes,usa40k)
     lookup={normal(s) for s in names+[name]}
     if normal(name) not in map(normal,names):
         names.append(name)
     # Una domanda non può allargare le fonti o attivare Opus.
     facts=[]
-    wiki=topics(base,names,facts)
+    wiki=indici(base,v,names,facts)
     sources=excerpts(current,names)
     previous=[]
     for book,volume in volumes:
