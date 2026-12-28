@@ -567,6 +567,40 @@ class Prove(unittest.TestCase):
 
 
 
+class Enciclopedia(unittest.TestCase):
+    def test_soglia_pdf(self):
+        import enciclopedia_bc as e
+        libro = dict(capitoli=[dict(titolo="p. 7", testo="Nova City. Nova City. " + "I'm here. "*6)])
+        self.assertEqual(e.candidati(libro,"pdf"), [("Nova City",8,8)])
+
+    def test_automatico(self):
+        import enciclopedia_bc as e
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "_Kindle"
+            base.mkdir()
+            path = root / "prova.epub"
+            epub(path,[("", ""), ("", "Aramis arrives."), ("", "Aramis reveals secrets.")])
+            doc = "a"*32
+            v = dict(id="x", documento=doc, stato="reading", percorso="prova.epub", peso=path.stat().st_size)
+            catalog = base / "bookcompanion.json"
+            dest = base / ("profili-"+doc+".json")
+            def run():
+                worker.salva(catalog,dict(libri=[v]))
+                e.giro(root,worker,threading.Lock())
+            with patch.object(worker,"CASA",root), patch.object(worker,"sorgente",return_value=path), patch.object(e.p,"grounded",return_value="Synopsis\n\nAramis is here.") as ai:
+                v["stato"]="unread"
+                run()
+                ai.assert_not_called()
+                v["stato"]="reading"
+                run()
+                run()
+                ai.assert_called_once()
+                self.assertNotIn("secrets",str(ai.call_args))
+                card, = worker.leggi(dest)["schede"]
+                self.assertEqual((card["prima"],card["nome"],card["lingua"]), (3,"Aramis","en"))
+                self.assertEqual(card["volumi"],[])
+
 class Profili(unittest.TestCase):
     def test_legione(self):
         import profili_bc as a

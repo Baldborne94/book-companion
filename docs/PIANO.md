@@ -1,5 +1,10 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### 29/12/2026 · Enciclopedia offline
+
+- Implementata per EPUB e PDF testuali in lettura. PC inattivo, un candidato per giro, massimo 400 per edizione, Ollama locale e verifica sul solo prefisso. Priorità ai nomi senza scheda. Ritenta dopo un’ora con più contesto se disponibile, poi ogni 24 ore se la sintesi non è verificabile.
+- Il Kindle usa i profili dalla sezione o pagina successiva alle prove. La copertura dipende da ripetizioni, qualità delle fonti e sincronizzazione. Prova fisica offline da completare.
+
 ### 28/12/2026 · Assistente Kindle 2026.12.28.2
 
 - Importazione di selezioni XML da Special:Export, con cartellino distinto dalla copia completa. L’errore di download resta visibile nel pannello. Sul Kindle le voci importate rimandano al profilo verificato.

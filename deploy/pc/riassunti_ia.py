@@ -111,7 +111,7 @@ def porzione(raw, start, stop):
     return "\n".join(parts)
 
 
-def leggi_epub(file, prima=None, *, paragrafo=None, dal=1, da_paragrafo=None):
+def leggi_epub(file, prima=None, *, paragrafo=None, dal=1, da_paragrafo=None, numerato=False):
     with zipfile.ZipFile(file) as z:
         def xml(nome):
             s = z.read(nome).decode("utf-8-sig", "replace")
@@ -127,7 +127,7 @@ def leggi_epub(file, prima=None, *, paragrafo=None, dal=1, da_paragrafo=None):
                     if v.get("media-type") in ("application/xhtml+xml", "text/html")}
         capitoli = []
         spine = pacchetto.findall(".//{*}itemref")
-        if prima is not None and (not 1 <= prima <= len(spine) or any(v.get("idref") not in manifest or v.get("linear") == "no" for v in spine)):
+        if (prima is not None or numerato) and (not 1 <= (prima if prima is not None else 1) <= len(spine) or any(v.get("idref") not in manifest or v.get("linear") == "no" for v in spine)):
             raise ValueError("Spina EPUB ambigua")
         end = len(spine) if prima is None else prima-1+int(paragrafo is not None)
         for number, v in enumerate(spine[dal-1:end], dal):
@@ -145,6 +145,8 @@ def leggi_epub(file, prima=None, *, paragrafo=None, dal=1, da_paragrafo=None):
             testo = pulisci("".join(p.parti))
             if testo:
                 capitoli.append(dict(titolo=p.titolo, testo=testo))
+                if numerato:
+                    capitoli[-1]["sezione"] = number
     return dict(titolo=titolo, lingua=lingua, capitoli=capitoli)
 
 
