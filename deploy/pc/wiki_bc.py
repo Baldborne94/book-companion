@@ -21,7 +21,9 @@ ALIAS = {
     "circleoftheworld":"firstlaw", "thewheeloftime":"wot", "malazanuniverse":"malazan",
     "thechroniclesofnarniacomplete":"narnia", "thewalkingdeaddeluxe":"walkingdead",
     "thebooksofearthsea":"earthsea", "vinlandsagaomnibus":"vinlandsaga",
-    "thewitcher":"witcher", "enderverse":"enderverse", "lovecraftverse":"lovecraft",
+    "thewitcher":"witcher", "lovecraftverse":"lovecraft",
+    "thegoblinemperor":"the-chronicles-of-osreth", "theghostintheshell":"ghostintheshell",
+    "kenganashura":"kenganverse",
     "warhammer40000":"warhammer40k", "thehorusheresy":"warhammer40k",
     "forgottenrealms":"forgottenrealms", "thesandman":"sandman",
 }
@@ -100,6 +102,27 @@ def candidati(titolo):
         yield s+".fandom.com"
     if k.startswith("the") and 3 < len(k) <= 65 and s != k[3:]:
         yield k[3:]+".fandom.com"
+    tratto = "-".join(filter(None, (slug(x) for x in titolo.split())))
+    if 2 <= len(tratto) <= 62 and "-" in tratto and tratto != s:
+        yield tratto+".fandom.com"
+
+
+def riconosci(titolo, host, sito):
+    def chiave(t):
+        return slug(re.sub(r"\b(wiki|fandom|the|unofficial|official|encyclopedia)\b", "", t, flags=re.I))
+    k = slug(titolo)
+    if host == "lotr.fandom.com" and k == "tolkienverse":
+        return sito == "The One Wiki to Rule Them All"
+    if host == "starwars.fandom.com" and k == "starwars":
+        return sito == "Wookieepedia"
+    attesi = {k, chiave(titolo), k.removeprefix("the"), slug(ALIAS.get(k,k))}
+    if k=="thewheeloftime":
+        attesi.add("awheeloftime")
+    if k=="thechroniclesofnarniacomplete":
+        attesi.add("chroniclesofnarnia")
+    reale = chiave(sito)
+    return bool(reale) and (reale in attesi or any(
+        reale.removesuffix(suffix) in attesi for suffix in ("trilogy","series","saga","manga")))
 
 
 def indice(bc, folder, stato, host, fonte, ora):
@@ -111,12 +134,8 @@ def indice(bc, folder, stato, host, fonte, ora):
     data = api(host, **args)
     if "meta" in args:
         info = data["query"]["general"]
-        sito = slug(re.sub(r"\b(wiki|fandom|the|unofficial|official|encyclopedia)\b", "", info["sitename"], flags=re.I))
-        if fonte == "fandom":
-            chiave = slug(stato["saga"])
-            attesi = {chiave, chiave.removeprefix("the"), ALIAS.get(chiave,chiave), host.split(".")[0]}
-            if not sito or not any(sito==x or (len(x)>=5 and sito.startswith(x)) for x in attesi):
-                raise ValueError("Wiki non riconosciuta")
+        if fonte == "fandom" and not riconosci(stato["saga"],host,info["sitename"]):
+            raise ValueError("Wiki non riconosciuta")
         stato["sito"] = info["sitename"][:120]
     temp = folder / (fonte+"-in-corso.json")
     elenco = bc.leggi(temp) if "apcontinue" in args else {}
@@ -167,6 +186,8 @@ def aggiorna(base, bc, titolo, fonte, richiesti=()):
     folder.mkdir(exist_ok=True, parents=True)
     file = folder / (fonte+"-stato.json")
     stato = leggi(file, dict(saga=titolo))
+    if fonte=="fandom" and not stato.get("host") and stato.get("ricerca")!=2 and stato.get("errore") not in (403,429):
+        stato = dict(saga=titolo, ricerca=2)
     ora = int(time.time())
     if stato.get("ripresa",0)>ora:
         return False
@@ -190,7 +211,7 @@ def aggiorna(base, bc, titolo, fonte, richiesti=()):
                     stato["cercato"]=True
                 bc.salva(file,stato)
                 return True
-            host = hosts[pos]
+            host = stato.get("host") or hosts[pos]
         else:
             host = SPECIALI[slug(titolo)][0]
         indice(bc, folder, stato, host, fonte, ora)

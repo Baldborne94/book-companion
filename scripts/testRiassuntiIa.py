@@ -581,7 +581,10 @@ class WikiSaghe(unittest.TestCase):
     def test_scoperta(self):
         import wiki_bc as w
         self.assertEqual(list(w.candidati("The Witcher"))[0],"witcher.fandom.com")
-        self.assertEqual(list(w.candidati("Saga Futura")),["sagafutura.fandom.com"])
+        self.assertEqual(list(w.candidati("Saga Futura")),["sagafutura.fandom.com","saga-futura.fandom.com"])
+        self.assertTrue(w.riconosci("Tolkienverse","lotr.fandom.com","The One Wiki to Rule Them All"))
+        self.assertTrue(w.riconosci("Shadows of the Apt","shadowsoftheapt.fandom.com","Shadows Of The Apt Wiki"))
+        self.assertFalse(w.riconosci("Dune","other.fandom.com","Dune unrelated Wiki"))
         self.assertEqual(w.saga(dict(serie="Serie nuova")),"Serie nuova")
         self.assertEqual(w.saga(dict(saga="https://example.org")),"")
         with self.assertRaises(ValueError):
