@@ -132,7 +132,7 @@ export async function scriviDizionario(d, pagine, { giudice, data = "" }) {
         rinvii.set(c, v);
         continue;
       }
-      const html = htmlDellaVoce(v, { wiki: d.wiki, giudice });
+      const html = v.selezione ? "<p><i>Voce nascosta · consulta il profilo senza anticipazioni.</i></p>" : htmlDellaVoce(v, { wiki: d.wiki, giudice });
       if (html && sd.voce(v.t, html)) titoli.set(c, v.t);
     }
   }
@@ -157,8 +157,8 @@ export function chiaveDelDizionario(meta, libri, statusOf) {
 
 // IL MANIFESTO, scritto per ultimo accanto ai file: il plugin lo legge per
 // sapere se il dizionario e' cambiato e quanto deve pesare ogni file
-export const manifesto = (versione, file) =>
-  JSON.stringify({ versione, file: Object.entries(file).map(([nome, blob]) => ({ nome, peso: blob.size })) });
+export const manifesto = (versione, file, selezione = false) =>
+  JSON.stringify({ versione, ...(selezione ? { selezione } : {}), file: Object.entries(file).map(([nome, blob]) => ({ nome, peso: blob.size })) });
 
 // LE PAGINE DI UN WIKI dal deposito (`vociAuxPrefisso`), una alla volta
 export async function* pagineDelWiki(prefisso, leggiPagina, quanti = PER_PAGINA) {
@@ -231,7 +231,7 @@ export async function scriviIDizionari(casa, { libri, statusOf, leggiAux, leggiP
       // l'indice completo o il dizionario con una copia parziale.
       const stato = giro || meta;
       if (stato?.voci) {
-        const tipo = giro ? "parziale" : "completo";
+        const tipo = giro || meta?.selezione ? "parziale" : "completo";
         const id = "temi2-" + d.wiki.id + "-" + tipo;
         const versionePC = [stato.quando || stato.iniziato, stato.voci].join("-");
         if (fatti[id] !== versionePC) {
@@ -252,11 +252,12 @@ export async function scriviIDizionari(casa, { libri, statusOf, leggiAux, leggiP
       if (fatti[d.cartella] === versione) continue;
       const dove = [...casa, CARTELLA_KINDLE, CARTELLA_DIZIONARI, d.cartella];
       const lassu = await leggiLassu([...dove, MANIFESTO]).catch(() => null);
+      if (meta.selezione && lassu && !lassu.selezione) continue;
       if (lassu?.versione !== versione) {
         giudice = giudice || giudiceDelKindle(libri, { statusOf });
         const { file } = await scriviDizionario(d, pagineDelWiki(d.wiki.prefisso, leggiPagina), { giudice, data });
         for (const [nome, blob] of Object.entries(file)) await carica([...dove, nome], blob);
-        await carica([...dove, MANIFESTO], new Blob([manifesto(versione, file)], { type: "application/json" }));
+        await carica([...dove, MANIFESTO], new Blob([manifesto(versione, file, meta.selezione)], { type: "application/json" }));
         scritti++;
       }
       fatti[d.cartella] = versione;

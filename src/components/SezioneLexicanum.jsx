@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 import { C, F, R } from "../data/constants.js";
 import {
+  importaLexicanum,
   statoLexicanum,
   giroLexicanum,
   rimuoviLexicanum,
@@ -299,6 +300,26 @@ function BloccoWiki({ wiki, icona, lavoro, onScarica, onFerma, immagini, onImmag
   const t = tasto();
   const n = nota();
   const aMeta = !stato && giro;
+  const [importo, setImporto] = useState(false);
+  const [erroreWiki, setErroreWiki] = useState("");
+  async function importa(file) {
+    if (!file) return;
+    setErroreWiki("");
+    setImporto(true);
+    try {
+      setStato(await importaLexicanum(file));
+      onCambio?.();
+    } catch (e) {
+      setErroreWiki(e.message);
+    } finally {
+      setImporto(false);
+    }
+  }
+  async function scarica(opzioni) {
+    setErroreWiki("");
+    const risposta = await onScarica(opzioni);
+    setErroreWiki(risposta?.errore || "");
+  }
 
   return (
     <div>
@@ -308,23 +329,31 @@ function BloccoWiki({ wiki, icona, lavoro, onScarica, onFerma, immagini, onImmag
           : stato === undefined
             ? "…"
             : stato
-              ? `${icona} ${wiki.nome} sul dispositivo · ${voci(stato.voci)} voci, del ${giorno(stato.quando)}`
+              ? `${icona} ${wiki.nome} sul dispositivo · ${stato.selezione ? "selezione XML · " : ""}${voci(stato.voci)} voci, del ${giorno(stato.quando)}`
               : aMeta
                 ? `${icona} ${wiki.nome} sceso a metà · ${voci(giro.voci)} voci`
-                : `${wiki.nome} non è sul dispositivo`}
+                : `${wiki.nome} · nessuna copia offline in questo browser`}
       </p>
 
+      {!lavoro && erroreWiki && (
+        <p role="status" style={{ ...n, color: C.text }}>
+          Operazione interrotta. {erroreWiki} Puoi riprovare più tardi. Le voci già salvate restano disponibili.
+        </p>
+      )}
+      {!lavoro && !stato && (
+        <p style={n}>Questo conteggio riguarda solo le voci salvate qui. Le schede Kindle sul NAS sono separate.</p>
+      )}
       {lavoro && <p style={{ ...n, color: C.text }}>Scarico… {fraseLexicanum(lavoro)}</p>}
 
       <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-        {lavoro ? (
+        {importo ? <span>Importazione…</span> : lavoro ? (
           <button onClick={onFerma} style={t}>
             Ferma
           </button>
         ) : (
           <>
             {!stato && (
-              <button onClick={() => onScarica()} style={{ ...t, color: C.arcane, borderColor: `${C.arcane}55` }}>
+              <button onClick={() => scarica()} style={{ ...t, color: C.arcane, borderColor: `${C.arcane}55` }}>
                 {aMeta ? `${icona} Riprendi lo scaricamento` : `${icona} Scarica ${wiki.nome}`}
               </button>
             )}
@@ -338,7 +367,7 @@ function BloccoWiki({ wiki, icona, lavoro, onScarica, onFerma, immagini, onImmag
                 <button
                   onClick={() => {
                     setConfermaGiro(false);
-                    onScarica({ aggiorna: true });
+                    scarica({ aggiorna: true });
                   }}
                   style={{ ...t, color: C.arcane, borderColor: `${C.arcane}55` }}
                 >
@@ -367,6 +396,16 @@ function BloccoWiki({ wiki, icona, lavoro, onScarica, onFerma, immagini, onImmag
           </>
         )}
       </div>
+
+      {wiki === LEXICANUM && !lavoro && !giro && (!stato || stato.selezione) && (
+        <details style={n}>
+          <summary>Importa voci di Lexicanum da XML</summary>
+          <p>Se il download si blocca, usa <a href="https://wh40k.lexicanum.com/wiki/Special:Export" target="_blank" rel="noreferrer">Esporta pagine</a>.
+            Inserisci un titolo per riga, scegli solo la revisione corrente e salva il file. Puoi aggiungere più selezioni. Il testo originale può contenere anticipazioni.</p>
+          <input type="file" aria-label="XML Lexicanum" accept=".xml" disabled={importo} style={{ maxWidth: "100%" }}
+            onChange={e => { importa(e.target.files?.[0]); e.target.value = ""; }} />
+        </details>
+      )}
 
       {vociDiPrima(stato) && !lavoro && !confermaGiro && !confermaVia && (
         <p style={{ ...n, color: C.text }}>

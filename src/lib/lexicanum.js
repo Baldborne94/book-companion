@@ -742,6 +742,50 @@ export async function recordDi(pagine, leggi, wiki = LEXICANUM) {
 // pagina interrotta si rifa' da capo (le voci si riscrivono uguali) e
 // nessuna resta saltata. Il cartellino `lex_meta` si scrive solo alla fine:
 // finche' manca, Lexicanum non si dichiara sul dispositivo.
+// Le esportazioni manuali di Special:Export restano distinte dal wiki completo.
+// Scrittura atomica di voci e cartellino, anche se finisce lo spazio.
+export async function importaLexicanum(file, deposito = DEPOSITO) {
+  if (!file?.size || file.size > 32 * 1024 * 1024) throw new Error("Scegli un XML di Lexicanum fino a 32 MB.");
+  const xml = await file.text();
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("Formato XML non supportato.");
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.documentElement.localName !== "mediawiki" || doc.querySelector("parsererror") ||
+      doc.querySelector("siteinfo > dbname")?.textContent !== "wh40k_lexicanum")
+    throw new Error("Serve l’esportazione XML di Lexicanum 40K.");
+  const pagine = [];
+  for (const p of doc.querySelectorAll("mediawiki > page")) {
+    if (p.querySelector("ns")?.textContent !== "0") continue;
+    const title = p.querySelector("title")?.textContent?.trim();
+    const rev = [...p.querySelectorAll("revision")];
+    if (rev.length !== 1) throw new Error("Esporta solo la revisione corrente di ogni voce.");
+    const content = rev[0].querySelector("text")?.textContent;
+    if (title && content?.trim()) pagine.push({ title, ns: 0, revisions: [{ content }] });
+  }
+  return importaPagineLex(pagine, deposito);
+}
+
+export async function importaPagineLex(pagine, deposito = DEPOSITO) {
+  const meta = await deposito.leggi(LEXICANUM.meta);
+  if ((meta && !meta.selezione) || await deposito.leggi(LEXICANUM.giro))
+    throw new Error("È già presente una copia o un download in corso. Nessun dato modificato.");
+  const { record } = await recordDi(pagine, deposito.leggi);
+  let voci = meta?.voci || 0;
+  let nuove = 0;
+  for (const [k,v] of record) {
+    if (v.r) continue;
+    nuove++;
+    const prima = await deposito.leggi(k);
+    if (!prima || prima.r) voci++;
+    v.selezione = true;
+  }
+  if (!nuove) throw new Error("Il file non contiene voci di Lexicanum utilizzabili.");
+  const stato = { selezione: true, voci, quando: Date.now(), formato: FORMATO_VOCI };
+  await deposito.scriviMolti([...record, [LEXICANUM.meta, stato]]);
+  INDICE = null;
+  VOCI.clear();
+  return stato;
+}
+
 export async function scaricaLexicanum({
   fetcher = fetch,
   deposito = DEPOSITO,
@@ -1858,7 +1902,7 @@ export function riepilogoWiki({ lex, lexGiro, fan, fanGiro, img, imgGiro, ill, i
           : { nome, stato: "manca", dettaglio: "da scaricare, qui sotto" };
   const voci = (n) => (n === 1 ? "una voce" : `${numero(n)} voci`);
   const righe = [
-    riga("Lexicanum", lex, lexGiro, lex && voci(lex.voci)),
+    riga("Lexicanum", lex, lexGiro, lex && (lex.selezione ? "selezione XML · " : "") + voci(lex.voci)),
     riga("Fandom", fan, fanGiro, fan && voci(fan.voci)),
     riga("Immagini principali di Fandom", img, imgGiro, img && fraseImmagini(img), !fan && !img && !imgGiro ? "Fandom" : null),
     riga("Altre illustrazioni di Fandom", ill, illGiro, ill && `${fraseIllustrazioni(ill)} · ${ill.lato} px`, !fan && !ill && !illGiro ? "Fandom" : null),
