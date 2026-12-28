@@ -1637,7 +1637,9 @@ export default function App() {
       );
     } catch (e) {
       wikiGuasti.current.add(quale);
-      notify(`${e?.message || `${nome} non è sceso.`} Quel che è già qui resta: si riprende dalle Impostazioni.`);
+      const errore = e?.message || "Il sito non ha restituito le voci.";
+      notify(`${errore} Quel che è già qui resta. Puoi riprovare dalle Impostazioni.`);
+      return { errore };
     } finally {
       if (filo.current === mio) filo.current = null;
       metti(null);

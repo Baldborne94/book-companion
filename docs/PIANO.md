@@ -1,5 +1,11 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### 28/12/2026 · Assistente Kindle 2026.12.28.2
+
+- Importazione di selezioni XML da Special:Export, con cartellino distinto dalla copia completa. L’errore di download resta visibile nel pannello. Sul Kindle le voci importate rimandano al profilo verificato.
+- Indici tematici di Fandom e Lexicanum sul NAS, separati dal dizionario Kindle. Riquadri e temi orientano la ricerca. Il profilo ammette solo fatti riscontrati nelle letture consentite. Indici parziali separati in caso di interruzione.
+- «Chi è?» e «Sinossi e riassunto» condividono il profilo nella lingua del libro. Rinnovo gratuito delle vecchie schede in rete, controllo del soggetto e dei nomi spezzati. Prova fisica da completare dopo l’aggiornamento Wi-Fi.
+
 ### 28/12/2026 · Assistente Kindle 2026.12.28.1
 
 - «Chi è?» riusa le schede disponibili e interroga gratuitamente il PC. Grafie da Fandom e Lexicanum, alias espliciti dai libri già letti. Nessun articolo integrale per evitare anticipazioni. Claude resta una scelta separata.

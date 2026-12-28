@@ -153,7 +153,7 @@ export default async (t) => {
   const deposito = new Map([
     ...record.filter(([k]) => k !== "lex:"),
     ["lex_meta", { voci: 2, quando: 1 }],
-    ["fan:horus lupercal", fanVoce],
+    ["fan:horus lupercal", { ...fanVoce, ib: { c: [["Primarch", "[[Alar|Alar the Bold]]"]] } }],
     ["fan_meta", { voci: 1, quando: 1 }],
   ]);
   const chiavi = [...deposito.keys()].sort();
@@ -201,6 +201,10 @@ export default async (t) => {
   const dir = "book-companion/_Kindle/dizionari/bookcompanion-lexicanum";
   t.eq("i file nella cartella del Kindle, il manifesto per ultimo", caricati.filter((c) => c.startsWith(dir)).at(-1), `${dir}/versione.json`);
   t.c("e i file di Fandom nella sua", caricati.includes("book-companion/_Kindle/dizionari/bookcompanion-fandom/bookcompanion-fandom.dict.dz"));
+  const indice = await lassu.get(dir + "/completo.ndjson").text();
+  t.c("il PC trova i temi degli articoli dietro il velo", indice.includes("davin") && !indice.includes("<p>"));
+  const dati = JSON.parse(await lassu.get("book-companion/_Kindle/dizionari/bookcompanion-fandom/completo.ndjson").text());
+  t.eq("il rinvio nel riquadro ha il nome visibile", dati[2][0][1], "Alar the Bold");
   const man = JSON.parse(await lassu.get(`${dir}/versione.json`).text());
   t.eq("il manifesto ha la chiave del dizionario", man.versione, chiaveDelDizionario({ voci: 2, quando: 1 }, libri, statusOf));
   caricati = [];
@@ -221,6 +225,10 @@ export default async (t) => {
   caricati = [];
   t.eq("un wiki che sta scendendo aspetta", await giro(st), 1);
   t.c("e Fandom resta com'era", !caricati.some((c) => c.includes("fandom")));
+  deposito.set("fan_giro", { voci: 1, iniziato: 1 });
+  caricati = [];
+  await giro(st);
+  t.c("l'indice parziale non rimpiazza un download completo", caricati.length === 1 && caricati[0].endsWith("/parziale.ndjson"));
   deposito.delete("fan_giro");
   deposito.delete("lex_meta");
   stato.xe = "read";

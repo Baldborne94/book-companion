@@ -1,3 +1,4 @@
+import { importaPagineLex } from "../src/lib/lexicanum.js";
 // LEXICANUM SUL DISPOSITIVO.
 //
 // Chiesto dal lettore: «vorrei poter avere in locale Lexicanum per tutti i
@@ -127,6 +128,19 @@ He was wounded on [[Davin]]'s moon.{{Fn|3}}
 [[de:Horus]]`;
 
 export default async function (t) {
+  {
+    const d = deposito();
+    const pagine = [{title: "Sky Fleet", ns: 0, revisions: [{content:"A large fleet."}]}];
+    await d.scrivi("fan:sky fleet", { t: "Fandom" });
+    await importaPagineLex(pagine,d);
+    const stato = await importaPagineLex(pagine,d);
+    t.c("selezione XML distinta e senza doppioni", stato.selezione && stato.voci===1 && d.m.get("lex:sky fleet").selezione);
+    t.eq("il deposito Fandom resta invariato",d.m.get("fan:sky fleet").t,"Fandom");
+    await d.scrivi("lex_meta",{voci:300});
+    let fermato=false;
+    try { await importaPagineLex(pagine,d); } catch { fermato=true; }
+    t.c("la selezione non sostituisce il wiki completo",fermato && d.m.get("lex_meta").voci===300);
+  }
   // ---- IL WIKITESTO -----------------------------------------------------
   const v = daWikitesto("Horus Lupercal", HORUS);
   const testi = v.p.filter((b) => b.x).map((b) => testoPiano(b.x));

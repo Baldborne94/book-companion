@@ -1268,10 +1268,13 @@ function BookCompanion:profiloBC(nome,selezione,domanda,finito)
         return Offline.consultabili(a,ind,self.ui,selezione,tipo,domanda)[Offline.nome(nome)]
     end
     local c=cerca(".profili",domanda and "domanda" or "profilo")
-    local fresh=c~=nil
-    if not c and not domanda then
-        c=cerca(".dirette","sinossi") or cerca(".dirette","chi") or cerca(".schede","chi")
+    local fresh=c and c.revisione==2
+    -- In rete sostituisci le vecchie sintesi prima di visualizzarle.
+    -- Fuori rete conserva l'accesso alle schede già verificate.
+    if not fresh and not finito and NetworkMgr:isConnected() then
+        return self:richiediIA("profilo",nome,selezione,domanda)
     end
+    if not c and not domanda then c=cerca(".dirette","sinossi") end
     if not c then
         if finito then return avviso("Nessuna risposta verificabile a questa posizione.") end
         return self:richiediIA("profilo",nome,selezione,domanda)
@@ -1284,6 +1287,14 @@ function BookCompanion:profiloBC(nome,selezione,domanda,finito)
         end
         local text=c.testo
         if c.alias and #c.alias>1 then text=table.concat(c.alias," · ").."\n\n"..text end
+        if type(c.wiki)=="table" and #c.wiki>0 then
+            local fonti={}
+            for _,w in ipairs(c.wiki) do
+                if w=="lexicanum" then fonti[#fonti+1]="Lexicanum" end
+                if w=="fandom" then fonti[#fonti+1]="Fandom" end
+            end
+            if #fonti>0 then text=text.."\n\nIndici consultati · "..table.concat(fonti," · ") end
+        end
         if domanda then text=domanda.."\n\n"..text end
         viewer=require("ui/widget/textviewer"):new{
             title=c.nome,text=text,add_default_buttons=true,
@@ -1401,7 +1412,7 @@ function BookCompanion:fontiBC(tipo,termine,selezione)
     local doc=self:documento()
     local pagina,par=Offline.limite(self.ui,self.ui.rolling and "epub" or "pdf")
     local voci={
-        azione("Sinossi e riassunto · gratis",function() self:oracoloBC(termine,selezione,"sinossi") end),
+        azione("Sinossi e riassunto · gratis",function() if tipo=="chi" then return self:profiloBC(termine,selezione) end self:oracoloBC(termine,selezione,"sinossi") end),
         azione("Dizionari locali · gratis",function() self.ui.dictionary:onLookupWord(termine,true) end),
         azione("Cerca schede sul NAS · gratis",function()
             self:scaricaOfflineBC(true,function() self:oracoloBC(termine,selezione,tipo,true) end)
@@ -1594,7 +1605,7 @@ function BookCompanion:assistenteBC()
             end),
             azione("Disponibilità offline e ultimo download",stato),
             azione("Guida · "..Aiuto.versione,function()
-                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce le sintesi salvate di Opus e poi quelle locali. Sinossi e riassunto usa il PC senza costi API. Chi è cerca schede e alias, poi usa il PC gratuitamente. Riapri la voce per vedere gli aggiornamenti. Approfondisci permette di fare domande sul testo letto. Le sintesi locali e le richieste a pagamento inviano la selezione o la posizione al PC via NAS. Se necessario il PC usa Claude a pagamento, massimo 5 USD al mese sul registro Opus.\n\nSeleziona il testo e tocca Book Companion. La traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
+                paginaTesto("Assistente di lettura","Automatico usa il primo riassunto sicuro disponibile sul Kindle. Preferisce le sintesi salvate di Opus e poi quelle locali. Sinossi e riassunto usa il PC senza costi API. Chi è cerca schede e alias, poi usa il PC gratuitamente. Riapri la voce per vedere gli aggiornamenti. Approfondisci permette di fare domande sul testo letto. Le sintesi locali e le richieste a pagamento inviano la selezione o la posizione al PC via NAS. Solo su scelta esplicita il PC usa Claude a pagamento, massimo 5 USD al mese sul registro Opus.\n\nSeleziona il testo e tocca Book Companion. La traduzione online invia il testo al traduttore di KOReader. Le wiki possono anticipare la trama.")
             end),
         })
     end
@@ -1664,7 +1675,7 @@ function BookCompanion:parolaBC(selezione)
         azione("Chi è? · gratis",function() self:profiloBC(testo,selezione.pos0) end),
         azione("Approfondisci · gratis",function() self:domandeBC(testo,selezione.pos0) end),
         azione("Spiega il passaggio · prima gratis",function() self:oracoloBC(testo,selezione.pos0,"spiega") end),
-        azione("Sinossi e riassunto · gratis",function() self:oracoloBC(testo,selezione.pos0,"sinossi") end),
+        azione("Sinossi e riassunto · gratis",function() self:profiloBC(testo,selezione.pos0) end),
         azione("Enciclopedia 40K · possibili spoiler",function()
             self.ui.dictionary:stardictLookup(testo,{"Lexicanum (Book Companion)","Fandom 40K (Book Companion)"},false)
         end),
