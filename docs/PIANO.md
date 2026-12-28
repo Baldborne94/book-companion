@@ -1,5 +1,10 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### 28/12/2026 · Assistente Kindle 2026.12.28.1
+
+- «Chi è?» riusa le schede disponibili e interroga gratuitamente il PC. Grafie da Fandom e Lexicanum, alias espliciti dai libri già letti. Nessun articolo integrale per evitare anticipazioni. Claude resta una scelta separata.
+- Profili progressivi su consultazione, domande libere e guidate nella lingua del libro. Ollama controlla le affermazioni contro le singole fonti. Versioni precedenti disponibili tornando indietro entro i limiti della cache. Verifica fisica dopo aggiornamento Wi-Fi da completare.
+
 ## Kindle 2026.12.27.1 · Oracolo al punto di lettura
 
 Soglia ricavata dalle fonti della risposta, con controllo del paragrafo EPUB selezionato. Ricalcolo dalle schede in cache senza richiamare il modello. In assenza di risposta sicura si cercano i riferimenti già letti.

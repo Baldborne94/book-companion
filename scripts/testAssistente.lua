@@ -211,9 +211,11 @@ bc.ui.document={getPageTextBoxes=function(_,n)assert(n==1) return {{{word="A pre
 bc.documento=function()return id end
 bc.ui.dictionary.showDict=function() error("voce nascosta") end
 bc:collegaDizionarioBC()
-bc.oracoloBC=function(_,nome,pos,tipo) az=tipo..nome end
+local profilo=bc.profiloBC
+bc.profiloBC=function(_,nome) az=nome end
 bc.ui.dictionary:showDict("Khalophis",{{dict="Fandom 40K (Book Companion)",definition="<i>Voce nascosta</i>"}})
-assert(az=="sinossiKhalophis")
+assert(az=="Khalophis")
+bc.profiloBC=profilo
 bc.oracoloBC=cerca
 local spese=0
 bc.richiediIA=function() spese=spese+1 end
@@ -225,4 +227,24 @@ bc:fontiBC("chi","Ahriman",nil)
 assert(spese==0 and ultimo.item_table[1].text:find("Voce 40K trovata"))
 scegli("a pagamento")
 assert(spese==1)
+local invio
+bc.richiediIA=function(_,tipo,nome,pos,q) invio={tipo,nome,q} end
+bc:parolaBC({text="Wolf King"})
+scegli("Chi è?")
+assert(invio[1]=="profilo" and invio[2]=="Wolf King" and not invio[3])
+bc:domandeBC("Wolf King")
+scegli("Relazioni")
+assert(invio[1]=="profilo" and invio[3]:find("rapporti"))
+package.loaded.util.readFromFile=function(f)return f end
+package.loaded.rapidjson.decode=function(f)
+ if f:match("%.profili$") then
+    return {versione=1,id="c",documento=id,schede={{nome="Leman Russ",alias={"Wolf King"},azione="profilo",tipo="pdf",prima=2,volumi={},testo="Known"}}}
+ end
+ return {libri={{id="c",percorso="a.pdf",documento=id,stato="reading"}}}
+end
+bc:profiloBC("Wolf King",nil,nil,true)
+assert(ultimo.text:find("Known") and ultimo.buttons_table)
+bc.ui.view.state.page=1
+bc:profiloBC("Wolf King",nil,nil,true)
+assert(not ultimo.text:find("Known"))
 print("Assistente KOReader OK")
