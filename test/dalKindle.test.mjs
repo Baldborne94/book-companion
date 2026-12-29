@@ -16,6 +16,9 @@ export default async t=>{
   cards[0].volumi=[{id:"a",ordine:1,documento:"old"}];
   t.eq("memoria consentita",lista().length,1);
   t.eq("stato locale revocato",ammessi(dati,"b","d",libri,()=>"unread").length,0);
+  cards[0].prima=1;
+  t.eq("glossario del volume già letto",collegati({...h,kindle:{},cfi:"1"},lista()).length,1);
+  t.eq("soglia iniziale senza precedente",collegati({...h,kindle:{},cfi:"1"},[{...cards[0],volumi:[]}]).length,0);
   libri[1].serie="altra";
   t.eq("serie diversa",lista().length,0);
   libri[1].serie="X";libri[1].documento="nuovo";

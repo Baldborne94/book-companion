@@ -11,6 +11,7 @@ from urllib.error import HTTPError
 GIORNO = 86400
 UA = "BookCompanion/1.0 (https://github.com/Baldborne94/book-companion)"
 SPECIALI = {
+    "discworld": ("wiki.lspace.org", "lspace"),
     "warhammer40k": ("wh40k.lexicanum.com/mediawiki", "lexicanum"),
     "tolkienverse": ("tolkiengateway.net/w", "tolkiengateway"),
     "cosmere": ("coppermind.net/w", "coppermind"),
@@ -27,6 +28,7 @@ ALIAS = {
     "thebooksofearthsea":"earthsea", "vinlandsagaomnibus":"vinlandsaga",
     "thewitcher":"witcher", "lovecraftverse":"lovecraft",
     "thegoblinemperor":"the-chronicles-of-osreth", "theghostintheshell":"ghostintheshell",
+    "fistofthenorthstar":"hokuto", "oyasumipunpun":"punpun",
     "kenganashura":"kenganverse",
     "warhammer40000":"warhammer40k", "thehorusheresy":"warhammer40k",
     "forgottenrealms":"forgottenrealms", "thesandman":"sandman",
@@ -62,8 +64,172 @@ class Diretto(urllib.request.HTTPRedirectHandler):
         return None
 
 
+
+# Solo titoli pubblici, senza estratti del libro, note o progressi.
+OPERE = {slug(k):v for k,v in {
+    "Belgariad & Malloreon": "The Belgariad",
+    "Biomega": "Biomega (manga)",
+    "Bone": "Bone (comics)",
+    "Empire of the Wolf": "The Justice of Kings",
+    "Fist of the North Star": "Fist of the North Star",
+    "Freesia": "Freesia (manga)",
+    "Gentleman Bastard": "The Lies of Locke Lamora",
+    "Grendel Omnibus": "Grendel (comics)",
+    "Head Lopper": "Head Lopper",
+    "Homunculus": "Homunculus (manga)",
+    "John Constantine, Hellblazer": "Hellblazer",
+    "Kingdom Come": "Kingdom Come (comics)",
+    "La tapisserie de Fionavar": "The Fionavar Tapestry",
+    "Laundry Files": "The Laundry Files",
+    "Manacled": "Manacled (fan fiction)",
+    "Maus": "Maus",
+    "Memory, Sorrow, and Thorn": "Memory, Sorrow, and Thorn",
+    "Orwellverse": "Nineteen Eighty-Four",
+    "Oyasumi Punpun": "Goodnight Punpun",
+    "Principe Corum": "Corum Jhaelen Irsei",
+    "Raven's Shadow": "Raven's Shadow (novel series)",
+    "Ringworld": "Ringworld",
+    "Something is Killing the Children": "Something Is Killing the Children",
+    "Sun Eater": "Empire of Silence",
+    "The Banished Lands": "The Faithful and the Fallen",
+    "The Blacktongue Thief": "The Blacktongue Thief",
+    "The Bloodsworn Saga": "The Bloodsworn Saga",
+    "The Broken Earth": "The Fifth Season (novel)",
+    "The Burning": "The Rage of Dragons",
+    "The Complete Amber Chronicles": "The Chronicles of Amber",
+    "The Dark Profit Saga": "Orconomics",
+    "The Devils": "The Devils (Abercrombie novel)",
+    "The Ghost in the Shell": "Ghost in the Shell",
+    "The Girl From the Other Side Siúil, a Rún": "The Girl from the Other Side: Siúil, a Rún",
+    "The Green Bone Saga": "Jade City (novel)",
+    "The Licanius Trilogy": "The Shadow of What Was Lost",
+    "The Realm of the Elderlings": "Assassin's Apprentice",
+    "The Sprawl Trilogy": "Sprawl trilogy",
+    "The World of Elan": "Riyria Revelations",
+    "Thomas Covenant": "The Chronicles of Thomas Covenant"
+}.items()}
+AUTORI = {
+    "ravensshadow": ("https://anthonyryan.net/ravens-shadow-dramatis-personae/", "vaelin"),
+    "theblacktonguethief": ("https://christopherbuehlmanauthor.com/", "blacktongue"),
+    "empireofthewolf": ("https://www.richardswan.com/", "justice of kings"),
+    "thedarkprofitsaga": ("https://jzacharypike.com/", "orconomics"),
+}
+MIRA = re.compile(r"[a-z0-9][a-z0-9-]{1,61}\.miraheze\.org/w")
+LINGUE = ("en","it","fr","de","es","ja")
+WIKI = {lang+".wikipedia.org/w" for lang in LINGUE}
+
+
+def recupera(url):
+    req = urllib.request.Request(url, headers={"User-Agent":UA})
+    with urllib.request.build_opener(Diretto).open(req, timeout=12) as res:
+        body = res.read(4_000_001)
+    if len(body)>4_000_000:
+        raise ValueError("Risposta troppo grande")
+    return body
+
+
+def articolo(titolo, lingua):
+    if any(c in titolo for c in "|#\n") or len(titolo)>160:
+        return {}
+    r=api(lingua+".wikipedia.org/w",titles=titolo,redirects=1,prop="links|pageprops|langlinks|extlinks",
+          plnamespace=0,pllimit=500,lllimit=500,ellimit=100)
+    for pagina in r["query"]["pages"].values():
+        if pagina.get("ns")!=0 or "disambiguation" in pagina.get("pageprops",{}):
+            continue
+        if slug(pagina["title"])!=slug(titolo) and any(
+                "tofragment" in x for x in r["query"].get("redirects",[])):
+            continue
+        return pagina
+    return {}
+
+
+def voci(pagina):
+    return {nome(x["title"]) for x in pagina.get("links",[]) if x.get("ns")==0 and 2<=len(x["title"])<=140}
+
+
+def lessico(titolo,fonte,folder,stato):
+    k=slug(titolo)
+    if fonte=="autore":
+        url,controllo=AUTORI[k]
+        html=recupera(url).decode("utf8","replace")
+        from html import unescape
+        html=re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", html, flags=re.I|re.S)
+        testo=unescape(re.sub(r"<[^>]+>"," ",html))
+        if controllo not in nome(testo):
+            return set()
+        return {nome(x) for x in re.findall(r"\b[A-ZÀ-Þ][^\W\d_]{3,30}\b",testo)[:3000]}
+    if fonte=="wikidata":
+        q=leggi(folder/"wikipedia-stato.json",{}).get("entita","")
+        if not re.fullmatch(r"Q[1-9]\d{0,12}",q):
+            # Senza QID accettiamo solo una corrispondenza letterale e univoca di opera.
+            args=urllib.parse.urlencode(dict(action="wbsearchentities",format="json",language="en",
+                search=titolo,limit=10))
+            risultati=json.loads(recupera("https://www.wikidata.org/w/api.php?"+args))["search"]
+            ids={r["id"] for r in risultati if nome(r.get("label",""))==nome(titolo)
+                 and re.search(r"\b(novel|fantasy series|book series|comic|manga|trilogy)\b",r.get("description",""),re.I)}
+            if len(ids)!=1 or not re.fullmatch(r"Q[1-9]\d{0,12}",next(iter(ids))):
+                return set()
+            q=next(iter(ids))
+        args=urllib.parse.urlencode(dict(action="wbgetentities",format="json",ids=q,
+            languages="|".join(LINGUE),props="labels|aliases"))
+        obj=json.loads(recupera("https://www.wikidata.org/w/api.php?"+args))["entities"][q]
+        etichette=list(obj.get("labels",{}).values())
+        for gruppo in obj.get("aliases",{}).values():
+            etichette.extend(gruppo)
+        return {nome(x["value"]) for x in etichette if 2<=len(x["value"])<=140 and nome(x["value"])!=nome(titolo)}
+    if fonte=="wikipedia":
+        lingua="en"
+        pagina=articolo(OPERE.get(k,titolo),lingua)
+        if not pagina:
+            lingua="it"
+            pagina=articolo(titolo,lingua)
+        if not pagina:
+            return set()
+        stato["entita"]=pagina.get("pageprops",{}).get("wikibase_item","")
+        stato["lingua"]=lingua
+        stato["altre"]={x["lang"]:x["*"] for x in pagina.get("langlinks",[]) if x["lang"] in LINGUE}
+        stato["mira"]=[]
+        for x in pagina.get("extlinks",[]):
+            host=(urllib.parse.urlsplit(x["*"]).hostname or "")+"/w"
+            if MIRA.fullmatch(host):
+                stato["mira"].append(host)
+        return voci(pagina)
+    orig=leggi(folder/"wikipedia-stato.json",{})
+    altre=orig.get("altre",{})
+    lingue=[l for l in LINGUE if l in altre]
+    if not lingue:
+        return set()
+    lang=lingue[stato.get("turno",0)%len(lingue)]
+    pagina=articolo(altre[lang],lang)
+    stato["turno"]=stato.get("turno",0)+1
+    if not orig.get("entita") or pagina.get("pageprops",{}).get("wikibase_item")!=orig["entita"]:
+        return set()
+    return set(leggi(folder/"lingue.json",[])) | voci(pagina)
+
+
+def supplemento(folder,bc,titolo,fonte,stato,ora):
+    if fonte=="miraheze":
+        hosts=leggi(folder/"wikipedia-stato.json",{}).get("mira",[])
+        host=stato.get("host") or next((h for h in hosts if MIRA.fullmatch(h)),slug(titolo)+".miraheze.org/w")
+        if not MIRA.fullmatch(host):
+            raise ValueError("Dominio")
+        indice(bc,folder,stato,host,fonte,ora)
+        return
+    parole=lessico(titolo,fonte,folder,stato)
+    if parole:
+        bc.salva(folder/(fonte+".json"),sorted(parole))
+        stato.update(numero=len(parole),esito="termini",prossimo=ora+(GIORNO if fonte=="lingue" else 30*GIORNO))
+    else:
+        stato.update(esito="non trovata",prossimo=ora+7*GIORNO)
+    stato.pop("errore",None)
+    stato.pop("ripresa",None)
+
+
+EXTRA=("wikipedia","wikidata","lingue","miraheze","autore")
+
+
 def api(host, **args):
-    if not (FANDOM.fullmatch(host) or host == "en.wikipedia.org/w"
+    if not (FANDOM.fullmatch(host) or host in WIKI or MIRA.fullmatch(host)
             or host in {x[0] for x in SPECIALI.values()}):
         raise ValueError("Origine non ammessa")
     query = urllib.parse.urlencode(dict(action="query", format="json", **args))
@@ -142,7 +308,7 @@ def indice(bc, folder, stato, host, fonte, ora):
     data = api(host, **args)
     if "meta" in args:
         info = data["query"]["general"]
-        if fonte == "fandom" and not riconosci(stato["saga"],host,info["sitename"]):
+        if fonte in ("fandom","miraheze") and not riconosci(stato["saga"],host,info["sitename"]):
             raise ValueError("Wiki non riconosciuta")
         stato["sito"] = info["sitename"][:120]
     temp = folder / (fonte+"-in-corso.json")
@@ -189,23 +355,49 @@ def scarica(bc, folder, stato, fonte, richiesti, ora):
     return True
 
 
+# Il pannello non deve aprire centinaia di file SMB a ogni aggiornamento.
+_RAPPORTO={}
+_SCADENZE={}
+
+
+def registra(file,stato):
+    _SCADENZE[file]=max(stato.get("ripresa",0),stato.get("prossimo",0))
+    _RAPPORTO[file]=dict(numero=stato.get("numero",0),
+        stato="in attesa" if stato.get("errore") else stato.get("esito","in coda"))
+
+
+def salva_stato(bc,file,stato):
+    bc.salva(file,stato)
+    registra(file,stato)
+
+
 def aggiorna(base, bc, titolo, fonte, richiesti=()):
     folder = cartella(base,titolo)
-    folder.mkdir(exist_ok=True, parents=True)
     file = folder / (fonte+"-stato.json")
-    stato = leggi(file, dict(saga=titolo))
-    if fonte=="fandom" and not stato.get("host") and stato.get("ricerca")!=3 and stato.get("errore") not in (403,429):
-        stato = dict(saga=titolo, ricerca=3)
     ora = int(time.time())
+    if not richiesti and _SCADENZE.get(file,0)>ora:
+        return False
+    stato = leggi(file, dict(saga=titolo))
+    if len(stato)==1:
+        folder.mkdir(exist_ok=True, parents=True)
+    registra(file,stato)
+    if fonte=="fandom" and not stato.get("host") and stato.get("ricerca")!=(4 if slug(titolo) in ("fistofthenorthstar","oyasumipunpun") else 3) and stato.get("errore") not in (403,429):
+        stato = dict(saga=titolo, ricerca=4 if slug(titolo) in ("fistofthenorthstar","oyasumipunpun") else 3)
     if stato.get("ripresa",0)>ora:
         return False
     try:
+        if fonte in EXTRA and (fonte!="miraheze" or not stato.get("host")):
+            if stato.get("prossimo",0)>ora:
+                return False
+            supplemento(folder,bc,titolo,fonte,stato,ora)
+            salva_stato(bc,file,stato)
+            return True
         if stato.get("prossimo",0)>ora or (richiesti and stato.get("host") and stato.get("articoli",0)<=ora):
             if not richiesti or stato.get("articoli",0)>ora or not stato.get("host"):
                 return False
             scaricato = scarica(bc,folder,stato,fonte,richiesti,ora)
             stato["articoli"] = ora+(300 if scaricato else 600)
-            bc.salva(file,stato)
+            salva_stato(bc,file,stato)
             if scaricato or stato.get("prossimo",0)>ora:
                 return scaricato
         if fonte=="fandom":
@@ -217,11 +409,11 @@ def aggiorna(base, bc, titolo, fonte, richiesti=()):
                     stato.update(esito="non trovata", prossimo=ora+7*GIORNO, pos=0, altri=[], cercato=False)
                 else:
                     stato["cercato"]=True
-                bc.salva(file,stato)
+                salva_stato(bc,file,stato)
                 return True
             host = stato.get("host") or hosts[pos]
         else:
-            host = SPECIALI[slug(titolo)][0]
+            host = stato["host"] if fonte=="miraheze" else SPECIALI[slug(titolo)][0]
         indice(bc, folder, stato, host, fonte, ora)
     except (HTTPError, OSError, ValueError, KeyError, TypeError) as err:
         code = getattr(err,"code",0)
@@ -230,7 +422,7 @@ def aggiorna(base, bc, titolo, fonte, richiesti=()):
             stato.update(pos=stato.get("pos",0)+1, ripresa=ora+120)
         else:
             stato["ripresa"] = ora + (GIORNO if code in (403,429) else min(GIORNO,600*2**min(7,stato["errori"])))
-    bc.salva(file,stato)
+    salva_stato(bc,file,stato)
     return True
 
 
@@ -238,6 +430,9 @@ def fonti(titolo):
     if slug(titolo) in SPECIALI:
         yield SPECIALI[slug(titolo)][1]
     yield "fandom"
+    yield from EXTRA[:-1]
+    if slug(titolo) in AUTORI:
+        yield "autore"
 
 
 def temi(base, v, names):
@@ -246,6 +441,12 @@ def temi(base, v, names):
     if titolo:
         for fonte in fonti(titolo):
             try:
+                if fonte in EXTRA and fonte!="miraheze":
+                    parole=leggi(cartella(base,titolo)/(fonte+".json"),[])
+                    # Mai proporre equivalenze. Solo rilevanza per un nome già attestato.
+                    if any(nome(n) in parole for n in names):
+                        out[fonte]={t for t in parole if isinstance(t,str) and t.isalpha() and len(t)>=4}
+                    continue
                 dati = leggi(cartella(base,titolo)/(fonte+"-temi.json"),{})
                 terms = {t for n in names for t in dati.get(nome(n),{}).get("termini",[]) if isinstance(t,str)}
                 if terms:
@@ -289,7 +490,27 @@ def pausa_wiki(casa):
     return (casa/"pausa").exists() or (casa/"pausa-wiki").exists()
 
 
+def leggi_rapporti(root,bc):
+    base=root/"_Kindle"
+    try:
+        titoli={saga(v) for v in bc.leggi(base/"bookcompanion.json")["libri"] if saga(v)}
+        for titolo in sorted(titoli):
+            for fonte in fonti(titolo):
+                file=cartella(base,titolo)/(fonte+"-stato.json")
+                try:
+                    if file not in _RAPPORTO:
+                        s=leggi(file,{})
+                        if file not in _RAPPORTO:
+                            registra(file,s)
+                except (OSError,ValueError):
+                    continue
+    except (OSError,ValueError,KeyError):
+        return
+
+
 def servizio(root,bc):
+    import threading
+    threading.Thread(target=leggi_rapporti,args=(root,bc),daemon=True).start()
     offset = [0,0]
     turno = 0
     while True:

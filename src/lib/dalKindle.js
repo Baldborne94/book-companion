@@ -40,7 +40,7 @@ export function collegati(h,schede) {
     const epub=c.tipo==="epub";
     if(epub!==Boolean(h.kindle.xp0)) continue;
     const qui=epub && pos ? Number(pos[1]) : dopo(h.cfi,c.tipo)-1;
-    if(!qui || !Number.isInteger(c.prima) || c.prima<2) continue;
+    if(!qui || !Number.isInteger(c.prima) || (c.prima<2 && !(c.prima===1 && c.volumi?.length))) continue;
     const fine=c.ultimoParagrafo;
     if(qui<c.prima && !(pos && qui===c.prima-1 && Number.isInteger(fine) && fine>0 && Number(pos[2])>fine)) continue;
     const alias=Array.isArray(c.alias)?c.alias:[];

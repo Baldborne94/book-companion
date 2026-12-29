@@ -42,7 +42,7 @@ def archivio(bc, dest, v):
 
 
 def presente(data, nome, prima):
-    return any(c.get("azione") == "profilo" and c["prima"] <= prima
+    return any(not c.get("glossario") and c.get("azione") == "profilo" and c["prima"] <= prima
                and p.normal(nome) in {p.normal(n) for n in [c["nome"], *c.get("alias", [])]}
                for c in data["schede"])
 
@@ -82,42 +82,127 @@ def qualita(testo,lang,names):
     return True
 
 
+
+def glossario(libro,tipo,lang):
+    """Solo ruoli espliciti in elenchi strutturati, mai frasi della wiki."""
+    if lang not in ("it","en"):
+        return []
+    righe=[]
+    for cap in libro["capitoli"]:
+        testo=cap["testo"].strip()
+        if not re.match(r"^(?:dramatis personae|cast of characters|characters|glossary|glossario|personaggi|elenco dei personaggi)\s*\n",testo,re.I):
+            continue
+        soglia=(cap["sezione"] if tipo=="epub" else int(cap["titolo"].split()[-1]))+1
+        for line in testo.splitlines()[1:]:
+            m=re.fullmatch(r"("+NOME.pattern+r")(?:[:,]| [—–-])\s+([^.;:!?()]{4,90})\.?",line.strip())
+            if not m or len(m[1])<3:
+                continue
+            n=m[1].title() if m[1].isupper() else m[1]
+            ruolo=m[2].split(",")[0].strip()
+            if not re.fullmatch(r"[\w'’ -]+",ruolo):
+                continue
+            if lang=="en":
+                if not re.fullmatch(r"(?:Chief Librarian|Guardian|Captain|Primarch|Commander|King|Queen|Lord|Prince|Princess|Knight|Master|Leader|Duke|Ruler|City|Capital|Member|Son|Daughter|Brother|Sister|Father|Mother|Servant|General|Admiral|Priest|Chief|Head) of [\w'’ -]+",ruolo,re.I):
+                    continue
+                frase=p.role([n],[n.upper()+", "+ruolo],lang) or n+" is "+ruolo+"."
+            else:
+                if not re.fullmatch(r"(?:capitano|guardiano|comandante|re|regina|principe|principessa|duca|signore|capo|figlio|figlia|padre|madre|fratello|sorella|generale|città|capitale) (?:di |del|dell|dei |degli |della )[\w'’ -]+",ruolo,re.I):
+                    continue
+                frase=n+" è "+ruolo+"."
+            righe.append([n,soglia,frase])
+    return righe[:300]
+
+
+def promemoria(base,bc,v,libri,cache,tipo):
+    lang=cache.get("lingua")
+    if lang not in ("it","en"):
+        return []
+    candidati=[(None,cache)]
+    for b in reversed(bc.precedenti(libri,v)):
+        vecchio=p.read_or(bc,bc.CASA/("enciclopedia-"+b["documento"]+".json"),{})
+        stamp=vecchio.get("stamp",[])
+        if len(stamp)==4 and stamp[0]==b["id"] and stamp[2:]==[b["peso"],3] and vecchio.get("lingua")==lang:
+            candidati.append((b,vecchio))
+    risultato={}
+    for b,dati in candidati:
+        for n,soglia,frase in dati.get("glossario",[]):
+            key=p.normal(n)
+            if key in risultato:
+                continue
+            risultato[key]=dict(nome=n,alias=[],azione="profilo",tipo=tipo,lingua=lang,
+                testo=p.TITOLI[lang][0]+"\n\n"+frase,revisione=p.REVISION,
+                volumi=p.references([b] if b else []),prima=1 if b else soglia,
+                domanda="",glossario=True,automatica=True)
+    return list(risultato.values())
+
+
+def aggiorna_glossario(root,bc,v,libri,cache,tipo,lock):
+    base=root/"_Kindle"
+    dest=base/("profili-"+v["documento"]+".json")
+    nuove=promemoria(base,bc,v,libri,cache,tipo)
+    with lock:
+        data=archivio(bc,dest,v)
+        altre=[c for c in data["schede"] if not c.get("glossario")]
+        # Le schede complete hanno precedenza. Non modificare la cronologia.
+        nuove=[c for c in nuove if not presente({"schede":altre},c["nome"],c["prima"])]
+        if nuove+altre!=data["schede"]:
+            data["schede"]=nuove+altre
+            if len(json.dumps(data,ensure_ascii=False).encode())<=1600000 and bc.leggi(base/"bookcompanion.json")["libri"]==libri:
+                bc.salva(dest,data)
+    return data
+
+
 def indicizza(root,bc,v):
     doc=v["documento"]
     stato = bc.CASA / ("enciclopedia-" + doc + ".json")
     cache = p.read_or(bc, stato, {})
     path = bc.sorgente(root, v)
     tipo = path.suffix.lower()[1:]
-    stamp = [v["id"], path.stat().st_mtime_ns, v["peso"], 2]
+    stamp = [v["id"], path.stat().st_mtime_ns, v["peso"], 3]
     if cache.get("stamp") != stamp:
         libro = bc.ia.leggi_epub(path, numerato=True) if tipo == "epub" else bc.ia.leggi_pdf(path)
-        cache = dict(stamp=stamp, lista=candidati(libro, tipo), retry={})
+        lang=bc.ia.lingua_del_libro(libro)
+        cache = dict(stamp=stamp, lingua=lang, glossario=glossario(libro,tipo,lang), lista=candidati(libro, tipo), retry={})
         bc.salva(stato, cache)
     return path,tipo,stato,cache
 
 
-def pannello(root,bc):
+def pannello(root,bc,lock=None):
     base=root/"_Kindle"
     libri=bc.leggi(base/"bookcompanion.json")["libri"]
     attivi=piano(libri,bc)
     righe=[]
+    if lock and not p.wiki_bc.pausa_wiki(bc.CASA):
+        # Un volume concluso per ciclo per limitare le letture SMB.
+        precedenti=[b for v in attivi for b in bc.precedenti(libri,v)
+                    if str(b.get("percorso")).lower().endswith((".epub",".pdf"))]
+        if precedenti:
+            try:
+                indicizza(root,bc,precedenti[int(time.time()//60)%len(precedenti)])
+            except (Exception,SystemExit):
+                pass
     for v in attivi:
         doc=v["documento"]
         r=dict(id=v["id"],titolo=v.get("titolo",""),stato=v["stato"])
         try:
-            _,_,_,cache=indicizza(root,bc,v)
-            data=archivio(bc,base/("profili-"+doc+".json"),v)
-            r.update(candidati=len(cache["lista"]),schede=len({p.normal(c["nome"]) for c in data["schede"] if c.get("azione")=="profilo"}))
+            _,tipo,_,cache=indicizza(root,bc,v)
+            if lock and not p.wiki_bc.pausa_wiki(bc.CASA):
+                data=aggiorna_glossario(root,bc,v,libri,cache,tipo,lock)
+            else:
+                data=archivio(bc,base/("profili-"+doc+".json"),v)
+            r.update(glossario=sum(bool(c.get("glossario")) for c in data["schede"]),candidati=len(cache["lista"]),schede=len({p.normal(c["nome"]) for c in data["schede"] if c.get("azione")=="profilo"}))
         except (Exception,SystemExit):
             r.update(errore=True)
         righe.append(r)
     w=p.wiki_bc
     fonti=[]
+    vecchi={(x["saga"],x["fonte"]):x for x in w.leggi(base/"pannello.json",{}).get("fonti",[])}
     for titolo in sorted({w.saga(v) for v in libri if w.saga(v)}):
         for fonte in w.fonti(titolo):
-            s=w.leggi(w.cartella(base,titolo)/(fonte+"-stato.json"),{})
-            fonti.append(dict(saga=titolo,fonte=fonte,numero=s.get("numero",0),
-                              stato="in attesa" if s.get("errore") else s.get("esito","in coda")))
+            s=w._RAPPORTO.get(w.cartella(base,titolo)/(fonte+"-stato.json"))
+            if s is None:
+                s=vecchi.get((titolo,fonte),{})
+            fonti.append(dict(saga=titolo,fonte=fonte,numero=s.get("numero",0),stato=s.get("stato","in coda")))
     bc.salva(base/"pannello.json",dict(ora=int(time.time()),iaPausa=bc.pausa_ia(),
         wikiPausa=w.pausa_wiki(bc.CASA),libri=righe,fonti=fonti))
 
@@ -179,7 +264,7 @@ def prepara(root, bc, lock, v):
                 return False
             data = archivio(bc, dest, v)
             if not presente(data, nome, prima):
-                data["schede"].insert(0, card)
+                data["schede"].append(card)
                 if len(json.dumps(data, ensure_ascii=False).encode()) > 1600000:
                     return False
                 bc.salva(dest, data)
