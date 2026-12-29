@@ -4,12 +4,16 @@
 // piu' quando le arriva un volume nuovo, non alzano nessun errore.
 import {
   fondiPreferite, segnaPreferita, preferiteVive, puoEssereFavorita, chiaviDelLibro,
-  ePreferito, leggiPreferite, scriviPreferite,
+  primaIPreferiti, ePreferito, leggiPreferite, scriviPreferite,
 } from "../src/lib/raccoltePreferite.js";
 import { disponi } from "../src/lib/ripiani.js";
 import { mergePrefs } from "../src/lib/syncCore.js";
 
 export default async function (t) {
+  const misti = [{title:"Alfa"}, {title:"Zeta", saga:"Test"}, {title:"Beta", fav:true}];
+  t.eq("il cuore della saga vale anche per genere", primaIPreferiti(misti, new Set(["saga:test"])).map(b => b.title).join(), "Beta,Zeta,Alfa");
+  t.eq("tolto il cuore resta solo il preferito singolo", primaIPreferiti(misti, new Set()).map(b => b.title).join(), "Beta,Alfa,Zeta");
+  t.eq("il catalogo resta nel suo ordine", misti[0].title, "Alfa");
   // ---- la chiave e' quella dei ripiani ----------------------------------
   const libri = [
     { id: "a", title: "20CB 1", saga: "20th Century Boys", sagaOrder: 1, author: "Naoki Urasawa" },

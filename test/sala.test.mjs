@@ -35,7 +35,7 @@ import {
   CORPO_MIN_TARGA,
   targhetteDi,
   scrittaDellaTarghetta,
-  etichettaDelPuntato,
+  etichettaDelPuntato, aggiornaDorsi,
   COSA_TARGA,
   STANZA,
   decoriSovrapposti,
@@ -104,6 +104,16 @@ function biblioteca(quanti = 900) {
 const larga = (testo, corpo) => testo.length * corpo * 0.5;
 
 export default async function (t) {
+  {
+    const dorso = {id:"x", titolo:"Prima", x:12};
+    const modulo = {libri:[dorso]};
+    const catalogo = new Map([["x", {title:"Dopo", author:"Ada"}]]);
+    t.c("il titolo cambia senza spostare il volume", aggiornaDorsi(modulo, catalogo) && dorso.titolo === "Dopo" && dorso.x === 12);
+    catalogo.get("x").author = "Lia";
+    t.c("il cambio autore non rigenera la texture", !aggiornaDorsi(modulo, catalogo) && dorso.autore === "Lia");
+    t.c("il libro eliminato non è selezionabile", aggiornaDorsi(modulo, new Map()) && dorso.assente);
+    t.c("il ripristino riattiva il libro", aggiornaDorsi(modulo, catalogo) && !dorso.assente);
+  }
   // ---- i reparti: la famiglia del genere, e i fumetti a parte ------------
   {
     const r = repartiDi([
