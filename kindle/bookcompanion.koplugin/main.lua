@@ -1035,6 +1035,7 @@ end
 
 function BookCompanion:onCloseDocument()
     UIManager:unschedule(self.offlineBC)
+    if self.lookupBC and self.ui.dictionary then self.ui.dictionary.onLookupWord=self.lookupBC self.lookupBC=nil end
     if self.originaleDictBC and self.ui.dictionary then self.ui.dictionary.showDict=self.originaleDictBC self.originaleDictBC=nil end
     UIManager:unschedule(self.manda_note)
     self:preparaNote()
@@ -1203,6 +1204,24 @@ end
 function BookCompanion:collegaDizionarioBC()
     local d=self.ui.dictionary
     if not d or not d.showDict or self.originaleDictBC then return end
+    local lookup=d.onLookupWord
+    if lookup then
+        self.lookupBC=lookup
+        d.onLookupWord=function(dict,word,sane,boxes,highlight,...)
+            if sane==false and highlight and type(word)=="string" then
+                local nome=util.cleanupSelectedText(word):gsub("^%p+",""):gsub("%p+$","")
+                if nome:match("^%S+$") then
+                    local pos=highlight.selected_text and highlight.selected_text.pos0
+                    local ok,shown=pcall(self.profiloBC,self,nome,pos,nil,true,true)
+                    if ok and shown then
+                        if highlight.onClose then highlight:onClose() end
+                        return true
+                    end
+                end
+            end
+            return lookup(dict,word,sane,boxes,highlight,...)
+        end
+    end
     local originale=d.showDict
     self.originaleDictBC=originale
     d.showDict=function(dict,word,results,boxes,link,close,...)
@@ -1258,8 +1277,9 @@ function BookCompanion:domandeBC(nome,selezione)
     menuBC(nome.." · approfondisci gratis",voci)
 end
 
-function BookCompanion:profiloBC(nome,selezione,domanda,finito)
+function BookCompanion:profiloBC(nome,selezione,domanda,finito,soloLocale)
     local doc=self:documento()
+    if soloLocale and not Offline.valido(doc) then return false end
     if not Offline.valido(doc) then return avviso("Edizione non riconosciuta.") end
     local s=Scaffale.leggi(util.readFromFile(FILE_SCAFFALE,"rb"))
     local ind=s and Scaffale.indice(s)
@@ -1269,6 +1289,7 @@ function BookCompanion:profiloBC(nome,selezione,domanda,finito)
     end
     local c=cerca(".profili",domanda and "domanda" or "profilo")
     local fresh=c and c.revisione==2
+    if soloLocale and not fresh then return false end
     -- In rete sostituisci le vecchie sintesi prima di visualizzarle.
     -- Fuori rete conserva l'accesso alle schede già verificate.
     if not fresh and not finito and NetworkMgr:isConnected() then
@@ -1306,6 +1327,7 @@ function BookCompanion:profiloBC(nome,selezione,domanda,finito)
         UIManager:show(viewer)
     end
     mostra()
+    if soloLocale then return true end
     if finito or self.inAttesaIA then return end
     local first,par=Offline.limite(self.ui,c.tipo)
     local changed=first and (first>c.prima or first==c.prima and (par or 0)>1

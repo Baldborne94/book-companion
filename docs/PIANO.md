@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### 29/12/2026 · Consultazione locale 2026.12.29.2
+
+- KOReader prova la scheda locale verificata prima del dizionario per la parola selezionata. Il dizionario esplicito rimane accessibile. Gruppi e altri membri provengono dagli elenchi del libro. Le azioni dirette riconosciute hanno una soglia separata. Nessuna chiamata IA per la selezione automatica. Da provare sul dispositivo.
+
 ### 29/12/2026 · Fonti gratuite e glossari offline
 
 - Implementata la ricerca per ogni saga, anche futura, con Wikipedia, varianti linguistiche collegate allo stesso elemento Wikidata, Miraheze, Fandom e siti indipendenti, di autori o di editori verificati. Rinvii a sezioni limitati alla voce richiesta. Solo termini di ricerca. Indice parziale, nessuna garanzia di copertura. La pausa wiki resta separata dalla pausa IA.

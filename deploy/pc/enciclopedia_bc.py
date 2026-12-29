@@ -95,7 +95,15 @@ def glossario(libro,tipo,lang):
         if not re.match(r"^(?:dramatis personae|cast of characters|characters|glossary|glossario|personaggi|elenco dei personaggi)\s*\n",testo,re.I):
             continue
         soglia=(cap["sezione"] if tipo=="epub" else int(cap["titolo"].split()[-1]))+1
+        gruppo=""
+        sezioni={}
         for line in testo.splitlines()[1:]:
+            if not re.search(r"[:,]| [—–-] ",line):
+                gruppo=""
+            if line.strip()=="Non-Space Marines" or re.fullmatch(r"(?:The|I|Gli|Le|La) [A-ZÀ-Þ][\w’' -]{2,45}",line.strip()):
+                gruppo=line.strip()
+                sezioni[gruppo]=[]
+                continue
             m=re.fullmatch(r"("+NOME.pattern+r")(?:[:,]| [—–-])\s+([^.;:!?()]{4,90})\.?",line.strip())
             if not m or len(m[1])<3 or m[1].startswith("THE "):
                 continue
@@ -111,8 +119,48 @@ def glossario(libro,tipo,lang):
                 if not re.fullmatch(r"(?:capitano|guardiano|comandante|re|regina|principe|principessa|duca|signore|capo|figlio|figlia|padre|madre|fratello|sorella|generale|città|capitale) (?:di |del|dell|dei |degli |della )[\w'’ -]+",ruolo,re.I):
                     continue
                 frase=n+" è "+ruolo+"."
+            if gruppo and p.normal(gruppo) not in p.normal(frase):
+                frase+=(" The cast lists "+n+" under “"+gruppo+"”." if lang=="en" else
+                        " Nell’elenco dei personaggi "+n+" compare sotto «"+gruppo+"».")
+            if gruppo:
+                sezioni.setdefault(gruppo,[]).append(len(righe))
             righe.append([n,soglia,frase])
+        for indici in sezioni.values():
+            if 2<=len(indici)<=6:
+                for i in indici:
+                    altri=", ".join(righe[j][0] for j in indici if i!=j)
+                    righe[i][2]+=("\n\nAlso listed in this group: " if lang=="en" else
+                                  "\n\nNello stesso gruppo: ")+altri+"."
     return righe[:300]
+
+
+
+def incontri(libro,tipo,righe,lang):
+    # Solo azioni positive con soggetto e oggetto espliciti, fuori dai dialoghi.
+    if not righe:
+        return []
+    nomi={p.normal(n):(n,s) for n,s,_ in righe}
+    verbi=({"greeted":"met","spoke to":"spoke with","thanked":"thanked",
+            "followed":"followed","helped":"helped","joined":"joined","asked":"asked"}
+           if lang=="en" else {"salutò":"ha salutato","parlò con":"ha parlato con",
+            "ringraziò":"ha ringraziato","seguì":"ha seguito","aiutò":"ha aiutato"})
+    attori="|".join(re.escape(n) for n,_,_ in righe)
+    azione=re.compile(r"(?:^|[.!?]\s+)("+attori+r") ("+"|".join(verbi)+r") ("+attori+r")\.(?=\s|$)")
+    fatti={}
+    out=[]
+    for cap in libro["capitoli"]:
+        dopo=(cap["sezione"] if tipo=="epub" else int(cap["titolo"].split()[-1]))+1
+        for m in azione.finditer(cap["testo"]):
+            a,b=m[1],m[3]
+            if a==b or max(nomi[p.normal(x)][1] for x in (a,b))>dopo:
+                continue
+            frase=a+" "+verbi[m[2]]+" "+b+"."
+            for n in (a,b):
+                note=fatti.setdefault(n,[])
+                if frase not in note and len(note)<3:
+                    note.append(frase)
+                    out.append([n,dopo," ".join(note)])
+    return out
 
 
 def promemoria(base,bc,v,libri,cache,tipo):
@@ -123,7 +171,7 @@ def promemoria(base,bc,v,libri,cache,tipo):
     for b in reversed(bc.precedenti(libri,v)):
         vecchio=p.read_or(bc,bc.CASA/("enciclopedia-"+b["documento"]+".json"),{})
         stamp=vecchio.get("stamp",[])
-        if len(stamp)==4 and stamp[0]==b["id"] and stamp[2:]==[b["peso"],3] and vecchio.get("lingua")==lang:
+        if len(stamp)==4 and stamp[0]==b["id"] and stamp[2]==b["peso"] and stamp[3] in (3,4) and vecchio.get("lingua")==lang:
             candidati.append((b,vecchio))
     risultato={}
     for b,dati in candidati:
@@ -135,7 +183,12 @@ def promemoria(base,bc,v,libri,cache,tipo):
                 testo=p.TITOLI[lang][0]+"\n\n"+frase,revisione=p.REVISION,
                 volumi=p.references([b] if b else []),prima=1 if b else soglia,
                 domanda="",glossario=True,automatica=True)
-    return list(risultato.values())
+    estese=[]
+    for n,soglia,fatti in cache.get("incontri",[]):
+        c=risultato.get(p.normal(n))
+        if c and not c["volumi"] and soglia>=c["prima"]:
+            estese.append(dict(c,prima=soglia,testo=c["testo"]+"\n\n"+fatti))
+    return list(risultato.values())+estese
 
 
 def aggiorna_glossario(root,bc,v,libri,cache,tipo,lock):
@@ -160,11 +213,13 @@ def indicizza(root,bc,v):
     cache = p.read_or(bc, stato, {})
     path = bc.sorgente(root, v)
     tipo = path.suffix.lower()[1:]
-    stamp = [v["id"], path.stat().st_mtime_ns, v["peso"], 3]
+    stamp = [v["id"], path.stat().st_mtime_ns, v["peso"], 4]
     if cache.get("stamp") != stamp:
         libro = bc.ia.leggi_epub(path, numerato=True) if tipo == "epub" else bc.ia.leggi_pdf(path)
         lang=bc.ia.lingua_del_libro(libro)
-        cache = dict(stamp=stamp, lingua=lang, glossario=glossario(libro,tipo,lang), lista=candidati(libro, tipo), retry={})
+        ruoli=glossario(libro,tipo,lang)
+        cache = dict(stamp=stamp, lingua=lang, glossario=ruoli, incontri=incontri(libro,tipo,ruoli,lang),
+                     lista=candidati(libro, tipo), retry=cache.get("retry",{}) if cache.get("stamp",[])[:3]==stamp[:3] else {})
         bc.salva(stato, cache)
     return path,tipo,stato,cache
 
@@ -192,7 +247,7 @@ def pannello(root,bc,lock=None):
                 data=aggiorna_glossario(root,bc,v,libri,cache,tipo,lock)
             else:
                 data=archivio(bc,base/("profili-"+doc+".json"),v)
-            r.update(glossario=sum(bool(c.get("glossario")) for c in data["schede"]),candidati=len(cache["lista"]),schede=len({p.normal(c["nome"]) for c in data["schede"] if c.get("azione")=="profilo"}))
+            r.update(glossario=len({p.normal(c["nome"]) for c in data["schede"] if c.get("glossario")}),candidati=len(cache["lista"]),schede=len({p.normal(c["nome"]) for c in data["schede"] if c.get("azione")=="profilo"}))
         except (Exception,SystemExit):
             r.update(errore=True)
         righe.append(r)
