@@ -1,5 +1,10 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase C · prototipo Carta a doppia pagina
+
+- Prova separata in /carta.html, otto pagine dimostrative con piega WebGL 2, tocco e trascinamento. Spazzata di confronto simulata e tre velocità. Nessun accesso alla libreria.
+- Da valutare sul tablet prima di integrare nel reader EPUB. Il prototipo usa pagine già preparate e non misura i tempi di impaginazione del reader.
+
 ### Libreria e Sala · revisione locale su c4ac3ed
 
 - Fase B completata per ordine dei preferiti e aggiornamento al ritorno dal lettore.
