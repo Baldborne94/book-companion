@@ -569,6 +569,19 @@ class Prove(unittest.TestCase):
 
 class WikiSaghe(unittest.TestCase):
 
+    def test_sezione_dedicata(self):
+        import wiki_bc as w
+        pagina=dict(title="Autore",ns=0,pageid=8,links=[dict(title="Libro futuro",ns=0)])
+        data=dict(query=dict(pages={"8":pagina},redirects=[dict(tofragment="Opera")]))
+        with patch.object(w,"api",return_value=data), patch.object(w,"recupera",side_effect=[
+                b'{"parse":{"sections":[{"anchor":"Opera","index":"4"}]}}',
+                b'{"parse":{"links":[{"ns":0,"*":"Eroe"}]}}']) as sito:
+            self.assertFalse(w.articolo("Altro","en"))
+            self.assertEqual(w.voci(w.articolo("Opera","en")),{"eroe"})
+            self.assertIn("section=4",sito.call_args.args[0])
+        self.assertIn("editore",list(w.fonti("Empires of Dust")))
+        self.assertIn("bloodsworn",list(w.fonti("The Bloodsworn Saga")))
+
     def test_fonti_estese(self):
         import wiki_bc as w
         self.assertIn("wikidata",list(w.fonti("Serie futura")))

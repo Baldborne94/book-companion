@@ -2,7 +2,7 @@
 
 ### 29/12/2026 · Fonti gratuite e glossari offline
 
-- Implementata la ricerca per ogni saga, anche futura, con Wikipedia, varianti linguistiche collegate allo stesso elemento Wikidata, Miraheze, Fandom e siti indipendenti o di autori verificati. Solo termini di ricerca. Indice parziale, nessuna garanzia di copertura. La pausa wiki resta separata dalla pausa IA.
+- Implementata la ricerca per ogni saga, anche futura, con Wikipedia, varianti linguistiche collegate allo stesso elemento Wikidata, Miraheze, Fandom e siti indipendenti, di autori o di editori verificati. Rinvii a sezioni limitati alla voce richiesta. Solo termini di ricerca. Indice parziale, nessuna garanzia di copertura. La pausa wiki resta separata dalla pausa IA.
 - Il PC prepara anche senza IA brevi promemoria da ruoli espliciti in elenchi inglesi e italiani di EPUB e PDF testuali. KOReader riusa il canale profili con soglia dopo la sezione o pagina, oppure riferimento verificato al volume concluso. Il pannello distingue schede e termini. Verifica fisica offline da completare.
 
 ### 29/12/2026 · Dal Kindle e preparazione anticipata
