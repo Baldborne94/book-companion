@@ -607,6 +607,18 @@ class WikiSaghe(unittest.TestCase):
                 w.aggiorna(base,worker,"Bone","wikidata")
                 self.assertEqual(w.leggi(folder/"wikidata.json",[]),["bone series"])
 
+    def test_gruppi_e_soglie(self):
+        import enciclopedia_bc as e
+        testo="DRAMATIS PERSONAE\nThe Pavoni\nHATHOR MAAT, Captain of the 3rd Fellowship\nOther people\nYATIRI, Leader of the Aghoru"
+        dati=dict(capitoli=[dict(sezione=3,testo=testo),dict(sezione=8,testo="Yatiri helped Hathor Maat.")])
+        g=e.glossario(dati,"epub","en")
+        self.assertIn("Pavoni",g[0][2])
+        self.assertNotIn("Pavoni",g[1][2])
+        fatti=e.incontri(dati,"epub",g,"en")
+        self.assertEqual([x[1] for x in fatti],[9,9])
+        dati["capitoli"][1]["testo"]="Yatiri never helped Hathor Maat."
+        self.assertFalse(e.incontri(dati,"epub",g,"en"))
+
     def test_glossario_sicuro(self):
         import enciclopedia_bc as e
         t="DRAMATIS PERSONAE\nHATHOR MAAT, Captain of the 3rd Fellowship\nANNA, future queen\n"

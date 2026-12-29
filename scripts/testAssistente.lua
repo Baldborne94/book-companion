@@ -212,6 +212,8 @@ bc.ui.view={state={page=2}}
 bc.ui.document={getPageTextBoxes=function(_,n)assert(n==1) return {{{word="A previous sentence in a PDF with text."}}} end}
 bc.documento=function()return id end
 bc.ui.dictionary.showDict=function() error("voce nascosta") end
+local ricadute=0
+bc.ui.dictionary.onLookupWord=function() ricadute=ricadute+1 end
 bc:collegaDizionarioBC()
 local profilo=bc.profiloBC
 bc.profiloBC=function(_,nome) az=nome end
@@ -240,14 +242,24 @@ assert(invio[1]=="profilo" and invio[3]:find("rapporti"))
 package.loaded.util.readFromFile=function(f)return f end
 package.loaded.rapidjson.decode=function(f)
  if f:match("%.profili$") then
-    return {versione=1,id="c",documento=id,schede={{nome="Leman Russ",alias={"Wolf King"},azione="profilo",tipo="pdf",prima=2,volumi={},revisione=2,wiki={"fandom","lexicanum","coppermind","testo non sicuro"},testo="Known"}}}
+    return {versione=1,id="c",documento=id,schede={{nome="Leman Russ",alias={"Wolf King","Russ"},azione="profilo",tipo="pdf",prima=2,volumi={},revisione=2,wiki={"fandom","lexicanum","coppermind","testo non sicuro"},testo="Known"}}}
  end
  return {libri={{id="c",percorso="a.pdf",documento=id,stato="reading"}}}
 end
 bc:profiloBC("Wolf King",nil,nil,true)
 assert(ultimo.text:find("Known") and ultimo.buttons_table and ultimo.text:find("Fandom") and ultimo.text:find("Lexicanum"))
 assert(ultimo.text:find("The Coppermind") and not ultimo.text:find("testo non sicuro"))
+local chiusa=false
+local hl={onClose=function() chiusa=true end}
+ultimo={}
+assert(bc.ui.dictionary:onLookupWord("Russ",false,nil,hl))
+assert(chiusa and ultimo.text:find("Known") and ricadute==0)
+bc.ui.dictionary:onLookupWord("Russ",true,nil,hl)
+bc.ui.dictionary:onLookupWord("Missing",false,nil,hl)
+assert(ricadute==2)
 bc.ui.view.state.page=1
+bc.ui.dictionary:onLookupWord("Russ",false,nil,hl)
+assert(ricadute==3)
 bc:profiloBC("Wolf King",nil,nil,true)
 assert(not ultimo.text:find("Known"))
 print("Assistente KOReader OK")
