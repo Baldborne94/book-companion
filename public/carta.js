@@ -1,0 +1,293 @@
+// Banco di lettura indipendente. Le quattro aperture sono preparate una volta.
+const pages = [
+  ["La prima volta che il mare bussò alla porta, Elia stava aggiustando la lancetta dei minuti. Tre colpi precisi, una pausa, altri due. Era il segnale con cui suo padre, tornando dalla pesca, chiedeva di accendere il lume.",
+   "Posò le pinze sul panno verde. Dalla finestra della torre vedeva il porto, le reti distese sulla ghiaia e, oltre il molo, una distesa di sabbia lucida. La marea si era ritirata fino alle isole.",
+   "Qualcuno bussò di nuovo."],
+  ["Scese i centosette gradini contando ad alta voce, come faceva da bambino. In fondo alla scala il vento passava sotto la soglia e portava con sé un odore di alghe e di ferro.",
+   "Quando aprì, trovò una barca. La prua urtava piano contro la pietra, sospinta da una lingua d’acqua sottile come un nastro. Sul banco di poppa, al posto dei remi, c’era un libro rilegato in pelle azzurra.",
+   "Elia riconobbe subito il piccolo nodo di rame che teneva insieme le pagine. Lo aveva fatto lui, con un pezzo di filo rubato al laboratorio, la sera prima che suo padre partisse per l’ultima volta.",
+   "«Se lo stringi così», gli aveva detto il vecchio, «nessuna corrente potrà scioglierlo.»"],
+  ["Il libro si aprì da solo. Tra due fogli gonfi di sale, una carta del porto mostrava le case una per una. Al posto della torre, una mano paziente aveva disegnato un occhio chiuso.",
+   "Elia passò il pollice sulla linea della costa. La carta era tiepida. Sotto il suo dito una strada sottile cominciò a farsi largo tra le onde dipinte, fino a un punto che sulla vera riva non esisteva.",
+   "Alzò gli occhi. Nella sabbia bagnata correva adesso un sentiero di pietre bianche.",
+   "Dalla piazza arrivò il rintocco delle sei. Avrebbe dovuto essere il primo di sei colpi uguali. Il secondo, però, non arrivò."],
+  ["Per un istante pensò alla lancetta rimasta sul tavolo, ai denti della ruota che aveva lasciato scoperti. Poi vide un gabbiano immobile sopra il tetto della dogana. Anche il fumo dei camini si era fermato.",
+   "Solo l’acqua continuava a muoversi.",
+   "Si mise il libro sotto il braccio e seguì le pietre. Passò accanto alle chiglie delle barche e ai pali neri del vecchio pontile. Oltre le ultime reti trovò una scala che scendeva nella sabbia.",
+   "Su ogni gradino era incisa una data. Si chinò a leggere la prima. Era quella mattina. La seconda era il giorno prima. La terza ancora un giorno più indietro."],
+  ["La scala scendeva a spirale. A ogni giro, dalle pareti di madreperla, gli giungeva un suono familiare. La risata del fornaio. La campana della scuola. Il ticchettio di una sveglia che aveva riparato molti anni prima.",
+   "Quando sentì cantare suo padre, si fermò.",
+   "Era una canzone breve, di quelle che i pescatori ripetono per tenere il ritmo dei remi. Elia conosceva la seconda voce. La intonò piano e la parete davanti a lui si aprì.",
+   "Dall’altra parte c’era il laboratorio della torre, con la finestra spalancata sulla luce di una sera d’estate."],
+  ["Suo padre sedeva al banco. Con due dita reggeva una matassa di rame mentre un bambino, chino sul libro azzurro, si sforzava di chiudere un nodo.",
+   "Elia rimase sulla soglia. Per anni aveva cercato di ricordare le ultime parole del vecchio. Adesso che poteva ascoltarle di nuovo, scoprì di voler restare ancora un poco in quel silenzio.",
+   "Il bambino tirò il filo. Il padre sorrise.",
+   "Poi, prima di parlare, alzò gli occhi verso la porta. Con la mano libera fece un piccolo gesto, quello con cui indicava al figlio la strada per tornare a casa quando si faceva buio."],
+  ["Elia chiuse il libro. La luce si raccolse in una riga sottile lungo il taglio delle pagine e si spense. Sotto i suoi piedi la scala cominciò a riempirsi d’acqua.",
+   "Risalì senza correre. Riconobbe le voci una dopo l’altra, e quando raggiunse l’ultimo gradino il cielo sopra il porto era di nuovo attraversato dal volo dei gabbiani.",
+   "Il secondo rintocco della campana si sparse sui tetti.",
+   "La barca aspettava ancora davanti alla torre. Elia depose il libro sul banco di poppa, sciolse la cima e diede alla prua una spinta leggera."],
+  ["Al sesto rintocco il mare aveva ripreso il suo posto. Della strada bianca restava una sola pietra, piccola e rotonda, incastrata fra i ciottoli della soglia.",
+   "Elia la raccolse e salì al laboratorio. Rimise la lancetta al suo posto, caricò il meccanismo e posò la pietra sul panno verde, vicino alle pinze.",
+   "Quella sera accese il lume un poco prima del solito.",
+   "Molto lontano, là dove l’ultima luce del giorno si confondeva con l’acqua, qualcuno rispose con tre lampi brevi. Una pausa. Altri due."]
+];
+
+const $ = id => document.getElementById(id);
+const canvas = document.querySelector("canvas");
+const gl = canvas.getContext("webgl2", {antialias:true, alpha:true});
+if (!gl) {
+  $("book").textContent = "Per la prova serve WebGL 2. Apri questa pagina in Chrome con accelerazione grafica.";
+  $("book").style.color = "#35271d";
+  throw Error("WebGL 2 non disponibile");
+}
+const W = 1152, H = 1344;
+function spread(i) {
+  const paper = document.createElement("canvas");
+  paper.width = 2*W; paper.height = H;
+  const g = paper.getContext("2d");
+  for (let side=0; side<2; side++) {
+    g.save();
+    g.translate(side*W,0);
+    const n = 2*i+side;
+    const bg = g.createLinearGradient(0,0,W,H);
+    bg.addColorStop(0,"#fff9ee"); bg.addColorStop(1,"#f5ecd9");
+    g.fillStyle = bg; g.fillRect(0,0,W,H);
+    g.textAlign="center"; g.fillStyle="#846136"; g.font="26px Georgia, serif";
+    g.fillText(side ? "L A   T O R R E" : "I L   C U S T O D E   D E L L E   M A R E E",W/2,69);
+    g.fillRect(100,96,W-200,1);
+    let y=171;
+    if (!n) {
+      g.font="italic 74px Georgia,serif"; g.fillStyle="#462d23";
+      g.fillText("Il custode delle maree",W/2,239);
+      g.fillStyle="#997139"; g.font="40px serif"; g.fillText("—  ✧  —",W/2,329); y=438;
+    }
+    g.textAlign="left"; g.fillStyle="#342a25";
+    const size = n ? 40 : 43;
+    g.font=size+"px Georgia, 'Times New Roman', serif";
+    for (const para of pages[n]) {
+      let line="";
+      for (const word of para.split(" ")) {
+        const test=line ? line+" "+word : word;
+        if (g.measureText(test).width>W-210) {
+          g.fillText(line,105,y); y+=size*1.35; line=word;
+        } else line=test;
+      }
+      g.fillText(line,105,y); y+=size*1.35+18;
+    }
+    if(y>1260) console.warn("Testo lungo",n+1,y);
+    g.textAlign="center"; g.fillStyle="#856740"; g.font="31px Georgia,serif";
+    g.fillText(String(n+1),W/2,H-50);
+    g.restore();
+  }
+  const texture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paper);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return texture;
+}
+const books=[0,1,2,3].map(spread);
+const program=gl.createProgram();
+function shader(type,source){
+  const s=gl.createShader(type);
+  gl.shaderSource(s,"#version 300 es\nprecision highp float;\n"+source);
+  gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+  gl.attachShader(program,s);
+}
+const uniforms = `
+uniform float t, dir, tilt;
+uniform highp int layer;
+const float pi=3.14159265;
+const float radius=.19;
+float startArc(float v){
+  return 1.-(1.+pi*radius)*t + tilt*(v-.5)*sin(pi*t);
+}
+// Integrale del vettore tangente lungo il foglio, senza stirare il testo.
+vec2 arco(float u,float a){
+  float k=clamp((u-a)/radius,0.,pi);
+  return vec2(min(u,a)+radius*sin(k)-max(0.,u-a-pi*radius),radius*(1.-cos(k)));
+}
+`;
+shader(gl.VERTEX_SHADER,uniforms+`
+layout(location=0) in vec2 uv;
+out vec2 st;
+out float angle, lift;
+void main(){
+  st=uv;
+  vec2 p=uv*2.-1.;
+  angle=0.; lift=0.;
+  if(layer==1){
+    float a=startArc(uv.y);
+    vec2 v=arco(uv.x,a)-arco(0.,a);
+    angle=clamp((uv.x-a)/radius,0.,pi);
+    lift=v.y;
+    p.x=dir*v.x;
+    p.y+=lift*(.13*p.y-.48*tilt);
+  } else if(layer==2){
+    float r=-dir*t*.14;
+    p=mat2(cos(r),sin(r),-sin(r),cos(r))*p*(1.-.08*t);
+    p.x-=dir*2.15*t;
+  }
+  gl_Position=vec4(p.x/1.10,-p.y/1.16,layer==1 ? -lift : layer==2 ? 0. : .6,1.);
+}`);
+shader(gl.FRAGMENT_SHADER,uniforms+`
+uniform sampler2D prima, dopo;
+in vec2 st;
+in float angle, lift;
+out vec4 color;
+float dorso(float x){
+  return 1.-.19*exp(-abs(x)*43.)-.10*exp(-abs(x)*12.)+.032*exp(-abs(abs(x)-.105)*18.);
+}
+void main(){
+  float x=st.x*2.-1.;
+  vec3 c;
+  if(layer==1){
+    float u=.5*dir*st.x;
+    bool front=angle<pi*.5;
+    c=front ? texture(prima,vec2(.5+u,st.y)).rgb : texture(dopo,vec2(.5-u,st.y)).rgb;
+    float curva=sin(angle);
+    float luce=1.-.26*curva+.13*sin(2.*angle)*dir+.10*lift;
+    c*=luce*mix(dorso(st.x),1.,smoothstep(0.,.16,lift));
+  } else {
+    bool nuova=layer==3 || (layer==0 && dir*x>0.);
+    c=(nuova ? texture(dopo,st) : texture(prima,st)).rgb*dorso(x);
+    if(layer==0){
+      float a=startArc(st.y);
+      float bordo=arco(clamp(a+pi*radius*.5,0.,1.),a).x-arco(0.,a).x;
+      float punta=arco(1.,a).x-arco(0.,a).x;
+      float amp=sin(pi*t);
+      float d=max(0.,max(dir*x-bordo,punta-dir*x));
+      c*=1.-amp*.29*exp(-d/(.012+.115*amp));
+    }
+  }
+  color=vec4(c,1.);
+}`);
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+gl.enable(gl.DEPTH_TEST);
+const loc=name=>gl.getUniformLocation(program,name);
+const ut=loc("t"), ud=loc("dir"), ua=loc("tilt"), ul=loc("layer");
+gl.uniform1i(loc("dopo"),1);
+const vertices=[], indices=[], nx=112, ny=32;
+for(let y=0;y<=ny;y++) for(let x=0;x<=nx;x++){
+  vertices.push(x/nx,y/ny);
+  const a=y*(nx+1)+x, b=a+nx+1;
+  if(x<nx && y<ny) indices.push(a,b,a+1,a+1,b,b+1);
+}
+function buffer(target,data){
+  gl.bindBuffer(target,gl.createBuffer());
+  gl.bufferData(target,data,gl.STATIC_DRAW);
+}
+buffer(gl.ARRAY_BUFFER,new Float32Array(vertices));
+buffer(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices));
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+function paint(layer){
+  gl.uniform1i(ul,layer);
+  gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0);
+}
+let current=0, dir=1, progress=0, tilt=0, drag=null, animating=false;
+const book=$("book"), stage=$("stage");
+const valid=d=>current+d>=0 && current+d<books.length;
+function draw(){
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,books[current]);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,books[current+dir]||books[current]);
+  gl.uniform1f(ut,progress); gl.uniform1f(ud,dir); gl.uniform1f(ua,tilt);
+  if(!progress) paint(2);
+  else if($("mode").selectedIndex===1){paint(3);paint(2)}
+  else {paint(0);paint(1)}
+}
+function size(){
+  const w=Math.min(stage.clientWidth,stage.clientHeight*2*W/H);
+  book.style.width=w+"px";book.style.height=w*H/(2*W)+"px";
+  const ratio=Math.min(2,devicePixelRatio);
+  canvas.width=Math.round(canvas.clientWidth*ratio);canvas.height=Math.round(canvas.clientHeight*ratio);
+  gl.viewport(0,0,canvas.width,canvas.height);draw();
+}
+new ResizeObserver(size).observe(stage);
+function controls(){
+  $("count").textContent=(current*2+1)+" – "+(current*2+2)+" / 8";
+  $("prev").disabled=!valid(-1);
+  $("next").disabled=!valid(1);
+}
+controls();
+function settle(end){
+  const from=progress, duration=Number($("speed").value)*Math.sqrt(Math.abs(end-from));
+  const start=performance.now();
+  animating=true;
+  function step(now){
+    const t=duration ? Math.min(1,Math.max(0,(now-start)/duration)) : 1;
+    const ease=from===0 ? t*t*(3-2*t) : 1-(1-t)**3;
+    progress=from+(end-from)*ease;
+    if(t<1) requestAnimationFrame(step);
+    else {
+      if(end) current+=dir;
+      progress=0; animating=false;controls();
+    }
+    draw();
+  }
+  requestAnimationFrame(step);
+}
+function turn(d){
+  if(animating || drag || !valid(d)) return;
+  dir=d;tilt=-.24;settle(1);
+}
+$("prev").onclick=()=>turn(-1);
+$("next").onclick=()=>turn(1);
+$("full").onclick=async()=>{
+  if(document.fullscreenElement) await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
+};
+document.addEventListener("fullscreenchange",()=> $("full").setAttribute("aria-label",document.fullscreenElement?"Esci da schermo intero":"Schermo intero"));
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="SELECT") return;
+  if(e.key==="ArrowRight") turn(1);
+  if(e.key==="ArrowLeft") turn(-1);
+});
+canvas.onpointerdown=e=>{
+  if(animating || drag || !e.isPrimary || e.button!==0) return;
+  const r=book.getBoundingClientRect();
+  const x=(e.clientX-r.left)/r.width;
+  dir=x>.5?1:-1;
+  if(!valid(dir)) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,r,max:0,edge:Math.abs(x-.5)>.20};
+  tilt=.5-(e.clientY-r.top)/r.height;
+};
+function move(e){
+  if(!drag || drag.id!==e.pointerId) return;
+  const dx=dir*(drag.x-e.clientX);
+  drag.max=Math.max(drag.max,Math.abs(dx),Math.abs(e.clientY-drag.y));
+  if(drag.max<6) return;
+  const v=(drag.y-drag.r.top)/drag.r.height;
+  tilt=Math.max(-.48,Math.min(.48,(.5-v)*.68+(drag.y-e.clientY)/drag.r.height*.55));
+  const fraction=Math.max(0,Math.min(1,dx/drag.r.width));
+  progress=fraction;
+  if($("mode").selectedIndex===0 && fraction>0 && fraction<1){
+    // Inverti la proiezione dell’arco alla quota del dito.
+    let lo=0, hi=1;
+    for(let i=0;i<12;i++){
+      const t=(lo+hi)/2, r=.19, a=1-(1+Math.PI*r)*t+tilt*(v-.5)*Math.sin(Math.PI*t);
+      const x=u=>Math.min(u,a)+r*Math.sin(Math.max(0,Math.min(Math.PI,(u-a)/r)))-Math.max(0,u-a-Math.PI*r);
+      if(x(1)-x(0)>1-2*fraction) lo=t;
+      else hi=t;
+    }
+    progress=(lo+hi)/2;
+  }
+  draw();
+}
+canvas.onpointermove=move;
+function release(e){
+  if(!drag || drag.id!==e.pointerId) return;
+  if(e.type==="pointerup") move(e);
+  const tap=drag.max<6 && drag.edge;
+  drag=null;
+  settle(e.type==="pointerup" && (tap || progress>.40) ? 1 : 0);
+}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
+canvas.onwebglcontextrestored=()=>location.reload();
