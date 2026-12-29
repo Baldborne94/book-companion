@@ -127,7 +127,7 @@ def leggi_epub(file, prima=None, *, paragrafo=None, dal=1, da_paragrafo=None, nu
                     if v.get("media-type") in ("application/xhtml+xml", "text/html")}
         capitoli = []
         spine = pacchetto.findall(".//{*}itemref")
-        if (prima is not None or numerato) and (not 1 <= (prima if prima is not None else 1) <= len(spine) or any(v.get("idref") not in manifest or v.get("linear") == "no" for v in spine)):
+        if (prima is not None or numerato) and (not 1 <= (prima if prima is not None else 1) <= len(spine) or any(v.get("idref") not in manifest or (not numerato and v.get("linear") == "no") for v in spine)):
             raise ValueError("Spina EPUB ambigua")
         end = len(spine) if prima is None else prima-1+int(paragrafo is not None)
         for number, v in enumerate(spine[dal-1:end], dal):

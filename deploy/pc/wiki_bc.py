@@ -17,6 +17,10 @@ SPECIALI = {
     "asongoficeandfire": ("awoiaf.westeros.org", "awoiaf"),
 }
 ALIAS = {
+    "jojosbizarreadventure":"jojo", "fullmetalalchemist":"fma", "enderverse":"ender",
+    "landofthelustrous":"houseki-no-kuni", "lockwoodco":"lockwoodandco",
+    "spawnoriginscollection":"spawn", "dragonridersofpern":"pern",
+    "bladeoftheimmortal":"boti", "invincible":"amazon-invincible",
     "tolkienverse":"lotr", "asongoficeandfire":"awoiaf", "batmanverse":"batman",
     "circleoftheworld":"firstlaw", "thewheeloftime":"wot", "malazanuniverse":"malazan",
     "thechroniclesofnarniacomplete":"narnia", "thewalkingdeaddeluxe":"walkingdead",
@@ -111,6 +115,10 @@ def riconosci(titolo, host, sito):
     def chiave(t):
         return slug(re.sub(r"\b(wiki|fandom|the|unofficial|official|encyclopedia)\b", "", t, flags=re.I))
     k = slug(titolo)
+    specifici = {"jojosbizarreadventure":"JoJo's Bizarre Wiki", "enderverse":"Wiki of Ender",
+                 "lovecraftverse":"The H.P. Lovecraft Wiki", "thegoblinemperor":"The Chronicles of Osreth Wiki"}
+    if k in specifici and host == ALIAS[k]+".fandom.com" and sito == specifici[k]:
+        return True
     if host == "lotr.fandom.com" and k == "tolkienverse":
         return sito == "The One Wiki to Rule Them All"
     if host == "starwars.fandom.com" and k == "starwars":
@@ -186,8 +194,8 @@ def aggiorna(base, bc, titolo, fonte, richiesti=()):
     folder.mkdir(exist_ok=True, parents=True)
     file = folder / (fonte+"-stato.json")
     stato = leggi(file, dict(saga=titolo))
-    if fonte=="fandom" and not stato.get("host") and stato.get("ricerca")!=2 and stato.get("errore") not in (403,429):
-        stato = dict(saga=titolo, ricerca=2)
+    if fonte=="fandom" and not stato.get("host") and stato.get("ricerca")!=3 and stato.get("errore") not in (403,429):
+        stato = dict(saga=titolo, ricerca=3)
     ora = int(time.time())
     if stato.get("ripresa",0)>ora:
         return False
@@ -250,11 +258,13 @@ def temi(base, v, names):
 def giro(root,bc,offset,priorita=True):
     base = root/"_Kindle"
     libri = bc.leggi(base/"bookcompanion.json")["libri"]
+    import enciclopedia_bc
+    piano = enciclopedia_bc.piano(libri,bc)
     gruppi = {}
     for v in libri:
         if isinstance(v,dict) and saga(v):
             gruppi.setdefault(saga(v),[])
-            if v.get("stato")=="reading" and bc.DOC.fullmatch(str(v.get("documento"))):
+            if (v in piano or v.get("stato")=="reading") and bc.DOC.fullmatch(str(v.get("documento"))):
                 gruppi[saga(v)].append(v["documento"])
     titoli = sorted(gruppi)
     if not titoli:

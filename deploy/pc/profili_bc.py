@@ -15,6 +15,9 @@ def label(s):
 
 def titles(text):
     for line in text.splitlines():
+        alias = re.fullmatch(r"([A-ZÀ-Þ][\w’\x27-]+(?: [A-ZÀ-Þ][\w’\x27-]+){0,3})(?:,? (?:also called|also known as|known as|detto|detta|noto come|nota come|chiamato|chiamata) )(?:the |il |la )?([A-ZÀ-Þ][\w’\x27-]+(?: [A-ZÀ-Þ][\w’\x27-]+){0,3})[.!]?",line.strip())
+        if alias:
+            yield [alias[1],alias[2]]
         # Elenchi di titoli espliciti, non semplici parole vicine o cognomi.
         m = re.fullmatch(r"([A-ZÀ-Þ][A-ZÀ-Þ '’\-]{2,55}):\s+([^:!?\n]{3,230})\.?",line.strip())
         if m and "," in m[2] and len(m[1].split())>=2:

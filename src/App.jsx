@@ -121,6 +121,7 @@ const Library = lazy(STANZE.Library);
 const BookSheet = lazy(STANZE.BookSheet);
 const QuoteGarden = lazy(STANZE.QuoteGarden);
 const ReadingDiary = lazy(STANZE.ReadingDiary);
+const DalKindle = lazy(() => import("./components/DalKindle.jsx"));
 const Quaderno = lazy(STANZE.Quaderno);
 const DaPrendere = lazy(STANZE.DaPrendere);
 const AggiungiSenzaFile = lazy(STANZE.AggiungiSenzaFile);
@@ -994,6 +995,7 @@ export default function App() {
   const [readingStart, setReadingStart] = useState(null);
   const [gardenOpen, setGardenOpen] = useState(false);
   const [diaryOpen, setDiaryOpen] = useState(false);
+  const [dalKindleOpen, setDalKindleOpen] = useState(false);
   const [quadernoOpen, setQuadernoOpen] = useState(false);
   const [prendereOpen, setPrendereOpen] = useState(false);
   // quante voci il cammino ha messo in «Da prendere»: aperta sotto, la
@@ -2690,6 +2692,7 @@ export default function App() {
   if (openId) livelli.push(() => setOpenId(null));
   if (gardenOpen) livelli.push(() => setGardenOpen(false));
   if (diaryOpen) livelli.push(() => setDiaryOpen(false));
+  if (dalKindleOpen) livelli.push(() => setDalKindleOpen(false));
   if (quadernoOpen) livelli.push(() => setQuadernoOpen(false));
   if (syncOpen) livelli.push(() => setSyncOpen(false));
   if (themeOpen) livelli.push(() => setThemeOpen(false));
@@ -2919,6 +2922,7 @@ export default function App() {
             onRead={handleRead}
             onGarden={() => setGardenOpen(true)}
             onDiary={() => setDiaryOpen(true)}
+            onDalKindle={() => setDalKindleOpen(true)}
             onQuaderno={() => setQuadernoOpen(true)}
             onDaPrendere={() => setPrendereOpen(true)}
             onSala={puoLaSala ? () => setSalaOpen(true) : null}
@@ -3135,6 +3139,7 @@ export default function App() {
       {diaryOpen && (
         <ReadingDiary books={books} onClose={() => setDiaryOpen(false)} onOpenBook={setOpenId} />
       )}
+      {dalKindleOpen && <DalKindle books={books} onClose={() => setDalKindleOpen(false)} onReadAt={(id,dove)=>handleRead(id,dove)} />}
       {quadernoOpen && (
         // come il giardino: il libro si apre SOPRA il quaderno, e chiuso il
         // libro si torna al quaderno da cui si era partiti

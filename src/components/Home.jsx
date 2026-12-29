@@ -107,7 +107,7 @@ function Fila({ wide, children }) {
   );
 }
 
-export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiary, onQuaderno, onDaPrendere, onSala = null, notify }) {
+export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiary, onDalKindle, onQuaderno, onDaPrendere, onSala = null, notify }) {
   // chi ha il dorso disegnato lo sa solo `BookCover`: lo dice qui, così i
   // preferiti non ristampano un titolo che sta già sulla copertina
   const [dorsi, setDorsi] = useState({});
@@ -287,6 +287,7 @@ export default function Home({ books, goTo, onOpenBook, onRead, onGarden, onDiar
   const stanze = [
     { chi: "giardino", titolo: "Il giardino", riga: rigaCitazioni || "Le tue citazioni", colore: C.arcane, icona: <LeafIcon size={22} active />, apri: onGarden },
     { chi: "diario", titolo: "Il diario", riga: rigaAnno || "Libri finiti, anno per anno", colore: C.accent, icona: <BookmarkIcon size={22} />, apri: onDiary },
+    { chi:"kindle", titolo:"Dal Kindle", riga:"Passaggi, approfondimenti e pannello di controllo", colore:C.accent, icona:<BookmarkIcon size={22} />, apri:onDalKindle, tutta:true },
     { chi: "quaderno", titolo: "Il quaderno", riga: rigaParole || "Le parole cercate, da ripassare", colore: C.green, icona: <span style={{ fontSize: F.titoletto }}>📒</span>, apri: onQuaderno },
     { chi: "prendere", titolo: "Da prendere", riga: rigaPrendere || "I libri che ti mancano", colore: C.arcane, icona: <span style={{ fontSize: F.titoletto }}>🛒</span>, apri: onDaPrendere },
   ];
