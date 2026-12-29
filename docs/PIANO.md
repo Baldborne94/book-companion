@@ -1,5 +1,10 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### 29/12/2026 · Dal Kindle e preparazione anticipata
+
+- Ingresso, Dal Kindle raccoglie evidenziazioni e note sincronizzate. Filtri, ritorno al passo quando localizzato, schede già ammesse alla selezione e pannello di controllo del NAS.
+- PC indicizza senza IA i due volumi testuali successivi nella stessa serie. Ollama resta subordinato alla pausa. Profili con alias espliciti, controllo delle ripetizioni, sole fonti precedenti finite e verificate. Gli EPUB non lineari conservano gli slot originali per le soglie. Nuovi abbinamenti wiki verificati per nome.
+
 ### 29/12/2026 · Wiki per saga e Kindle 2026.12.29.1
 
 - Il lettore web sul NAS riusa anche i profili locali compatibili con il libro corrente e la posizione verificata, senza addebiti. Nel servizio PC il file pausa-ia ferma le nuove elaborazioni IA e lascia attiva la raccolta wiki.

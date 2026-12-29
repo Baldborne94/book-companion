@@ -629,6 +629,41 @@ class WikiSaghe(unittest.TestCase):
             api.assert_called_once()
 
 class Enciclopedia(unittest.TestCase):
+    def test_piano(self):
+        import enciclopedia_bc as e
+        def v(i):
+            return dict(id=str(i),documento=str(i)*32,percorso="a.epub",saga="A",serie="S",ordine=i,stato="unread")
+        libri=[v(i) for i in [1,5,4,3,2]]
+        libri[0]["stato"]="reading"
+        libri[-1]["serie"]="X"
+        self.assertEqual([x["ordine"] for x in e.piano(libri,worker)],[1,3,4])
+        self.assertFalse(e.qualita("Synopsis\n\nAramis.","en",["Aramis"]))
+        self.assertFalse(e.qualita("Synopsis\n\nAramis crosses the river.\n\nSummary\n\nAramis crosses the river.","en",["Aramis"]))
+        self.assertTrue(e.qualita("Synopsis\n\nAramis crosses the river.","en",["Aramis"]))
+
+    def test_alias_sicuri(self):
+        import profili_bc as p
+        def dati(t):
+            return dict(capitoli=[dict(testo=t)])
+        b=dict(id="primo")
+        prima=(b,dati("Alar known as the Red Wolf."))
+        self.assertEqual(p.aliases(None,"Red Wolf",[prima],False),(["Alar","Red Wolf"],[b]))
+        self.assertEqual(p.aliases(None,"Red Wolf",[prima,(None,dati("Reno called the Red Wolf.\nReno also called the Red Wolf."))],False),(["Red Wolf"],[]))
+
+    def test_non_lineare(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src=Path(tmp)/"s.epub"
+            dst=Path(tmp)/"d.epub"
+            epub(src,[("","Hidden"),("","Safe"),("","Future")])
+            with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst,"w") as out:
+                for f in z.namelist():
+                    out.writestr(f,z.read(f).replace(b'<itemref idref="c0"',b'<itemref linear="no" idref="c0"'))
+            with self.assertRaises(ValueError):
+                r.leggi_epub(dst,3)
+            cap,=r.leggi_epub(dst,3,numerato=True)["capitoli"]
+            self.assertEqual(cap["sezione"],2)
+            self.assertNotIn("Future",cap["testo"])
+
     def test_soglia_pdf(self):
         import enciclopedia_bc as e
         libro = dict(capitoli=[dict(titolo="p. 7", testo="Nova City. Nova City. " + "I'm here. "*6)])
@@ -649,7 +684,7 @@ class Enciclopedia(unittest.TestCase):
             def run():
                 worker.salva(catalog,dict(libri=[v]))
                 e.giro(root,worker,threading.Lock())
-            with patch.object(worker,"CASA",root), patch.object(worker,"sorgente",return_value=path), patch.object(e.p,"grounded",return_value="Synopsis\n\nAramis is here.") as ai:
+            with patch.object(worker,"CASA",root), patch.object(worker,"sorgente",return_value=path), patch.object(e.p,"grounded",return_value="Synopsis\n\nAramis arrives at the camp.") as ai:
                 v["stato"]="unread"
                 run()
                 ai.assert_not_called()

@@ -185,9 +185,8 @@ async function trasferisci(id, stato, conferma) {
   return "Schede sul NAS: "+n+" di "+voci.length+". Le schede non verificabili restano sul dispositivo.";
 }
 
-// Solo il libro corrente. Per i profili con fonti di altri volumi servirebbe
-// verificare anche lo stato e l'edizione di ciascuna fonte.
-export function profiloLocale(archivio, id, doc, nome, segno) {
+// Le fonti esterne richiedono il controllo di stato ed edizione nel catalogo.
+export function profiloLocale(archivio, id, doc, nome, segno, verificati = new Set()) {
   if (!archivio) return null;
   if (!valido(doc) || archivio.id !== id || archivio.documento !== doc ||
       archivio.versione !== 1 || !Array.isArray(archivio.schede)) throw Error();
@@ -201,7 +200,7 @@ export function profiloLocale(archivio, id, doc, nome, segno) {
     trovato = true;
     const qui = dopo(segno,c.tipo);
     if (!qui || !Number.isInteger(c.prima) || c.prima < 2 || qui-1 < c.prima ||
-        !Array.isArray(c.volumi) || c.volumi.length || typeof c.testo !== "string" || !c.testo.trim()) continue;
+        !Array.isArray(c.volumi) || (c.volumi.length && !verificati.has(c)) || typeof c.testo !== "string" || !c.testo.trim()) continue;
     if (!migliore || c.prima >= migliore.prima) migliore = c;
   }
   if (migliore) return {answer:migliore.testo};
@@ -214,7 +213,14 @@ export async function dalKindle(id, nome, segno) {
   if (!blob) throw Error();
   const doc = await improntaDelFile(blob);
   const [a, profili] = await Promise.all(["oracolo-", "profili-"].map(p => leggi(base+p+doc+".json")));
-  const locale = profiloLocale(profili,id,doc,nome,segno);
+  let locale = profiloLocale(profili,id,doc,nome,segno);
+  if (profili?.schede?.some(c=>c?.volumi?.length)) {
+    const { ammessi } = await import("./dalKindle.js");
+    const catalogo = await leggi(base+"bookcompanion.json");
+    const verificati = ammessi(profili,id,doc,catalogo?.libri||[]);
+    const conFonti = profiloLocale(profili,id,doc,nome,segno,new Set(verificati));
+    if(conFonti?.answer) locale=conFonti;
+  }
   if (!a) return locale;
   if (a.id !== id || a.documento !== doc || a.versione !== 1) throw Error();
   const normal = s => s.normalize().toLowerCase().replace(/’/g,"'").replace(/\s+/g," ").replace(/^[ .,!?;:«»"]+|[ .,!?;:«»"]+$/g,"");

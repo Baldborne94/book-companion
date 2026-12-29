@@ -2468,6 +2468,16 @@ const SCENE = [
         "il tempo letto sul Kindle non entra nel registro del tempo"
       );
       if (Object.values(tempo).reduce((a, b) => a + b, 0) !== 1800) throw new Error(`il tempo del Kindle non e' quello della statistica: ${JSON.stringify(tempo)}`);
+      await d.p.getByRole("button",{name:"Ingresso",exact:true}).first().tap();
+      await d.p.getByRole("button",{name:/^Dal Kindle/}).tap();
+      const dalKindle=d.p.getByRole("dialog",{name:"Dal Kindle"});
+      await dalKindle.getByText("Nota · da ricordare").waitFor();
+      await dalKindle.getByRole("searchbox").fill("corsivo");
+      if(await dalKindle.locator("article").count()!==1) throw Error("Filtro delle note Kindle");
+      await dalKindle.getByRole("button",{name:"Pannello di controllo"}).tap();
+      await dalKindle.getByText(/Ultima sincronizzazione delle note/).waitFor();
+      await dalKindle.getByRole("button",{name:"Chiudi",exact:true}).tap();
+      await d.p.getByRole("button",{name:"Libreria",exact:true}).first().tap();
       await d.p.getByText("Prova").first().tap();
       await d.p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().tap();
       const dopo = await finche(async () => {

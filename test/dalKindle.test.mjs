@@ -1,0 +1,23 @@
+import { passaggi, collegati, ammessi } from "../src/lib/dalKindle.js";
+export default async t=>{
+  const h={text:"The Wolf King rides.",kindle:{doc:"d",xp0:"/body/DocFragment[5]/body/p[7]"}};
+  const cards=[{nome:"Russ",alias:["Wolf King"],azione:"profilo",tipo:"epub",revisione:2,prima:6,ultimoParagrafo:6,volumi:[],testo:"ok"}];
+  const libri=[{id:"b",documento:"d",saga:"S",serie:"X",ordine:2},{id:"a",documento:"old",saga:"S",serie:"X",ordine:1,stato:"read"}];
+  const dati={id:"b",documento:"d",versione:1,schede:cards};
+  const lista=()=>ammessi(dati,"b","d",libri,()=>"read");
+  t.eq("solo note Kindle vive",passaggi([libri[0]],()=>[h,{text:"locale"},{...h,deleted:true}]).length,1);
+  t.eq("alias confermato",collegati(h,lista()).length,1);
+  t.eq("confine di parola",collegati({...h,text:"Wolf Kingdom"},lista()).length,0);
+  cards[0].ultimoParagrafo=7;
+  t.eq("non mostra il paragrafo selezionato",collegati(h,lista()).length,0);
+  cards[0].tipo="pdf";
+  t.eq("PDF stessa pagina",collegati({...h,kindle:{},cfi:"5"},lista()).length,0);
+  t.eq("PDF successivo",collegati({...h,kindle:{},cfi:"6"},lista()).length,1);
+  cards[0].volumi=[{id:"a",ordine:1,documento:"old"}];
+  t.eq("memoria consentita",lista().length,1);
+  t.eq("stato locale revocato",ammessi(dati,"b","d",libri,()=>"unread").length,0);
+  libri[1].serie="altra";
+  t.eq("serie diversa",lista().length,0);
+  libri[1].serie="X";libri[1].documento="nuovo";
+  t.eq("edizione cambiata",lista().length,0);
+};

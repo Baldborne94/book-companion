@@ -312,6 +312,10 @@ if __name__ == "__main__":
         threading.Thread(target=wiki_bc.servizio, args=(Path(sys.argv[1]), sys.modules[__name__]), daemon=True).start()
         while True:
             try:
+                enciclopedia_bc.pannello(Path(sys.argv[1]), sys.modules[__name__])
+            except Exception:
+                pass
+            try:
                 if inattivo() and not pausa_ia():
                     giro(Path(sys.argv[1]))
                     if inattivo() and not pausa_ia():
