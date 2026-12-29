@@ -90,19 +90,21 @@ def glossario(libro,tipo,lang):
     righe=[]
     for cap in libro["capitoli"]:
         testo=cap["testo"].strip()
+        testo=re.sub(r"^~\s*([^\n~]+?)\s*~[ \t]*\n",r"\1\n",testo)
+        testo=re.sub(r"(?m)^([A-ZÀ-Þ'’ -]{3,48})\n(THE [A-ZÀ-Þ'’ -]+,)",r"\1 \2",testo)
         if not re.match(r"^(?:dramatis personae|cast of characters|characters|glossary|glossario|personaggi|elenco dei personaggi)\s*\n",testo,re.I):
             continue
         soglia=(cap["sezione"] if tipo=="epub" else int(cap["titolo"].split()[-1]))+1
         for line in testo.splitlines()[1:]:
             m=re.fullmatch(r"("+NOME.pattern+r")(?:[:,]| [—–-])\s+([^.;:!?()]{4,90})\.?",line.strip())
-            if not m or len(m[1])<3:
+            if not m or len(m[1])<3 or m[1].startswith("THE "):
                 continue
             n=m[1].title() if m[1].isupper() else m[1]
             ruolo=m[2].split(",")[0].strip()
             if not re.fullmatch(r"[\w'’ -]+",ruolo):
                 continue
             if lang=="en":
-                if not re.fullmatch(r"(?:Chief Librarian|Guardian|Captain|Primarch|Commander|King|Queen|Lord|Prince|Princess|Knight|Master|Leader|Duke|Ruler|City|Capital|Member|Son|Daughter|Brother|Sister|Father|Mother|Servant|General|Admiral|Priest|Chief|Head) of [\w'’ -]+",ruolo,re.I):
+                if not re.fullmatch(r"(?:Chief Librarian|Guardian|Minister|Warrior|Adept|Captain|Primarch|Commander|King|Queen|Lord|Prince|Princess|Knight|Master|Leader|Duke|Ruler|City|Capital|Member|Son|Daughter|Brother|Sister|Father|Mother|Servant|General|Admiral|Priest|Chief|Head) of [\w'’ -]+",ruolo,re.I):
                     continue
                 frase=p.role([n],[n.upper()+", "+ruolo],lang) or n+" is "+ruolo+"."
             else:

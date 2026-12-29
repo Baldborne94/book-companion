@@ -601,6 +601,8 @@ class WikiSaghe(unittest.TestCase):
         r=e.glossario(dati,"epub","en")
         self.assertEqual(r,[["Hathor Maat",6,"Hathor Maat commands the 3rd Fellowship."]])
         self.assertFalse(e.glossario(dati,"epub","it"))
+        spezzato=dict(capitoli=[dict(sezione=3,testo="~ Dramatis Personae ~\nMAGNUS\nTHE RED, Primarch of the Thousand Sons")])
+        self.assertEqual(e.glossario(spezzato,"epub","en")[0][:2],["Magnus The Red",4])
         with tempfile.TemporaryDirectory() as tmp, patch.object(worker,"CASA",Path(tmp)):
             old=dict(id="old",saga="A",serie="B",ordine=1,stato="read",documento="a"*32,peso=20)
             v=dict(id="new",saga="A",serie="B",ordine=2,documento="b"*32)
