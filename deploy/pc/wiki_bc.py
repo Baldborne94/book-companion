@@ -11,6 +11,8 @@ from urllib.error import HTTPError
 GIORNO = 86400
 UA = "BookCompanion/1.0 (https://github.com/Baldborne94/book-companion)"
 SPECIALI = {
+    "thebanishedlands": ("the-faithful-and-the-fallen.fandom.com", "faithful"),
+    "thebloodswornsaga": ("bloodsworn.fandom.com", "bloodsworn"),
     "discworld": ("wiki.lspace.org", "lspace"),
     "warhammer40k": ("wh40k.lexicanum.com/mediawiki", "lexicanum"),
     "tolkienverse": ("tolkiengateway.net/w", "tolkiengateway"),
@@ -81,7 +83,7 @@ OPERE = {slug(k):v for k,v in {
     "Kingdom Come": "Kingdom Come (comics)",
     "La tapisserie de Fionavar": "The Fionavar Tapestry",
     "Laundry Files": "The Laundry Files",
-    "Manacled": "Manacled (fan fiction)",
+    "Manacled": "Manacled",
     "Maus": "Maus",
     "Memory, Sorrow, and Thorn": "Memory, Sorrow, and Thorn",
     "Orwellverse": "Nineteen Eighty-Four",
@@ -108,6 +110,7 @@ OPERE = {slug(k):v for k,v in {
     "The World of Elan": "Riyria Revelations",
     "Thomas Covenant": "The Chronicles of Thomas Covenant"
 }.items()}
+EDITORI = {"empiresofdust": ("https://www.hachettebookgroup.com/titles/anna-smith-spark/the-court-of-broken-knives/9780316511421/", "the court of broken knives")}
 AUTORI = {
     "ravensshadow": ("https://anthonyryan.net/ravens-shadow-dramatis-personae/", "vaelin"),
     "theblacktonguethief": ("https://christopherbuehlmanauthor.com/", "blacktongue"),
@@ -134,11 +137,23 @@ def articolo(titolo, lingua):
     r=api(lingua+".wikipedia.org/w",titles=titolo,redirects=1,prop="links|pageprops|langlinks|extlinks",
           plnamespace=0,pllimit=500,lllimit=500,ellimit=100)
     for pagina in r["query"]["pages"].values():
-        if pagina.get("ns")!=0 or "disambiguation" in pagina.get("pageprops",{}):
+        if "missing" in pagina or pagina.get("ns")!=0 or "disambiguation" in pagina.get("pageprops",{}):
             continue
         if slug(pagina["title"])!=slug(titolo) and any(
                 "tofragment" in x for x in r["query"].get("redirects",[])):
-            continue
+            # Un rinvio a una sezione non autorizza la pagina completa dell'autore.
+            anchor=r["query"]["redirects"][-1].get("tofragment","")
+            if not slug(titolo) or slug(titolo)!=slug(anchor):
+                return {}
+            def analizza(**parametri):
+                args=urllib.parse.urlencode(dict(action="parse",format="json",pageid=pagina["pageid"],**parametri))
+                return json.loads(recupera("https://"+lingua+".wikipedia.org/w/api.php?"+args))["parse"]
+            sezioni=analizza(prop="sections")
+            for s in sezioni["sections"]:
+                if s["anchor"]==anchor and str(s["index"]).isdigit():
+                    parte=analizza(prop="links",section=s["index"])
+                    return dict(links=[dict(title=x["*"],ns=0) for x in parte["links"] if x["ns"]==0])
+            return {}
         return pagina
     return {}
 
@@ -149,9 +164,15 @@ def voci(pagina):
 
 def lessico(titolo,fonte,folder,stato):
     k=slug(titolo)
-    if fonte=="autore":
-        url,controllo=AUTORI[k]
+    if fonte in ("autore","editore"):
+        url,controllo=(AUTORI if fonte=="autore" else EDITORI)[k]
         html=recupera(url).decode("utf8","replace")
+        if fonte=="editore":
+            if "anna smith spark" not in html.lower():
+                return set()
+            main=re.search(r"<main\b[^>]*>(.*?)</main>",html,re.I|re.S)
+            if main:
+                html=main[1]
         from html import unescape
         html=re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", html, flags=re.I|re.S)
         testo=unescape(re.sub(r"<[^>]+>"," ",html))
@@ -308,6 +329,9 @@ def indice(bc, folder, stato, host, fonte, ora):
     data = api(host, **args)
     if "meta" in args:
         info = data["query"]["general"]
+        attesi={"faithful":"The Faithful and the Fallen Wikia","bloodsworn":"Bloodsworn Saga Wiki"}
+        if fonte in attesi and info["sitename"]!=attesi[fonte]:
+            raise ValueError("Sito diverso")
         if fonte in ("fandom","miraheze") and not riconosci(stato["saga"],host,info["sitename"]):
             raise ValueError("Wiki non riconosciuta")
         stato["sito"] = info["sitename"][:120]
@@ -386,7 +410,7 @@ def aggiorna(base, bc, titolo, fonte, richiesti=()):
     if stato.get("ripresa",0)>ora:
         return False
     try:
-        if fonte in EXTRA and (fonte!="miraheze" or not stato.get("host")):
+        if (fonte in EXTRA or fonte=="editore") and (fonte!="miraheze" or not stato.get("host")):
             if stato.get("prossimo",0)>ora:
                 return False
             supplemento(folder,bc,titolo,fonte,stato,ora)
@@ -433,6 +457,8 @@ def fonti(titolo):
     yield from EXTRA[:-1]
     if slug(titolo) in AUTORI:
         yield "autore"
+    if slug(titolo) in EDITORI:
+        yield "editore"
 
 
 def temi(base, v, names):
@@ -441,7 +467,7 @@ def temi(base, v, names):
     if titolo:
         for fonte in fonti(titolo):
             try:
-                if fonte in EXTRA and fonte!="miraheze":
+                if (fonte in EXTRA or fonte=="editore") and fonte!="miraheze":
                     parole=leggi(cartella(base,titolo)/(fonte+".json"),[])
                     # Mai proporre equivalenze. Solo rilevanza per un nome già attestato.
                     if any(nome(n) in parole for n in names):

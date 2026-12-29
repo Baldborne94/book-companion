@@ -52,7 +52,7 @@ function Pannello({q}){
           <strong>Wiki {p.wikiPausa?"in pausa":"abilitate"}</strong></div>
         <p>Ultimo rapporto del PC · {data(p.ora*1000)}</p>
         <p>{conta(righe.filter(x=>x.numero>0))} saghe con almeno una fonte su {conta(righe)}</p>
-        <small style={{color:C.muted}}>Wikipedia e i siti degli autori forniscono termini di ricerca. Wikidata fornisce titoli alternativi. Nessun articolo viene mostrato integralmente. Le schede sul Kindle dipendono dalla sincronizzazione e dal punto raggiunto.</small>
+        <small style={{color:C.muted}}>Wikipedia, i siti degli autori e degli editori forniscono termini di ricerca. Wikidata fornisce titoli alternativi. Nessun articolo viene mostrato integralmente. Le schede sul Kindle dipendono dalla sincronizzazione e dal punto raggiunto.</small>
       </section>
       <h3>Libri e schede</h3>
       {p.libri.filter(x=>cerca(x.titolo,q)).map(x=><section key={x.id} style={blocco()}>
@@ -61,7 +61,7 @@ function Pannello({q}){
       </section>)}
       <h3>Fonti per saga</h3>
       {righe.filter(x=>cerca(x.saga+" "+x.fonte,q)).map(x=><div key={x.saga+x.fonte} style={{...riga,paddingBlock:12,borderBottom:"1px solid "+C.border}}>
-        <span>{x.saga} · {x.fonte}</span><small style={{color:x.numero?C.green:C.muted}}>{x.numero.toLocaleString("it-IT")} {["lingue","wikidata","wikipedia","autore"].includes(x.fonte)?"termini":"voci"} · {x.stato}</small>
+        <span>{x.saga} · {x.fonte}</span><small style={{color:x.numero?C.green:C.muted}}>{x.numero.toLocaleString("it-IT")} {["lingue","wikidata","wikipedia","autore","editore"].includes(x.fonte)?"termini":"voci"} · {x.stato}</small>
       </div>)}
     </>}
   </>;
