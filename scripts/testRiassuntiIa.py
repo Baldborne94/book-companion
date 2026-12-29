@@ -568,6 +568,53 @@ class Prove(unittest.TestCase):
 
 
 class WikiSaghe(unittest.TestCase):
+
+    def test_fonti_estese(self):
+        import wiki_bc as w
+        self.assertIn("wikidata",list(w.fonti("Serie futura")))
+        with self.assertRaises(ValueError):
+            w.api("evil.miraheze.org.example/w")
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            folder=w.cartella(base,"Bone")
+            pagina=dict(ns=0,title="Bone (comics)",pageprops={"wikibase_item":"Q12"},
+                        links=[dict(title="Hero",ns=0),dict(title="Castle",ns=0)],
+                        langlinks=[{"lang":"it","*":"Ossa"}])
+            with patch.object(w,"api",return_value=dict(query=dict(pages={"1":pagina}))) as api:
+                w.aggiorna(base,worker,"Bone","wikipedia")
+                self.assertEqual(api.call_args.kwargs["titles"],"Bone (comics)")
+                pagina["pageprops"]["wikibase_item"]="Q13"
+                w.aggiorna(base,worker,"Bone","lingue")
+                self.assertFalse((folder/"lingue.json").exists())
+                pagina["pageprops"]["disambiguation"]=""
+                self.assertFalse(w.articolo("Altro","it"))
+            self.assertEqual(w.temi(base,dict(saga="Bone"),["Hero"]),{"wikipedia":{"hero","castle"}})
+            self.assertFalse(w.temi(base,dict(saga="Bone"),["Other"]))
+            with patch.object(w,"recupera",return_value=b'{"entities":{"Q12":{"labels":{"en":{"value":"Bone series"}}}}}'):
+                w.aggiorna(base,worker,"Bone","wikidata")
+                self.assertEqual(w.leggi(folder/"wikidata.json",[]),["bone series"])
+
+    def test_glossario_sicuro(self):
+        import enciclopedia_bc as e
+        t="DRAMATIS PERSONAE\nHATHOR MAAT, Captain of the 3rd Fellowship\nANNA, future queen\n"
+        dati=dict(capitoli=[dict(sezione=5,testo=t),dict(sezione=6,testo="Other\nGREG, King of Rome")])
+        r=e.glossario(dati,"epub","en")
+        self.assertEqual(r,[["Hathor Maat",6,"Hathor Maat commands the 3rd Fellowship."]])
+        self.assertFalse(e.glossario(dati,"epub","it"))
+        spezzato=dict(capitoli=[dict(sezione=3,testo="~ Dramatis Personae ~\nMAGNUS\nTHE RED, Primarch of the Thousand Sons")])
+        self.assertEqual(e.glossario(spezzato,"epub","en")[0][:2],["Magnus The Red",4])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(worker,"CASA",Path(tmp)):
+            old=dict(id="old",saga="A",serie="B",ordine=1,stato="read",documento="a"*32,peso=20)
+            v=dict(id="new",saga="A",serie="B",ordine=2,documento="b"*32)
+            cache=dict(lingua="en",stamp=["old",1,20,3],glossario=r)
+            worker.salva(Path(tmp)/("enciclopedia-"+old["documento"]+".json"),cache)
+            def cards():
+                return e.promemoria(Path(tmp),worker,v,[old,v],{"lingua":"en"},"epub")
+            self.assertEqual(cards()[0]["volumi"][0]["id"],"old")
+            old["stato"]="reading"
+            self.assertEqual(cards(),[])
+
+
     def test_pausa_indipendente(self):
         import wiki_bc as w
         with tempfile.TemporaryDirectory() as tmp, patch.object(worker,"CASA",Path(tmp)):

@@ -51,17 +51,17 @@ function Pannello({q}){
         <div style={{...riga,color:C.accent}}><strong>IA {p.iaPausa?"in pausa":"abilitata"}</strong>
           <strong>Wiki {p.wikiPausa?"in pausa":"abilitate"}</strong></div>
         <p>Ultimo rapporto del PC · {data(p.ora*1000)}</p>
-        <p>{conta(righe.filter(x=>x.numero>0))} saghe con indice su {conta(righe)}</p>
-        <small style={{color:C.muted}}>I conteggi riguardano il NAS. Le schede sul Kindle dipendono dalla sincronizzazione e dal punto raggiunto.</small>
+        <p>{conta(righe.filter(x=>x.numero>0))} saghe con almeno una fonte su {conta(righe)}</p>
+        <small style={{color:C.muted}}>Wikipedia e i siti degli autori forniscono termini di ricerca. Wikidata fornisce titoli alternativi. Nessun articolo viene mostrato integralmente. Le schede sul Kindle dipendono dalla sincronizzazione e dal punto raggiunto.</small>
       </section>
       <h3>Libri e schede</h3>
       {p.libri.filter(x=>cerca(x.titolo,q)).map(x=><section key={x.id} style={blocco()}>
         <strong>{x.titolo}</strong> · {x.stato==="reading"?"In lettura":"In preparazione"}
-        <div>{x.errore?"Edizione o testo non verificabile":x.schede+" schede salvate · "+x.candidati+" nomi individuati"}</div>
+        <div>{x.errore?"Edizione o testo non verificabile":x.schede+" schede salvate · "+x.candidati+" nomi individuati · "+(x.glossario||0)+" schede dal glossario"}</div>
       </section>)}
       <h3>Fonti per saga</h3>
       {righe.filter(x=>cerca(x.saga+" "+x.fonte,q)).map(x=><div key={x.saga+x.fonte} style={{...riga,paddingBlock:12,borderBottom:"1px solid "+C.border}}>
-        <span>{x.saga} · {x.fonte}</span><small style={{color:x.numero?C.green:C.muted}}>{x.numero.toLocaleString("it-IT")} voci · {x.stato}</small>
+        <span>{x.saga} · {x.fonte}</span><small style={{color:x.numero?C.green:C.muted}}>{x.numero.toLocaleString("it-IT")} {["lingue","wikidata","wikipedia","autore"].includes(x.fonte)?"termini":"voci"} · {x.stato}</small>
       </div>)}
     </>}
   </>;
