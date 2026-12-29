@@ -1004,6 +1004,7 @@ export default function App() {
   // il pannello delle schede senza file (`lib/senzaFile.js`)
   const [senzaFileOpen, setSenzaFileOpen] = useState(false);
   const [mappaOpen, setMappaOpen] = useState(false);
+  const [ricercaSala, setRicercaSala] = useState("");
   const [salaOpen, setSalaOpen] = useState(false);
   const [puoLaSala] = useState(() =>
     salaPossibile({
@@ -2925,13 +2926,14 @@ export default function App() {
             onDalKindle={() => setDalKindleOpen(true)}
             onQuaderno={() => setQuadernoOpen(true)}
             onDaPrendere={() => setPrendereOpen(true)}
-            onSala={puoLaSala ? () => setSalaOpen(true) : null}
+            onSala={puoLaSala ? () => { setRicercaSala(""); setSalaOpen(true); } : null}
             notify={notify}
           />
         )}
         {section === "library" && (
           <Suspense fallback={null}>
           <Library
+            lettoreAttivo={readingId}
             sync={sync}
             onCambiate={() => presto.current?.()}
             onKindle={indirizzoNas() ? rifaiIlKindle : null}
@@ -2947,7 +2949,7 @@ export default function App() {
             onFermaLavoro={fermaLavoro}
             onOpenBook={setOpenId}
             onReadAt={(id, punto) => handleRead(id, punto)}
-            onSala={puoLaSala ? () => setSalaOpen(true) : null}
+            onSala={puoLaSala ? (testo) => { setRicercaSala(testo); setSalaOpen(true); } : null}
             completa={completa}
             onCompleta={completaLeSchede}
             notify={notify}
@@ -3088,7 +3090,7 @@ export default function App() {
       <Suspense fallback={null}>
       {mappaOpen && <Mappa onClose={() => setMappaOpen(false)} />}
       {salaOpen && (
-        <Sala books={books} ferma={!!readingId || !!openId} musica={music.playing} onClose={() => setSalaOpen(false)} onRead={handleRead} onOpenBook={setOpenId} onSaveMeta={handleSaveMeta} />
+        <Sala ricercaIniziale={ricercaSala} books={books} syncAt={sync.at} ferma={!!readingId || !!openId} musica={music.playing} onClose={() => setSalaOpen(false)} onRead={handleRead} onOpenBook={setOpenId} onSaveMeta={handleSaveMeta} />
       )}
       {/* «Da prendere» sotto il cammino: la guida si apre anche da li' */}
       {prendereOpen && (

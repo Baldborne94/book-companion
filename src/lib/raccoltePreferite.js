@@ -80,3 +80,11 @@ export function chiaviDelLibro(b) {
 // «Preferiti» in Libreria: i libri col cuore, e quelli che stanno in una
 // raccolta col cuore
 export const ePreferito = (b, vive) => !!b?.fav || chiaviDelLibro(b).some((k) => vive.has(k));
+
+// Una sola normalizzazione di saga e autore per libro, fuori dal confronto.
+export function primaIPreferiti(libri, vive) {
+  const prima = [], altri = [];
+  for (const libro of libri) (ePreferito(libro, vive) ? prima : altri).push(libro);
+  const titolo = (a, b) => a.title.localeCompare(b.title, "it");
+  return prima.sort(titolo).concat(altri.sort(titolo));
+}

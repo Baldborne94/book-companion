@@ -73,7 +73,7 @@ import {
   scrittaDellaTarghetta,
   targheDelleSaghe,
   scrittaDellaTarga,
-  etichettaDelPuntato,
+  etichettaDelPuntato, aggiornaDorsi,
   COSA_TARGA,
   SU_DAI_DORSI,
   STANZA,
@@ -1772,7 +1772,10 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
     pieno.mesh.material = posto.materiale;
   }
 
+  let ultimoX, ultimoZ;
   function aggiornaScritte() {
+    // A scaffali completi la sola rotazione non cambia le distanze.
+    if (pos.x === ultimoX && pos.z === ultimoZ) return;
     const vicini = pieni
       .map((x) => ({ x, d: Math.hypot(x.centro.x - pos.x, x.centro.z - pos.z) }))
       .filter((v) => v.d < VISTA_SCRITTE)
@@ -1780,7 +1783,12 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       .slice(0, SCRITTI_QUI)
       .map((v) => v.x);
     const manca = vicini.find((x) => !x.scritto);
-    if (!manca) return;
+    if (!manca) {
+      ultimoX = pos.x;
+      ultimoZ = pos.z;
+      return;
+    }
+    ultimoX = ultimoZ = undefined;
     let posto = posti.find((q) => !q.pieno);
     if (!posto && posti.length < SCRITTI_QUI) {
       posto = {};
@@ -3312,7 +3320,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       return targa ? { targa, modulo } : null;
     }
     const libro = modulo.libri[k];
-    if (!libro || libro.id === mano?.libro.id) return null;
+    if (!libro || libro.assente || libro.id === mano?.libro.id) return null;
     return { libro, modulo };
   }
 
@@ -3327,11 +3335,11 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       evidenza.scale.set(nuovo.libro.spesso + 0.006, nuovo.libro.alto + 0.006, nuovo.libro.fondo + 0.006);
     }
     evidenza.visible = !!nuovo?.libro;
-    su.punta?.(etichettaDelPuntato(nuovo));
+    su.punta?.(etichettaDelPuntato(nuovo), nuovo?.libro?.id);
   }
 
   // il libro tolto dallo scaffale si schiaccia in un punto, e torna com'era
-  function nascondi(pieno, indice, via) {
+  function nascondi(pieno, indice, via, originali = pieno.salvati) {
     const attr = pieno.mesh.geometry.getAttribute("position");
     const da = indice * FACCE_LIBRO.length * 4;
     const quanti = FACCE_LIBRO.length * 4;
@@ -3343,7 +3351,7 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
       attr.needsUpdate = true;
       return copia;
     }
-    attr.array.set(via === false ? pieno.salvati : [], da * 3);
+    attr.array.set(originali, da * 3);
     attr.needsUpdate = true;
     return null;
   }
@@ -3590,7 +3598,8 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
   }
 
   function posato() {
-    mano.pieno.salvati && nascondi(mano.pieno, mano.indice, false);
+    if (mano.libro.assente) mano.libro.verticiNascosti = mano.pieno.salvati;
+    else if (mano.pieno.salvati) nascondi(mano.pieno, mano.indice, false);
     mano.pieno.salvati = null;
     scena.remove(mano.modello.gruppo);
     mano.modello.butta();
@@ -4027,6 +4036,32 @@ export function creaSala(telaScena, p, { colori, carattere, copertina, poster, r
 
   return {
     ferma,
+    aggiornaCatalogo(catalogo) {
+      for (const pieno of pieni) {
+        const ridisegna = aggiornaDorsi(pieno.modulo, catalogo);
+        pieno.modulo.libri.forEach((libro, i) => {
+          if (libro === mano?.libro) return;
+          if (libro.assente && !libro.verticiNascosti) libro.verticiNascosti = nascondi(pieno, i, true);
+          if (!libro.assente && libro.verticiNascosti) {
+            nascondi(pieno, i, false, libro.verticiNascosti);
+            delete libro.verticiNascosti;
+          }
+        });
+        if (ridisegna && pieno.scritto) {
+          const posto = pieno.scritto;
+          posto.pieno = null;
+          pieno.scritto = null;
+          pieno.mesh.material = matLontano;
+          ultimoX = ultimoZ = undefined;
+        }
+      }
+      if (mano?.libro.assente) rimetti();
+      if (puntato?.libro) {
+        puntato = null;
+        evidenza.visible = false;
+        su.punta?.(null);
+      }
+    },
     riprendi,
     entra,
     rimetti,

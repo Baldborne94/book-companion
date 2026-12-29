@@ -1,5 +1,10 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Libreria e Sala · revisione locale su c4ac3ed
+
+- Fase B completata per ordine dei preferiti e aggiornamento al ritorno dal lettore.
+- Fase I2 in verifica. Ricerca per stanza dalla Libreria, dorsi aggiornati senza spostare la visuale, cuori e avanzamento. Nuovi volumi e cambi di reparto alla prossima entrata. Da provare su tablet fisico.
+
 ### 29/12/2026 · Consultazione locale 2026.12.29.2
 
 - KOReader prova la scheda locale verificata prima del dizionario per la parola selezionata. Il dizionario esplicito rimane accessibile. Gruppi e altri membri provengono dagli elenchi del libro. Le azioni dirette riconosciute hanno una soglia separata. Nessuna chiamata IA per la selezione automatica. Da provare sul dispositivo.

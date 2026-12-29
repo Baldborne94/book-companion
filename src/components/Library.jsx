@@ -7,7 +7,7 @@ import { createContext, useContext, lazy, Suspense, useDeferredValue, useEffect,
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import { getLetturaAt, getProgress, getStatus, setStatus, indiceLibri, vistaValida, scriviVista, timbraScheda, scaffaleVuoto, TIPI, delTipo, tipiDi, tipoDi, tipiPresenti, pdfDiFumetti } from "../lib/library.js";
 import { disponi, aEtichette, criterioVoto, criterioStato, altezzaStimata, misureScaffale, inRaccolte, copertinaDi, contoRaccolta, nellOrdineScelto } from "../lib/ripiani.js";
-import { leggiPreferite, scriviPreferite, preferiteVive, segnaPreferita, puoEssereFavorita, ePreferito } from "../lib/raccoltePreferite.js";
+import { primaIPreferiti, leggiPreferite, scriviPreferite, preferiteVive, segnaPreferita, puoEssereFavorita, ePreferito } from "../lib/raccoltePreferite.js";
 import { GUAI, grave, esamina, fattiDaEpub } from "../lib/visita.js";
 import { ascoltaCopertine } from "../lib/miniature.js";
 import { storageEstimate, spazioQui, statoPersistenza, requestPersistence, getFile, putFile, getAux, putAux, putCover, listCoverIds, chiaviAux, misureFile, misureCopertine, chiaviAuxPrefisso } from "../lib/bookStore.js";
@@ -991,6 +991,7 @@ function TuttaLaRaccolta({ r, tutti = [], voti, onVoto, onTutti, localIds, onSci
 }
 
 export default function Library({
+  lettoreAttivo,
   books,
   updateBooks,
   lavoroCbr = null,
@@ -1103,7 +1104,8 @@ export default function Library({
   // IL CUORE DELLE RACCOLTE si rilegge a ogni disegno: lo scrive anche la
   // sincronizzazione, e una copia tenuta qui resterebbe quella di prima
   const [, setCuori] = useState(0);
-  const preferite = preferiteVive(leggiPreferite());
+  const chiaviPreferite = JSON.stringify([...preferiteVive(leggiPreferite())]);
+  const preferite = useMemo(() => new Set(JSON.parse(chiaviPreferite)), [chiaviPreferite]);
   const cuore = (r, si) => {
     scriviPreferite(segnaPreferita(leggiPreferite(), r.id, si, { nome: r.nome }));
     setCuori((n) => n + 1);
@@ -2487,19 +2489,16 @@ export default function Library({
   // campo fermo 220-300 ms, perche' ridisegnava lo scaffale intero prima di
   // mostrare la lettera. Adesso lo scaffale filtra su `cercata`, che React
   // aggiorna un attimo dopo e a bassa priorita', e il giro nato da una
-  // lettera appena scritta NON ridisegna lo scaffale (`giroScaffale`): quel
+  // lettera appena scritta NON ridisegna lo scaffale: quel
   // giro ha ancora la ricerca di prima, quindi lo scaffale sarebbe identico.
   // Ogni altro giro — un libro cambiato, un filtro, un lettore chiuso — lo
   // ridisegna come sempre, o spunte e percentuali, che si leggono da fuori
   // dell'elenco dei libri, resterebbero quelle di prima.
   const cercata = useDeferredValue(query);
-  const giroScaffale = useRef({ q: query, n: 0 });
-  if (giroScaffale.current.q === query) giroScaffale.current.n += 1;
-  else giroScaffale.current.q = query;
-
   const cerca = useMemo(() => indiceLibri(books), [books]);
   const trovati = useMemo(() => cerca(cercata), [cerca, cercata]);
   const ordinati = useMemo(() => {
+    if (sort === "preferiti") return primaIPreferiti(trovati, preferite);
     if (sort === "lettura" || sort === "progresso") {
       const leggi = sort === "lettura" ? getLetturaAt : getProgress;
       const valori = new Map(trovati.map(b => [b.id, leggi(b.id)]));
@@ -2507,21 +2506,21 @@ export default function Library({
     }
     return trovati.slice()
     .sort((a, b) =>
-      sort === "preferiti"
-        ? Number(!!b.fav) - Number(!!a.fav) || a.title.localeCompare(b.title, "it")
-        : sort === "title"
+      sort === "title"
         ? a.title.localeCompare(b.title, "it")
         : sort === "author"
           ? (a.author || "~").localeCompare(b.author || "~", "it")
           : b.addedAt - a.addedAt
     );
-  }, [trovati, sort, sync?.at]);
+  }, [trovati, sort, sync?.at, preferite, lettoreAttivo]);
   const visible = ordinati
     .filter((b) => filter === "all" || (filter === "fav" ? ePreferito(b, preferite) : getStatus(b.id) === filter))
     .filter((b) => delTipo(b, tipo, tipi) && corrisponde(b, filtri, localIds));
 
-  const scaffale = useMemo(
-    () => (
+  // Solo durante la battitura si riusa il disegno già confermato da React.
+  const ultimoScaffale = useRef(null);
+  const scaffale = query !== cercata && ultimoScaffale.current && ultimoScaffale.current.books === books
+    ? ultimoScaffale.current.vista : (
       <Grouped
         books={visible}
         tutti={books}
@@ -2551,10 +2550,10 @@ export default function Library({
         onRinomina={rinominaVolumi}
         onElimina={(r, ids) => onEliminaRaccolta?.(r, ids)}
       />
-    ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [giroScaffale.current.n, cercata, filtri]
   );
+  useLayoutEffect(() => {
+    if (query === cercata) ultimoScaffale.current = { books, vista: scaffale };
+  });
 
   return (
     <div
@@ -2804,7 +2803,7 @@ export default function Library({
         {/* la sala in cui si cammina: solo dove ci si può entrare (`salaPossibile`) */}
         {onSala && (
           <button
-            onClick={onSala}
+            onClick={() => onSala(query)}
             style={{
               minHeight: 44,
               padding: "0 14px",

@@ -1410,3 +1410,18 @@ export function etichettaDelPuntato(x) {
 }
 // cosa dice una targa sotto il suo nome, nell'etichetta
 export const COSA_TARGA = { saga: "Saga", serie: "Serie", autore: "Autore" };
+
+// Durante la visita restano stabili geometria, coordinate e ordine dei volumi.
+// Restituisce true solo quando occorre ridisegnare la texture dei dorsi.
+export function aggiornaDorsi(modulo, catalogo) {
+  let ridisegna = false;
+  for (const dorso of modulo.libri) {
+    const libro = catalogo.get(dorso.id);
+    dorso.assente = !libro;
+    const titolo = libro ? String(libro.title || "").trim() : "";
+    if (titolo !== dorso.titolo) ridisegna = true;
+    dorso.titolo = titolo;
+    dorso.autore = String(libro?.author || "").trim();
+  }
+  return ridisegna;
+}

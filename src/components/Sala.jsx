@@ -12,7 +12,8 @@ import { vocePerVisita, segnaVisita } from "../lib/fotogrammiSala.js";
 import Levetta from "./Levetta.jsx";
 import { suoniAccesi, segnaSuoni, sorgenteDelSuono } from "../lib/suoniSala.js";
 import { sguardoDellaLevetta } from "../lib/levetta.js";
-import { getProgress, getStatus, getFinished } from "../lib/library.js";
+import { ePreferito, preferiteVive, leggiPreferite } from "../lib/raccoltePreferite.js";
+import { indiceLibri, getProgress, getStatus, getFinished } from "../lib/library.js";
 import { statisticheSala, statisticheWarhammer, statisticheManga, FUMETTI_SINGOLI } from "../lib/statisticheSala.js";
 import { miniaturaDi } from "./BookCover.jsx";
 
@@ -74,7 +75,36 @@ const COME = {
   saga: "prima le grandi saghe con le loro serie, poi le altre saghe, poi i volumi singoli",
 };
 
-export default function Sala({ books, ferma = false, musica = false, onClose, onRead, onOpenBook, onSaveMeta }) {
+function CercaNellaStanza({ pianta, catalogo, testo, cambia, vai, stile }) {
+  const [limite, setLimite] = useState(20);
+  const indice = useMemo(() => {
+    const posti = new Map();
+    pianta.moduli.forEach((m, i) => {
+      if (m.reparto) for (const libro of m.libri) posti.set(libro.id, i);
+    });
+    if (!posti.size) return null;
+    return { posti, cerca: indiceLibri([...posti.keys()].map(id => catalogo.get(id)).filter(Boolean)) };
+  }, [pianta, catalogo]);
+  const risultati = useMemo(() => indice && testo.trim() ? indice.cerca(testo) : [], [indice, testo]);
+  if (!indice) return null;
+  return (
+    <div style={{ display: "grid", gap: 6, marginBottom: 14 }}>
+      <input type="search" aria-label="Cerca nella stanza" placeholder="Titolo, autore o saga in questa stanza"
+        value={testo} onChange={e => { setLimite(20); cambia(e.target.value); }}
+        style={{ ...stile, width: "100%", boxSizing: "border-box" }} />
+      {testo.trim() && <span role="status" style={{ color: C.muted, fontSize: F.nota }}>
+        {risultati.length ? "Tocca un titolo per raggiungere lo scaffale" : "Nessun libro trovato in questa stanza"}
+      </span>}
+      <div style={{ display: "grid", gap: 5, maxHeight: "28vh", overflowY: "auto" }}>
+        {risultati.slice(0, limite).map(b => <button key={b.id} style={{ ...stile, textAlign: "left" }}
+          onClick={() => vai(indice.posti.get(b.id))}>{b.title}{b.author && " · " + b.author}</button>)}
+        {risultati.length > limite && <button style={stile} onClick={() => setLimite(n => n + 20)}>Mostra altri risultati</button>}
+      </div>
+    </div>
+  );
+}
+
+export default function Sala({ ricercaIniziale = "", books, syncAt, ferma = false, musica = false, onClose, onRead, onOpenBook, onSaveMeta }) {
   const tela = useRef(null);
   const sala = useRef(null);
   const fermaRef = useRef(ferma);
@@ -97,6 +127,7 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
   const [dove, setDove] = useState(null);
   const [velo, setVelo] = useState(false);
   const [guasto, setGuasto] = useState(null);
+  const [ricerca, setRicerca] = useState(ricercaIniziale);
   const [elenco, setElenco] = useState(false);
   const [chino, setChino] = useState(false);
   // come stanno gli scaffali: per genere, per autore o per saga (`MODI`)
@@ -116,8 +147,11 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
   // LA PIANTA SI FA QUANDO SI ENTRA, E QUANDO SI CAMBIA DISPOSIZIONE: non a
   // ogni scheda che cambia (la sincronizzazione, il riconoscimento delle
   // saghe a riposo). Visto provando: appena entrati arrivava «1 saga trovata
-  // nel catalogo», la sala si ricostruiva e si tornava all'ingresso. Quel
-  // che cambia durante la visita si vede alla prossima entrata.
+  // nel catalogo», la sala si ricostruiva e si tornava all'ingresso. La disposizione cambia al prossimo ingresso.
+  // Titoli, autori e cuori seguono il catalogo durante la visita.
+  const catalogo = useMemo(() => new Map(books.map(b => [b.id, b])), [books]);
+  const attuale = useRef(catalogo);
+  const preferite = useMemo(() => preferiteVive(leggiPreferite()), [books, syncAt, ferma]);
   const libri = useRef(books);
   libri.current = books;
   const p = useMemo(() => pianta(libri.current, modo, stanza), [modo, stanza]);
@@ -186,7 +220,7 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
     let viva = true;
     let scena = null;
     let dopo = null;
-    const perId = new Map(libri.current.map((b) => [b.id, b]));
+    const perId = attuale.current;
     setPronta(false);
     setGuasto(null);
     // le stanze a tema aspettano le immagini scelte dal lettore
@@ -219,7 +253,7 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
             colori: { fondo: C.bg, accento: C.accent, arcano: C.arcane },
             carattere: FONT_TITLE,
             calmo: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-            copertina: (id) => (perId.has(id) ? miniaturaDi(perId.get(id)) : null),
+            copertina: (id) => (attuale.current.has(id) ? miniaturaDi(attuale.current.get(id)) : null),
             // la quarta di copertina del libro girato in mano (`lib/retroSala.js`),
             // dal libro com'è adesso: la scheda può averla trovata nel frattempo
             retro: (id) =>
@@ -252,7 +286,7 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
                 else setEntrato(true);
                 setStato(s);
               },
-              punta: setPuntato,
+              punta: (voce, id) => setPuntato(voce ? { ...voce, id } : null),
               chino: setChino,
               // M: la mappa, da dove sei, senza passare dal pannello
               mappa: () => {
@@ -299,6 +333,30 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
       sala.current = null;
     };
   }, [p, immaginiScena]);
+
+  useLayoutEffect(() => {
+    attuale.current = catalogo;
+    if (pronta) sala.current?.aggiornaCatalogo(catalogo);
+  }, [catalogo, pronta]);
+
+  function segni(id) {
+    const b = catalogo.get(id);
+    if (!b) return null;
+    const quota = getProgress(id);
+    const stato = getStatus(id);
+    const lettura = stato === "read" ? "Letto" : quota > 0 ? Math.round(quota * 100) + "% letto" : "";
+    const testo = [ePreferito(b, preferite) && "♥ Preferito", lettura].filter(Boolean).join(" · ");
+    return testo && (
+      <div style={{ color: C.accent, fontSize: F.nota, marginTop: 4 }}>
+        {testo}
+        {stato === "reading" && quota > 0 && (
+          <div aria-hidden="true" style={{ height: 3, marginTop: 5, background: C.border, borderRadius: R.tondo }}>
+            <div style={{ height: "100%", width: Math.min(100, quota * 100) + "%", background: C.accent, borderRadius: R.tondo }} />
+          </div>
+        )}
+      </div>
+    );
+  }
 
   useEffect(() => {
     if (!pronta) return;
@@ -368,6 +426,7 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
   const voce = { ...tasto, borderRadius: R.tondo };
   const mappa = (
     <div style={{ textAlign: "left" }}>
+      <CercaNellaStanza pianta={p} catalogo={catalogo} testo={ricerca} cambia={setRicerca} vai={vaiA} stile={tasto} />
       {p.sezioni.map((z) => {
         const suoi = p.indice.filter((r) => r.tipo === z.id);
         if (!suoi.length && !z.vuota) return null;
@@ -484,6 +543,7 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
             <div style={{ position: "absolute", top: "56%", left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 16px", pointerEvents: "none" }}>
               <div style={{ ...pastiglia, maxWidth: px(520) }}>
                 <div style={{ fontFamily: FONT_TITLE, fontWeight: 600, fontSize: F.rilievo, color: C.text }}>{puntato.titolo}</div>
+                {segni(puntato.id)}
                 {puntato.righe.map((r, i) => (
                   <div key={i} style={{ fontSize: F.nota, color: i ? C.accent : C.muted }}>
                     {r}
@@ -496,11 +556,11 @@ export default function Sala({ books, ferma = false, musica = false, onClose, on
           <div style={{ position: "absolute", bottom: 18, left: 0, right: 0, display: "flex", justifyContent: "center", padding: dito && !inMano ? `0 ${2 * px(56) + 40}px` : "0 16px" }}>
             {inMano && inMano.fase === "apre" ? null : inMano && inMano.fase !== "torna" ? (
               <div style={{ ...pastiglia, pointerEvents: "auto", maxWidth: px(620) }}>
-                <div style={{ fontFamily: FONT_TITLE, fontWeight: 600, fontSize: F.titoletto, color: C.text }}>{inMano.libro.titolo || "Senza titolo"}</div>
+                <div style={{ fontFamily: FONT_TITLE, fontWeight: 600, fontSize: F.titoletto, color: C.text }}>{catalogo.get(inMano.libro.id)?.title || "Senza titolo"}</div>
                 <div style={{ fontSize: F.nota, color: C.muted, marginBottom: 8 }}>
-                  {inMano.libro.autore}
-                  {getProgress(inMano.libro.id) > 0 ? ` · letto al ${Math.round(getProgress(inMano.libro.id) * 100)}%` : ""}
+                  {catalogo.get(inMano.libro.id)?.author}
                 </div>
+                {segni(inMano.libro.id)}
                 {/* i tasti quando il libro e' in mano: mentre vola un tocco
                     su «Apri e leggi» andava perso */}
                 {inMano.fase !== "tenuto" ? null : stato.libero ? (
