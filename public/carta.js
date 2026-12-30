@@ -34,8 +34,10 @@ const pages = [
 ];
 
 const $ = id => document.getElementById(id);
-const demo = document.documentElement.dataset.prova==="2";
-const real = () => demo && $("mode").value==="v2";
+const third = document.documentElement.dataset.prova==="3";
+const v3 = () => third && $("mode").value==="v3";
+const demo = third || document.documentElement.dataset.prova==="2";
+const real = () => v3() || demo && $("mode").value==="v2";
 const canvas = document.querySelector("canvas");
 const gl = canvas.getContext("webgl2", {antialias:true, alpha:true});
 if (!gl) {
@@ -85,7 +87,8 @@ function spread(i) {
   const texture=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,texture);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paper);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  if(third) gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,third ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   return texture;
@@ -103,6 +106,7 @@ const uniforms = `
 uniform float t, dir, tilt;
 uniform highp int layer, theme;
 uniform bool curved;
+uniform float flex;
 const float pi=3.14159265;
 const float radius=.19;
 float startArc(float v){
@@ -116,6 +120,7 @@ vec2 arco(float u,float a){
 `;
 shader(gl.VERTEX_SHADER,uniforms+`
 layout(location=0) in vec2 uv;
+uniform vec3 rows[33];
 out vec2 st;
 out float angle, lift;
 out vec3 shadowData;
@@ -143,6 +148,10 @@ void main(){
     float middle=pi*phase;
     float k=1.84*min(middle,pi-middle)*(.79-.40*bias);
     float base=middle-k*.5;
+    if(flex>0.){
+      vec3 section=rows[int(uv.y*32.+.5)];
+      base=section.x; k=section.y; straight=section.z;
+    }
     float crest=straight+(1.-straight)*clamp((pi*.5-base)/max(.0001,k),0.,1.);
     vec2 high=bent(crest,base,k,straight);
     vec2 edge=bent(1.,base,k,straight);
@@ -152,7 +161,9 @@ void main(){
       lift=v.y;
       angle=base+k*max(0.,uv.x-straight)/(1.-straight);
       p.x=dir*v.x;
-      p.y+=lift*(.011*p.y+.023*corner);
+      if(flex>0.) {
+        p.y+=lift*(.009*p.y+.018*corner+.012*flex*sin(pi*uv.x));
+      } else p.y+=lift*(.011*p.y+.023*corner);
     }
   } else if(layer==1){
     float a=startArc(uv.y);
@@ -203,6 +214,14 @@ void main(){
       luce=1.-.19*graz+.115*dir*sin(2.*angle)+.065*lift;
       luce+=.08*exp(-32.*pow(abs(angle-1.08),2.))*sin(pi*t);
     }
+    if(flex>0.){
+      // Riduci il contrasto dove le righe diventano quasi di taglio.
+      float edge=1.-smoothstep(.0,.24,abs(cos(angle)));
+      c=mix(c,carta(vec3(.985,.965,.92)),.78*edge);
+      float rim=smoothstep(.988,1.,st.x)*sin(pi*t);
+      float sheen=exp(-19.*pow(abs(angle-1.28),2.))*sin(pi*t);
+      c+=(theme==2 ? .11 : .04)*(rim+.36*sheen);
+    }
     c*=luce*mix(dorso(st.x),1.,smoothstep(0.,.16,lift));
   } else {
     bool nuova=layer==3 || (layer==0 && dir*x>0.);
@@ -214,6 +233,12 @@ void main(){
       float softness=.008+.215*h;
       float ambient=.23*exp(-d/softness);
       float contact=.29*(1.-h)*exp(-d/(.009+.052*h));
+      if(flex>0.){
+        float penumbra=.006+.12*h;
+        float contactEdge=abs(dir*x-shadowData.x);
+        ambient=(theme==2?.39:.18)*exp(-d/penumbra);
+        contact=.31*(1.-h)*exp(-contactEdge/(.005+.065*h));
+      }
       c*=1.-smoothstep(0.,.11,h)*(ambient+contact);
     } else if(layer==0){
       float a=startArc(st.y);
@@ -236,6 +261,7 @@ if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInf
 gl.useProgram(program);
 gl.enable(gl.DEPTH_TEST);
 const loc=name=>gl.getUniformLocation(program,name);
+const uf=loc("flex"), ur=loc("rows[0]"), rows=new Float32Array(33*3);
 const uc=loc("curved"), uth=loc("theme");
 const ut=loc("t"), ud=loc("dir"), ua=loc("tilt"), ul=loc("layer");
 gl.uniform1i(loc("dopo"),1);
@@ -260,7 +286,42 @@ function paint(layer){
 let current=0, dir=1, progress=0, tilt=0, drag=null, animating=false;
 const book=$("book"), stage=$("stage");
 const valid=d=>current+d>=0 && current+d<books.length;
+// Il gesto e il disegno usano le stesse sezioni. A t=0 e t=1 la torsione
+// sparisce a tutte le altezze, anche quando si afferra un angolo.
+function section(t,v,flex){
+  const grip=Math.max(-1,Math.min(1,tilt*2));
+  const bow=(.5-v)*grip*(.55+.45*flex)+.18*flex*Math.sin(Math.PI*v);
+  const phase=t+bow*t*(1-t)*.94;
+  const middle=Math.PI*phase;
+  const k=(1.04+1.53*flex)*Math.sin(middle)*(1-.19*bow);
+  const straight=.77*Math.max(0,1-2.6*phase)**3;
+  return [middle-k*.5,k,straight];
+}
+function follow(distance,v){
+  const flex=Number($("paper").value);
+  let lo=0, hi=1;
+  for(let i=0;i<14;i++){
+    const t=(lo+hi)/2;
+    const [base,k,straight]=section(t,v,flex);
+    const chord=k<.0001 ? 1 : Math.sin(k*.5)/(k*.5);
+    const x=straight*Math.cos(base)+(1-straight)*chord*Math.cos(base+k*.5);
+    if(x>1-2*distance) lo=t;
+    else hi=t;
+  }
+  return (lo+hi)/2;
+}
 function draw(){
+  const flex=v3()?Number($("paper").value):0;
+  gl.uniform1f(uf,flex);
+  if(flex && progress){
+    for(let i=0;i<=ny;i++) rows.set(section(progress,i/ny,flex),i*3);
+    gl.uniform3fv(ur,rows);
+  }
+  if(third){
+    const stack=(current+dir*progress)/(books.length-1);
+    book.style.setProperty("--left",(2+8*stack)+"px");
+    book.style.setProperty("--right",(10-8*stack)+"px");
+  }
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,books[current]);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,books[current+dir]||books[current]);
@@ -294,8 +355,9 @@ function toolsVisible(show){
 }
 if(demo){
   toolsVisible(true);
-  for(const id of ["mode","theme","speed","full"]){
+  for(const id of ["mode","theme","speed","full",...(third?["paper"]:[])]){
     $(id).onchange=()=>{
+      if(third) $("paper").disabled=!v3();
       document.body.classList.toggle("dark",$("theme").selectedIndex===2);
       toolsVisible(true);
       draw();
@@ -328,7 +390,8 @@ function progressAt(fraction,v){
   return (lo+hi)*.5;
 }
 function settle(end){
-  const from=progress, duration=Number($("speed").value)*Math.sqrt(Math.abs(end-from));
+  const from=progress, distance=Math.abs(end-from);
+  const duration=Number($("speed").value)*(v3() && distance>0 ? .18+.82*Math.sqrt(distance) : Math.sqrt(distance));
   if(demo){
     toolsVisible(false);
     document.body.classList.add("turning");
@@ -337,7 +400,9 @@ function settle(end){
   animating=true;
   function step(now){
     const t=duration ? Math.min(1,Math.max(0,(now-start)/duration)) : 1;
-    const ease=real()
+    const ease=v3()
+      ? (from===0 ? t*(.68+1.10*t-.78*t*t) : 1-(1-t)**1.55)
+      : real()
       ? (from===0 ? t*t*(3-2*t) : 1-(1-t)**2)
       : from===0 ? t*t*(3-2*t) : 1-(1-t)**3;
     progress=from+(end-from)*ease;
@@ -353,7 +418,7 @@ function settle(end){
 }
 function turn(d){
   if(animating || drag || !valid(d)) return;
-  dir=d;tilt=-.24;settle(1);
+  dir=d;tilt=v3() ? -.32 : -.24;settle(1);
 }
 $("prev").onclick=()=>turn(-1);
 $("next").onclick=()=>turn(1);
@@ -367,7 +432,9 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowRight") turn(1);
   if(e.key==="ArrowLeft") turn(-1);
 });
-canvas.onpointerdown=e=>{
+// Il telecomando può toccare anche il margine esterno al canvas.
+const surface=third ? stage : canvas;
+surface.onpointerdown=e=>{
   if(animating || drag || !e.isPrimary || e.button!==0) return;
   const r=book.getBoundingClientRect();
   const x=(e.clientX-r.left)/r.width;
@@ -377,7 +444,7 @@ canvas.onpointerdown=e=>{
   }
   dir=x>.5?1:-1;
   if(!valid(dir)){toolsVisible(true);return;}
-  canvas.setPointerCapture(e.pointerId);
+  surface.setPointerCapture(e.pointerId);
   drag={samples:[{at:e.timeStamp,dx:0}],id:e.pointerId,x:e.clientX,y:e.clientY,r,max:0,edge:demo || Math.abs(x-.5)>.20};
   tilt=.5-(e.clientY-r.top)/r.height;
 };
@@ -397,7 +464,8 @@ function move(e){
     drag.samples.push({at:e.timeStamp,dx});
   }
   progress=fraction;
-  if(real() && fraction>0 && fraction<1) progress=progressAt(fraction,v);
+  if(v3() && fraction>0 && fraction<1) progress=follow(fraction,v);
+  else if(real() && fraction>0 && fraction<1) progress=progressAt(fraction,v);
   else if((demo ? $("mode").value==="v1" : $("mode").selectedIndex===0) && fraction>0 && fraction<1){
     // Inverti la proiezione dell’arco alla quota del dito.
     let lo=0, hi=1;
@@ -411,12 +479,13 @@ function move(e){
   }
   draw();
 }
-canvas.onpointermove=move;
+surface.onpointermove=move;
 function release(e){
   if(!drag || drag.id!==e.pointerId) return;
   if(e.type==="pointerup") move(e);
   const tap=drag.max<6 && drag.edge;
-  if(real() && tap && Math.abs(tilt)<.06) tilt=-.21;
+  if(v3() && tap) tilt=Math.abs(tilt)<.18 ? -.32 : Math.sign(tilt)*.39;
+  else if(real() && tap && Math.abs(tilt)<.06) tilt=-.21;
   let complete=progress>.40;
   if(real() && !tap){
     const first=drag.samples[0], last=drag.samples.at(-1);
@@ -428,5 +497,14 @@ function release(e){
   drag=null;
   settle(e.type==="pointerup" && (tap || complete) ? 1 : 0);
 }
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
+surface.onpointerup=surface.onpointercancel=surface.onlostpointercapture=release;
+if(third){
+  // Alcuni dispositivi di accessibilità inviano solo click. Il normale
+  // click dopo pointerup arriva mentre settle è già in corso.
+  document.addEventListener("click",e=>{
+    if(e.target.closest("header,footer") || animating || drag) return;
+    const x=e.clientX/window.innerWidth;
+    if(x<.32 || x>.68) turn(x>.5 ? 1 : -1);
+  });
+}
 canvas.onwebglcontextrestored=()=>location.reload();

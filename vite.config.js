@@ -75,7 +75,7 @@ export default defineConfig({
         // LE PAGINE FUORI DALL'APP NON PASSANO DAL RIPIEGO: la privacy, che
         // e' una pagina a se', e, con l'app ospitata sul NAS, `/libri/`: le
         // cartelle dei libri (deploy/nas)
-        navigateFallbackDenylist: [/^\/carta(?:-v2)?\.html$/, /^\/privacy/, /^\/libri\//],
+        navigateFallbackDenylist: [/^\/carta(?:-v2|-v3)?\.html$/, /^\/privacy/, /^\/libri\//],
         runtimeCaching: [
           {
             // la rete prima (cambia col posto), la copia di prima senza rete
