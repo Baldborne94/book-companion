@@ -211,6 +211,55 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome: "telecomando sul tablet, profilo scorrimento EPUB, PDF e fumetto",
+    async fai({ browser }) {
+      const guasti = [];
+      async function apri(nome, buffer, tipo) {
+        const d = await dispositivo(browser, { misura: TABLET });
+        guasti.push(d.guasti);
+        const { p } = d;
+        await importa(p, nome, buffer, tipo);
+        await p.getByText(nome.split(".")[0], { exact: true }).first().tap();
+        await p.getByRole("button", { name: /Apri il libro|Comincia/ }).first().tap();
+        return p;
+      }
+      const p = await apri("La nebbia.epub", await epub({ quanti: 240 }), "application/epub+zip");
+      await p.locator(".epub-container iframe").first().waitFor();
+      await aspetta(2000);
+      await p.touchscreen.tap(450,750);
+      await p.getByRole("button",{name:"Il tuo modo di leggere"}).tap({ timeout:5000 });
+      await p.getByLabel("Profilo", {exact:true}).selectOption("scorrimento", { timeout:5000 });
+      await aspetta(1400);
+      await p.keyboard.press("Escape");
+      const y = () => p.locator(".epub-container").evaluate(el=>el.scrollTop);
+      const prima = await y();
+      await p.touchscreen.tap(890,750);
+      await finche(async()=>await y() > prima + 200, 4000, "il bordo destro non scorre il testo");
+      await aspetta(900);
+      await p.mouse.click(10,750);
+      await finche(async()=>await y() < prima + 100,4000,"il clic sinistro non risale");
+      const doc = await apri("Prova dei tempi.pdf", pdf(), "application/pdf");
+      await finche(() => testoAvviso(doc, /Pagina 1 della prova/), 20000, "PDF non pronto");
+      await doc.touchscreen.tap(890,750);
+      await finche(() => testoAvviso(doc, /Pagina 2 della prova/), 8000, "PDF non avanza di una pagina");
+      const touch = await doc.context().newCDPSession(doc);
+      for (const x of [180,280,400,550,720]) {
+        await touch.send("Input.dispatchTouchEvent",{type:x === 180 ? "touchStart" : "touchMove", touchPoints:[{x,y:750}]});
+      }
+      await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+      await finche(() => testoAvviso(doc, /Pagina 1 della prova/), 8000, "il trascinamento non torna alla prima pagina");
+      const c = await apri("Tavole.cbz", await fumetto(), "application/zip");
+      const tavola = n => c.locator('img[alt="pagina 0'+n+'.png"]:not([data-dopo]):not([data-via])').first().waitFor({timeout:8000});
+      await tavola(1);
+      await c.touchscreen.tap(890,750);
+      await aspetta(750);
+      await tavola(2);
+      await c.mouse.click(10,750);
+      await tavola(1);
+      return {guasti:guasti.flat()};
+    },
+  },
+  {
     nome: "storico e diario: ritorno al PDF, aspetto persistente e mesi Kindle",
     async fai({ browser }) {
       const { p, guasti } = await dispositivo(browser, { misura: TABLET });

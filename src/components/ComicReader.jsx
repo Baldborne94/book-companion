@@ -1,3 +1,5 @@
+import ProfiliLettura from "./ProfiliLettura.jsx";
+import { caricaProfilo, salvaProfilo, direzioneBordo, scorriSchermo, archivioTavole, profiloTavole } from "../lib/profiliLettura.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, MusicaInBarra } from "./TastoBarra.jsx";
@@ -9,7 +11,6 @@ import { getCfi, setCfi, getMarks, cambiaSegnalibri, aggiungi, togli } from "../
 import { segnaPerKoreader } from "../lib/kosync.js";
 import { setProgress, setStatus } from "../lib/library.js";
 import { vocePerVoltata, segnaVoltata } from "../lib/voltate.js";
-import { loadReaderSettings, saveReaderSettings } from "../lib/readerSettings.js";
 import { aggiornaPasso, leggiPasso, scriviPasso, passoDi, tempoResta, fraseResta, PASSO_INIZIALE, AVANZO_MAX } from "../lib/resta.js";
 import { apriFumetto, misuraBordi } from "../lib/archivioFumetto.js";
 import {
@@ -159,7 +160,12 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
   const attesaBarre = useRef(null);
   const primoGiro = useRef(true);
 
-  const [settings, setSettings] = useState(() => loadReaderSettings(Math.min(window.innerWidth, window.innerHeight)));
+  const tipoProfilo = book.tipo === "manga" || versoDiPartenza(book) === "rtl" ? "manga" : "fumetto";
+  const preferenzeTavole = archivioTavole(tipoProfilo);
+  const [adatta, setAdatta] = useState(() => leggiAdatta(preferenzeTavole));
+  const profilo = profiloTavole(tipoProfilo, adatta);
+  const lato = Math.min(window.innerWidth, window.innerHeight);
+  const [settings, setSettings] = useState(() => caricaProfilo(profilo, lato));
   const [status, setStatusUi] = useState("loading");
   const [perche, setPerche] = useState("");
   const [apertura, setApertura] = useState(0);
@@ -196,7 +202,6 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
   const misuraVoltata = useRef(null);
   const [uscente, setUscente] = useState(null);
   const [verso, setVerso] = useState(() => leggiVerso(book.id, versoDiPartenza(book)));
-  const [adatta, setAdatta] = useState(() => leggiAdatta());
   // I BORDI DELLA SCANSIONE (`lib/fumetto.js`): misurati una volta per
   // libro alla prima apertura, sotto la candela, e poi letti dal
   // dispositivo. `null` = non ancora misurati.
@@ -225,7 +230,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
   const nastro = adatta === "nastro";
   // LA DOPPIA PAGINA (vedi `coppie` in lib/fumetto.js) vale solo a pagina
   // intera: nel nastro le pagine stanno una sotto l'altra
-  const doppia = intera && pages > 1 && doppiaAccesa(leggiDoppia(orientamento(riquadro)), riquadro);
+  const doppia = intera && pages > 1 && doppiaAccesa(leggiDoppia(orientamento(riquadro), preferenzeTavole), riquadro);
   const opzioni = { larghe, sposta };
   const mostrate = doppia ? coppiaDi(page, pages, opzioni) : [page];
   const chiaveMostrate = mostrate.join(",");
@@ -348,7 +353,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
   // freccia): la pagina segue lo scorrimento
   const scorri = (dir) => {
     const b = boxRef.current;
-    if (b) b.scrollBy({ top: dir * b.clientHeight * 0.9, behavior: "smooth" });
+    scorriSchermo(b, dir);
   };
   const avanti = useCallback(() => {
     const l = live.current;
@@ -717,6 +722,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
 
   useEffect(() => {
     const onKey = (e) => {
+      if (e.key !== "Escape" && e.target?.closest?.("select, input, textarea")) return;
       if (e.key === "Escape") (panel ? setPanel(null) : handleClose());
       // le frecce seguono lo SCHERMO: in un manga la freccia a sinistra
       // porta alla pagina dopo, che sta a sinistra
@@ -768,7 +774,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
   function updateSettings(patch) {
     const next = { ...settings, ...patch };
     setSettings(next);
-    saveReaderSettings(next);
+    salvaProfilo(profilo, next);
   }
 
   function cambiaVerso() {
@@ -781,7 +787,8 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
   function cambiaAdatta() {
     const v = intera ? "nastro" : "intera";
     setAdatta(v);
-    scriviAdatta(v);
+    scriviAdatta(v, preferenzeTavole);
+    setSettings(caricaProfilo(profiloTavole(tipoProfilo, v), lato));
     applica({ s: 1, x: 0, y: 0 });
     // entrando nel nastro si parte dalla pagina che si guardava
     daScorrere.current = null;
@@ -858,7 +865,19 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
     }
   };
 
+  const ultimoPuntatore = useRef(-Infinity);
+  function bordoTavola(x) {
+    if (panel || status !== "ready" || st.current.s > 1.01) return false;
+    const dir = direzioneBordo(x, window.innerWidth, { rtl: verso === "rtl", verticale: nastro });
+    if (!dir) return false;
+    clearTimeout(attesaBarre.current);
+    ultimoTocco.current = null;
+    (dir > 0 ? avanti : indietroDiUna)();
+    return true;
+  }
+
   const su = (e) => {
+    ultimoPuntatore.current = performance.now();
     if (!dita.current.has(e.pointerId)) return;
     dita.current.delete(e.pointerId);
     const p = partenza.current;
@@ -900,6 +919,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
     }
     // da vicino il tocco non volta: si sta guardando
     if (st.current.s > 1.01) return;
+    if (bordoTavola(e.clientX)) return;
     const rel = e.pointerType === "mouse" ? null : e.clientX / (window.innerWidth || 1);
     const cosa = tocco(rel, verso, { nastro });
     // LA VOLTATA E' SUBITO, LE BARRE ASPETTANO UN SOFFIO. Il doppio tocco
@@ -928,6 +948,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
   // Riprodotto sull'app intera con la sequenza di Chrome Android: ogni
   // trascinata, 720 px all'indietro.
   const annulla = (e) => {
+    ultimoPuntatore.current = performance.now();
     dita.current.delete(e.pointerId);
     pizzico.current = null;
     partenza.current = null;
@@ -1027,7 +1048,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
   }, [uscente]);
 
   function cambiaDoppia() {
-    scriviDoppia(orientamento(riquadro), doppia ? "no" : "si");
+    scriviDoppia(orientamento(riquadro), doppia ? "no" : "si", preferenzeTavole);
     setSceltaDoppia((n) => n + 1);
     applica({ s: 1, x: 0, y: 0 });
   }
@@ -1053,6 +1074,9 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
     >
       <div
         ref={boxRef}
+        onClick={(e) => {
+          if (performance.now() - ultimoPuntatore.current > 400 && !e.target.closest("button, input, a")) bordoTavola(e.clientX);
+        }}
         onPointerDown={giu}
         onPointerMove={muovi}
         onPointerUp={su}
@@ -1464,6 +1488,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
             right: 10,
             top: altezzaBarra + px(6),
             zIndex: 30,
+            maxHeight: "calc(100dvh - "+(altezzaBarra + 28)+"px)", overflowY:"auto", boxSizing:"border-box",
             width: `min(92%, ${px(260)}px)`,
             padding: 16,
             borderRadius: R.medio,
@@ -1473,6 +1498,7 @@ export default function ComicReader({ book, startCfi, music, onMusicToggle, onMu
             animation: "bc-fade-in 0.2s ease-out",
           }}
         >
+          <ProfiliLettura id={profilo} />
           <div style={{ fontSize: F.nota, color: C.muted, marginBottom: 4 }}>Luminosità</div>
           <input
             type="range"
