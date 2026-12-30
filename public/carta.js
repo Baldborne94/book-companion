@@ -45,6 +45,7 @@ if (!gl) {
   $("book").style.color = "#35271d";
   throw Error("WebGL 2 non disponibile");
 }
+const anisotropy=third && gl.getExtension("EXT_texture_filter_anisotropic");
 const W = 1152, H = 1344;
 function spread(i) {
   const paper = document.createElement("canvas");
@@ -88,6 +89,8 @@ function spread(i) {
   gl.bindTexture(gl.TEXTURE_2D,texture);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paper);
   if(third) gl.generateMipmap(gl.TEXTURE_2D);
+  if(anisotropy) gl.texParameterf(gl.TEXTURE_2D,anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,
+    Math.min(4,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,third ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -206,7 +209,11 @@ void main(){
   if(layer==1){
     float u=.5*dir*st.x;
     bool front=angle<pi*.5;
-    c=carta(front ? texture(prima,vec2(.5+u,st.y)).rgb : texture(dopo,vec2(.5-u,st.y)).rgb);
+    // Derivate continue anche dove fronte e retro condividono un pixel.
+    vec2 recto=vec2(.5+u,st.y), verso=vec2(.5-u,st.y);
+    vec2 dx=dFdx(recto), dy=dFdy(recto);
+    c=carta(front ? textureGrad(prima,recto,dx,dy).rgb
+                  : textureGrad(dopo,verso,dx*vec2(-1.,1.),dy*vec2(-1.,1.)).rgb);
     float curva=sin(angle);
     float luce=1.-.26*curva+.13*sin(2.*angle)*dir+.10*lift;
     if(curved){
@@ -216,11 +223,14 @@ void main(){
     }
     if(flex>0.){
       // Riduci il contrasto dove le righe diventano quasi di taglio.
-      float edge=1.-smoothstep(.0,.24,abs(cos(angle)));
+      float edge=1.-smoothstep(.035,.31,abs(cos(angle)));
+      float roll=sin(angle);
+      luce=1.-.145*roll*roll+.048*dir*sin(2.*angle)+.024*lift;
+      if(theme!=2) luce=min(luce,1.012);
       c=mix(c,carta(vec3(.985,.965,.92)),.78*edge);
       float rim=smoothstep(.988,1.,st.x)*sin(pi*t);
       float sheen=exp(-19.*pow(abs(angle-1.28),2.))*sin(pi*t);
-      c+=(theme==2 ? .11 : .04)*(rim+.36*sheen);
+      c+=(theme==2 ? .11 : .012)*(rim+.36*sheen);
     }
     c*=luce*mix(dorso(st.x),1.,smoothstep(0.,.16,lift));
   } else {
@@ -290,11 +300,11 @@ const valid=d=>current+d>=0 && current+d<books.length;
 // sparisce a tutte le altezze, anche quando si afferra un angolo.
 function section(t,v,flex){
   const grip=Math.max(-1,Math.min(1,tilt*2));
-  const bow=(.5-v)*grip*(.55+.45*flex)+.18*flex*Math.sin(Math.PI*v);
+  const bow=(.5-v)*grip*(.48+.32*flex)+.10*flex*Math.sin(Math.PI*v);
   const phase=t+bow*t*(1-t)*.94;
   const middle=Math.PI*phase;
-  const k=(1.04+1.53*flex)*Math.sin(middle)*(1-.19*bow);
-  const straight=.77*Math.max(0,1-2.6*phase)**3;
+  const k=(.93+1.22*flex)*Math.sin(middle)*(1-.12*bow);
+  const straight=.58*Math.max(0,1-2.2*phase)**3;
   return [middle-k*.5,k,straight];
 }
 function follow(distance,v){
@@ -389,6 +399,7 @@ function progressAt(fraction,v){
   }
   return (lo+hi)*.5;
 }
+let automaticTurns=0;
 function settle(end){
   const from=progress, distance=Math.abs(end-from);
   const duration=Number($("speed").value)*(v3() && distance>0 ? .18+.82*Math.sqrt(distance) : Math.sqrt(distance));
@@ -396,12 +407,20 @@ function settle(end){
     toolsVisible(false);
     document.body.classList.add("turning");
   }
-  const start=performance.now();
+  const auto=v3() && from===0 && end===1;
+  const startTilt=tilt;
+  const variation=auto ? .022*Math.sin(++automaticTurns*2.4) : 0;
+  let start=auto ? undefined : performance.now();
   animating=true;
   function step(now){
+    start ??= now;
     const t=duration ? Math.min(1,Math.max(0,(now-start)/duration)) : 1;
+    if(auto){
+      // Prima si alza il lembo, poi la torsione si scarica verso il dorso.
+      tilt=(startTilt+variation)*(1.24-.66*t);
+    }
     const ease=v3()
-      ? (from===0 ? t*(.68+1.10*t-.78*t*t) : 1-(1-t)**1.55)
+      ? (from===0 ? t*(.95+.65*t-.60*t*t) : 1-(1-t)**1.72)
       : real()
       ? (from===0 ? t*t*(3-2*t) : 1-(1-t)**2)
       : from===0 ? t*t*(3-2*t) : 1-(1-t)**3;

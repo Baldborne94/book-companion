@@ -1,8 +1,8 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
-### Fase C · Carta V3
+### Fase C · Carta V3.1
 
-- /carta-v3.html con gesto e clic laterale, tre consistenze e confronto a pagina ferma. V2 su /carta-v2.html. Da provare col telecomando reale prima di integrare nel reader.
+- /carta-v3.html con gesto e clic laterale, tre consistenze e confronto a pagina ferma. V2 su /carta-v2.html. V3.1 riduce torsione e riflessi e varia il sollevamento automatico. Confrontare sul tablet prima di integrare nel reader.
 
 ### Fase C · confronto Carta V2
 
