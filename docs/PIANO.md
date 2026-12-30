@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase G · Carta V6
+
+- /carta-v6.html confronta V6 e V5. Nitidezza in movimento, curvatura a riposo, dorso, ondulazione, grana e fruscio facoltativo con volume. Verificare su tablet prima di integrare nel reader.
+
 ### Fase F · Carta V5
 
 - /carta-v5.html con confronto V4, quattro consistenze inclusa Carta pregiata, piega cilindrica, ombre e posa progressiva. Prima dell’integrazione provare dito e telecomando sul tablet.

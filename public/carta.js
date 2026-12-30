@@ -2,6 +2,8 @@ import { carte, sezione, avanzamento } from "./carta-fisica.js";
 
 import { fogli, cilindro, bordo, presaDito, assestamento, mano } from "./carta-cilindro.js";
 
+import { creaFruscio } from "./carta-audio.js";
+
 // Banco di lettura indipendente. Le quattro aperture sono preparate una volta.
 const pages = [
   ["La prima volta che il mare bussò alla porta, Elia stava aggiustando la lancetta dei minuti. Tre colpi precisi, una pausa, altri due. Era il segnale con cui suo padre, tornando dalla pesca, chiedeva di accendere il lume.",
@@ -38,8 +40,11 @@ const pages = [
 ];
 
 const $ = id => document.getElementById(id);
-const fifth = document.documentElement.dataset.prova==="5";
-const v5 = () => fifth && $("mode").value==="v5";
+const sixth = document.documentElement.dataset.prova==="6";
+const v6 = () => sixth && $("mode").value==="v6";
+const fruscio = sixth ? creaFruscio($("fruscio"),$("volume")) : null;
+const fifth = sixth || document.documentElement.dataset.prova==="5";
+const v5 = () => v6() || fifth && $("mode").value==="v5";
 const fourth = fifth || document.documentElement.dataset.prova==="4";
 const v4 = () => v5() || fourth && $("mode").value==="v4";
 const vecchieCarte = { "1":carte.romanzo, "0.62":carte.classica, "0.20":carte.pergamena };
@@ -118,7 +123,7 @@ function shader(type,source){
 const uniforms = `
 uniform float t, dir, tilt;
 uniform highp int layer, theme;
-uniform bool curved, quarta, quinta;
+uniform bool curved, quarta, quinta, sesta;
 uniform float residuo;
 uniform float flex;
 const float pi=3.14159265;
@@ -205,6 +210,24 @@ void main(){
     p=mat2(cos(r),sin(r),-sin(r),cos(r))*p*(1.-.08*t);
     p.x-=dir*2.15*t;
   }
+  if(sesta){
+    // I due fogli a riposo risalgono ai lati della cucitura. Lo stesso
+    // profilo viene applicato alla pagina mobile in apertura e in posa.
+    float u=layer==1 ? uv.x : abs(p.x);
+    float d=u*11.;
+    float riposo=layer==1 ? 1.-smoothstep(.0,.32,lift) : 1.;
+    float rilievo=riposo*(.048*d*exp(1.-d)-.024*exp(-2.*d));
+    p.y+=rilievo*p.y*.32;
+    if(layer==1){
+      float fase=pi*uv.x;
+      float vibrazione=sin(2.*pi*uv.y+fase-5.*t);
+      float amp=.009*flex*sin(pi*t)*sin(fase);
+      lift+=amp*vibrazione;
+      p.y+=amp*.36*vibrazione;
+      angle+=amp*pi*cos(2.*pi*uv.y+fase-5.*t)*cos(angle);
+      lift+=rilievo*.08;
+    }
+  }
   gl_Position=vec4(p.x/1.10,-p.y/1.16,layer==1 ? -lift : layer==2 ? 0. : .6,1.);
 }`);
 shader(gl.FRAGMENT_SHADER,uniforms+`
@@ -223,6 +246,10 @@ vec3 carta(vec3 c){
   return c;
 }
 float dorso(float x){
+  if(sesta){
+    float d=abs(x);
+    return 1.-.26*exp(-d*170.)-.13*exp(-d*31.)+.022*exp(-abs(d-.11)*24.);
+  }
   if(curved){
     float d=abs(x);
     return 1.-.17*exp(-d*105.)-.115*exp(-d*23.)+.025*exp(-abs(d-.07)*31.);
@@ -238,6 +265,13 @@ void main(){
     // Derivate continue anche dove fronte e retro condividono un pixel.
     vec2 recto=vec2(.5+u,st.y), verso=vec2(.5-u,st.y);
     vec2 dx=dFdx(recto), dy=dFdy(recto);
+    if(sesta){
+      // Usa un livello più dettagliato della texture sul piano leggibile.
+      // Al profilo mantieni il filtro antialias per le lettere di taglio.
+      float scala=mix(1.,.69,smoothstep(.08,.52,abs(cos(angle))));
+      dx*=scala;
+      dy*=scala;
+    }
     c=carta(front ? textureGrad(prima,recto,dx,dy).rgb
                   : textureGrad(dopo,verso,dx*vec2(-1.,1.),dy*vec2(-1.,1.)).rgb);
     float curva=sin(angle);
@@ -248,7 +282,14 @@ void main(){
       luce+=.08*exp(-32.*pow(abs(angle-1.08),2.))*sin(pi*t);
     }
     if(quinta){
-      float taglio=1.-smoothstep(.10,.48,abs(cos(angle)));
+      float taglio=sesta ? 1.-smoothstep(.025,.19,abs(cos(angle))) :
+                          1.-smoothstep(.10,.48,abs(cos(angle)));
+      if(sesta){
+        // Rafforza i bordi dell'inchiostro senza bruciare la carta.
+        float l=dot(c,vec3(.30,.59,.11));
+        float tratto=smoothstep(.15,.43,l)*(1.-smoothstep(.55,.89,l));
+        c+=.13*tratto*(l-.55)*smoothstep(.16,.42,abs(cos(angle)))*sin(pi*t);
+      }
       float bordo=smoothstep(.994-.003*(1.-flex),1.,st.x)*sin(pi*t);
       float curvaLocale=sin(angle);
       luce=1.-.16*curvaLocale*curvaLocale+.041*dir*sin(2.*angle)-.023*lift;
@@ -319,9 +360,16 @@ void main(){
     }
   }
   if(curved){
-    vec2 fibre=floor(st*vec2(2304.,1344.));
+    vec2 coord=sesta ? (layer==1 ? vec2(st.x*.5,st.y) : vec2(abs(st.x-.5),st.y)) : st;
+    vec2 fibre=floor(coord*vec2(2304.,1344.));
     float grain=fract(52.982*fract(dot(fibre,vec2(.06711,.005837))));
-    c+=(grain-.5)*(theme==2?.009:.019);
+    if(sesta){
+      // Grana solidale al foglio, attenuata sull'inchiostro.
+      vec2 fibra=floor(coord*vec2(940.,1160.));
+      float grana=fract(52.982*fract(dot(fibra,vec2(.06711,.005837))));
+      float fondo=theme==2 ? 1.-smoothstep(.18,.44,c.g) : smoothstep(.47,.80,c.g);
+      c+=((grain-.5)*.021+(grana-.5)*.020)*fondo*(theme==2?.45:1.);
+    } else c+=(grain-.5)*(theme==2?.009:.019);
   }
   color=vec4(c,1.);
 }`);
@@ -330,6 +378,7 @@ if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInf
 gl.useProgram(program);
 gl.enable(gl.DEPTH_TEST);
 const loc=name=>gl.getUniformLocation(program,name);
+const u6=loc("sesta");
 const uq=loc("quarta"), u5=loc("quinta"), uriposo=loc("residuo");
 let residuo=0;
 const uf=loc("flex"), ur=loc("rows[0]"), rows=new Float32Array(33*4);
@@ -386,6 +435,7 @@ function follow(distance,v){
 }
 function draw(){
   const flex=v3()?Number($("paper").value):0;
+  gl.uniform1i(u6,v6()?1:0);
   gl.uniform1i(uq,v4()?1:0);
   gl.uniform1i(u5,v5()?1:0);
   gl.uniform1f(uriposo,residuo);
@@ -438,7 +488,10 @@ if(demo){
   let pregiata=false;
   for(const id of ["mode","theme","speed","full",...(third?["paper"]:[])]){
     $(id).onchange=()=>{
-      if(fifth && id==="mode"){
+      if(sixth && id==="mode"){
+        $("fruscio").hidden=$("volume").hidden=!v6();
+      }
+      if(fifth && !sixth && id==="mode"){
         const paper=$("paper");
         if(!v5()){
           pregiata=paper.value==="0.82";
@@ -489,6 +542,7 @@ function settle(end, slancio=0){
     document.body.classList.add("turning");
   }
   const auto=v3() && from===0 && end===1;
+  if(auto && v6()) fruscio.inizia();
   const startTilt=tilt;
   const variation=auto ? .022*Math.sin(++automaticTurns*2.4) : 0;
   let start=auto ? undefined : performance.now();
@@ -517,6 +571,7 @@ function settle(end, slancio=0){
       const quota=.5-startTilt*(1-.64*t);
       progress=follow(mano(carta,t),quota);
     }
+    if(v6()) fruscio.segui(progress,end===1,Number($("paper").value));
     if(t<1) requestAnimationFrame(step);
     else {
       if(end) current+=dir;
@@ -539,7 +594,7 @@ $("full").onclick=async()=>{
 };
 document.addEventListener("fullscreenchange",()=> $("full").setAttribute("aria-label",document.fullscreenElement?"Esci da schermo intero":"Schermo intero"));
 document.addEventListener("keydown",e=>{
-  if(e.target.tagName==="SELECT") return;
+  if(e.target.tagName==="SELECT" || e.target.tagName==="INPUT") return;
   if(e.key==="ArrowRight") turn(1);
   if(e.key==="ArrowLeft") turn(-1);
 });
@@ -555,6 +610,7 @@ surface.onpointerdown=e=>{
   }
   dir=x>.5?1:-1;
   if(!valid(dir)){toolsVisible(true);return;}
+  if(v6()) fruscio.inizia();
   surface.setPointerCapture(e.pointerId);
   drag={samples:[{at:e.timeStamp,dx:0}],id:e.pointerId,x:e.clientX,y:e.clientY,r,max:0,edge:demo || Math.abs(x-.5)>.20};
   tilt=.5-(e.clientY-r.top)/r.height;
@@ -589,6 +645,7 @@ function move(e){
     }
     progress=(lo+hi)/2;
   }
+  if(v6()) fruscio.segui(progress,false,Number($("paper").value));
   draw();
 }
 surface.onpointermove=move;

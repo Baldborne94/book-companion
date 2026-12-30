@@ -9,7 +9,7 @@ import { join, extname } from "node:path";
 // Kingdom). Su Vercel e con `vite preview` il tipo era giusto, e nessuno se ne
 // accorgeva. Le estensioni qui sotto sono quelle che `mime.types` di nginx
 // mappa; la build cade se ne esce un'altra.
-const TIPI_DI_NGINX = new Set(["css", "html", "jpg", "js", "json", "png", "svg", "txt", "wasm", "woff2", "zip"]);
+const TIPI_DI_NGINX = new Set(["css", "html", "jpg", "js", "json", "mp3", "png", "svg", "txt", "wasm", "woff2", "zip"]);
 
 function fileDi(dir) {
   return readdirSync(dir).flatMap((n) => {

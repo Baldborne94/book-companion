@@ -64,7 +64,7 @@ export default defineConfig({
         // nemmeno nella build c'e' piu': scende da GitHub
         // (`lib/fonteDizionari.js`), cosi' ogni deployment non porta 32 MB.
         // il wasm e' quello di unrar, 200 KB: precacharlo vuol dire aprire un CBR anche senza rete
-        globPatterns: ["**/*.{js,mjs,css,html,svg,png,wasm,woff2}", "sala/*.jpg"],
+        globPatterns: ["**/*.{js,mjs,css,html,svg,png,wasm,woff2}", "sala/*.jpg", "carta-fruscio.mp3"],
         // config.js lo riscrive il NAS all'avvio: dalla precache uscirebbe
         // quello vuoto della build, e l'app sul NAS non vedrebbe il suo Supabase
         globIgnores: ["config.js"],
@@ -75,7 +75,7 @@ export default defineConfig({
         // LE PAGINE FUORI DALL'APP NON PASSANO DAL RIPIEGO: la privacy, che
         // e' una pagina a se', e, con l'app ospitata sul NAS, `/libri/`: le
         // cartelle dei libri (deploy/nas)
-        navigateFallbackDenylist: [/^\/carta(?:-v2|-v3|-v4|-v5)?\.html$/, /^\/privacy/, /^\/libri\//],
+        navigateFallbackDenylist: [/^\/carta(?:-v2|-v3|-v4|-v5|-v6)?\.html$/, /^\/privacy/, /^\/libri\//],
         runtimeCaching: [
           {
             // la rete prima (cambia col posto), la copia di prima senza rete
