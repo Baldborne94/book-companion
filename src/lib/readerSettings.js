@@ -87,7 +87,7 @@ export function deviceDefaults(shortSide) {
     paragrafi: "rientro",
     // solo per i PDF: toglie i margini bianchi della carta
     ritaglia: true,
-    // COME VOLTA LA PAGINA, e sono TRE, non due (chiesto dal lettore:
+    // COME VOLTA LA PAGINA, ora anche Carta realistica (chiesto dal lettore:
     // «l'animazione e' un po' scattosa, non si puo' rendere piu' fluida e
     // meno pesante?»). La spazzata e' bella e costa: misurata col
     // processore strozzato sei volte, una voltata blocca il filo
@@ -120,6 +120,10 @@ export function deviceDefaults(shortSide) {
     // sospende il rendering nel suo callback, quindi quel metodo misurava
     // in parte se stesso. Sono i fotogrammi presentati a valere.
     svolta: "dissolvenza",
+    cartaTipo: "0.62",
+    cartaDurata: 620,
+    cartaSuono: false,
+    cartaVolume: 35,
     // IL DIZIONARIO DELL'APP SI PUO' SPEGNERE (chiesto dal lettore: «metti
     // un'opzione nel reader dove posso scegliere se attivare il mio
     // dizionario o meno, un po' come succede per l'animazione della
@@ -134,7 +138,7 @@ export function deviceDefaults(shortSide) {
   };
 }
 
-const MODI = ["spazzata", "dissolvenza", "nessuna"];
+const MODI = ["carta", "spazzata", "dissolvenza", "nessuna"];
 
 // LA SVOLTA ERA UN SÌ/NO E ADESSO SONO TRE MODI. Chi aveva già scelto se
 // la ritrova scritta come un booleano — nelle preferenze qui e nel cloud,

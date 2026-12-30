@@ -2,6 +2,7 @@
 // senza rallentare la registrazione o farla ripartire a ogni movimento.
 export function creaFruscio(tasto, volume) {
   let ctx, gain, campione, pronto, acceso=false, presa=false, posa=false;
+  let versione=0;
   function livello() {
     if(gain) gain.gain.setTargetAtTime(acceso ? Number(volume.value)/100 : 0, ctx.currentTime, .008);
   }
@@ -11,14 +12,19 @@ export function creaFruscio(tasto, volume) {
     volume.disabled=!acceso;
     livello();
   }
-  try { volume.value=localStorage.getItem("bc_carta_volume") ?? "35"; } catch { /* privato */ }
-  volume.oninput=()=>{
-    livello();
-    try { localStorage.setItem("bc_carta_volume",volume.value); } catch { /* privato */ }
-  };
-  tasto.onclick=async()=>{
-    if(acceso){ acceso=false; aggiorna(); return; }
-    tasto.disabled=true;
+  if(tasto){
+    try { volume.value=localStorage.getItem("bc_carta_volume") ?? "35"; } catch { /* privato */ }
+    volume.oninput=()=>{
+      livello();
+      try { localStorage.setItem("bc_carta_volume",volume.value); } catch { /* privato */ }
+    };
+    tasto.onclick=()=>imposta(!acceso,volume.value);
+  }
+  async function imposta(attiva,valore){
+    const richiesta=++versione;
+    if(!tasto) volume={value:valore};
+    if(!attiva || acceso){ acceso=attiva; if(tasto) aggiorna(); else livello(); return; }
+    if(tasto) tasto.disabled=true;
     try {
       if(!ctx){
         ctx=new AudioContext();
@@ -31,14 +37,16 @@ export function creaFruscio(tasto, volume) {
         return r.arrayBuffer();
       }).then(b=>ctx.decodeAudioData(b));
       campione=await pronto;
+      if(richiesta!==versione)return;
       acceso=true;
-      aggiorna();
+      if(tasto) aggiorna(); else livello();
     } catch {
       pronto=null;
       acceso=false;
+      if(!tasto) return;
       aggiorna();
       tasto.textContent="Audio non disponibile · riprova";
-    } finally { tasto.disabled=false; }
+    } finally { if(tasto) tasto.disabled=false; }
   };
   function suona(offset, durata, rate) {
     if(!acceso || !campione || !Number(volume.value)) return;
@@ -55,9 +63,11 @@ export function creaFruscio(tasto, volume) {
     s.start(ora,offset,durata);
   }
   return {
+    imposta,
+    chiudi(){versione++;ctx?.close().catch(()=>{});},
     inizia(){
       presa=posa=false;
-      if(acceso && ctx.state==="suspended") ctx.resume().catch(()=>{});
+      if(ctx?.state==="suspended") ctx.resume().catch(()=>{});
     },
     segui(t,confermata,flex){
       if(!presa && t>.045){ presa=true; suona(.07,.26,.88+.22*flex); }
