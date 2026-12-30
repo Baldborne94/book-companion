@@ -1,3 +1,5 @@
+import { carte, sezione, avanzamento } from "./carta-fisica.js";
+
 // Banco di lettura indipendente. Le quattro aperture sono preparate una volta.
 const pages = [
   ["La prima volta che il mare bussò alla porta, Elia stava aggiustando la lancetta dei minuti. Tre colpi precisi, una pausa, altri due. Era il segnale con cui suo padre, tornando dalla pesca, chiedeva di accendere il lume.",
@@ -34,8 +36,11 @@ const pages = [
 ];
 
 const $ = id => document.getElementById(id);
-const third = document.documentElement.dataset.prova==="3";
-const v3 = () => third && $("mode").value==="v3";
+const fourth = document.documentElement.dataset.prova==="4";
+const v4 = () => fourth && $("mode").value==="v4";
+const materiale = () => [carte.romanzo,carte.classica,carte.pergamena][$("paper").selectedIndex];
+const third = fourth || document.documentElement.dataset.prova==="3";
+const v3 = () => v4() || third && $("mode").value==="v3";
 const demo = third || document.documentElement.dataset.prova==="2";
 const real = () => v3() || demo && $("mode").value==="v2";
 const canvas = document.querySelector("canvas");
@@ -108,7 +113,7 @@ function shader(type,source){
 const uniforms = `
 uniform float t, dir, tilt;
 uniform highp int layer, theme;
-uniform bool curved;
+uniform bool curved, quarta;
 uniform float flex;
 const float pi=3.14159265;
 const float radius=.19;
@@ -127,6 +132,7 @@ uniform vec3 rows[33];
 out vec2 st;
 out float angle, lift;
 out vec3 shadowData;
+out float bordoLibero;
 
 // Ogni sezione mantiene la propria lunghezza. La differenza fra i raggi
 // alle due estremità del dorso fa partire la piega dall'angolo afferrato.
@@ -142,7 +148,7 @@ void main(){
   st=uv;
   vec2 p=uv*2.-1.;
   angle=0.; lift=0.;
-  shadowData=vec3(0.);
+  shadowData=vec3(0.); bordoLibero=0.;
   if(curved && (layer==1 || layer==0)){
     float corner=clamp(tilt*2.,-1.,1.);
     float bias=corner*(.5-uv.y);
@@ -158,13 +164,17 @@ void main(){
     float crest=straight+(1.-straight)*clamp((pi*.5-base)/max(.0001,k),0.,1.);
     vec2 high=bent(crest,base,k,straight);
     vec2 edge=bent(1.,base,k,straight);
+    bordoLibero=edge.x;
     shadowData=vec3(min(0.,edge.x),high.x,edge.y);
     if(layer==1){
       vec2 v=bent(uv.x,base,k,straight);
       lift=v.y;
       angle=base+k*max(0.,uv.x-straight)/(1.-straight);
       p.x=dir*v.x;
-      if(flex>0.) {
+      if(quarta) {
+        // Il lembo vicino al dito si solleva, il dorso resta fisso.
+        p.y+=lift*(.017*p.y+.028*corner*flex+.019*flex*sin(pi*uv.x));
+      } else if(flex>0.) {
         p.y+=lift*(.009*p.y+.018*corner+.012*flex*sin(pi*uv.x));
       } else p.y+=lift*(.011*p.y+.023*corner);
     }
@@ -187,6 +197,7 @@ uniform sampler2D prima, dopo;
 in vec2 st;
 in float angle, lift;
 in vec3 shadowData;
+in float bordoLibero;
 out vec4 color;
 vec3 carta(vec3 c){
   if(theme==1) c*=vec3(1.,.907,.775);
@@ -221,7 +232,17 @@ void main(){
       luce=1.-.19*graz+.115*dir*sin(2.*angle)+.065*lift;
       luce+=.08*exp(-32.*pow(abs(angle-1.08),2.))*sin(pi*t);
     }
-    if(flex>0.){
+    if(quarta){
+      // Carta opaca. Limita la banda chiara e attenua le righe compresse
+      // sul profilo senza schiarire la pagina nel tema notte.
+      float taglio=1.-smoothstep(.06,.41,abs(cos(angle)));
+      float bordo=smoothstep(.993-.004*(1.-flex),1.,st.x)*sin(pi*t);
+      float piega=sin(angle);
+      luce=1.-.21*piega*piega+.038*dir*sin(2.*angle)-.028*lift;
+      c=mix(c,carta(vec3(.94,.91,.85)),.92*taglio);
+      if(theme==2) c+=vec3(.08,.071,.056)*bordo;
+      else luce-=.18*bordo;
+    } else if(flex>0.){
       // Riduci il contrasto dove le righe diventano quasi di taglio.
       float edge=1.-smoothstep(.035,.31,abs(cos(angle)));
       float roll=sin(angle);
@@ -243,7 +264,12 @@ void main(){
       float softness=.008+.215*h;
       float ambient=.23*exp(-d/softness);
       float contact=.29*(1.-h)*exp(-d/(.009+.052*h));
-      if(flex>0.){
+      if(quarta){
+        float dist=abs(dir*x-bordoLibero);
+        float penumbra=.007+.135*h;
+        ambient=(theme==2?.40:.22)*exp(-d/penumbra);
+        contact=.36*(1.-h)*exp(-dist/(.004+.052*h));
+      } else if(flex>0.){
         float penumbra=.006+.12*h;
         float contactEdge=abs(dir*x-shadowData.x);
         ambient=(theme==2?.39:.18)*exp(-d/penumbra);
@@ -271,6 +297,7 @@ if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInf
 gl.useProgram(program);
 gl.enable(gl.DEPTH_TEST);
 const loc=name=>gl.getUniformLocation(program,name);
+const uq=loc("quarta");
 const uf=loc("flex"), ur=loc("rows[0]"), rows=new Float32Array(33*3);
 const uc=loc("curved"), uth=loc("theme");
 const ut=loc("t"), ud=loc("dir"), ua=loc("tilt"), ul=loc("layer");
@@ -299,6 +326,7 @@ const valid=d=>current+d>=0 && current+d<books.length;
 // Il gesto e il disegno usano le stesse sezioni. A t=0 e t=1 la torsione
 // sparisce a tutte le altezze, anche quando si afferra un angolo.
 function section(t,v,flex){
+  if(v4()) return sezione(materiale(),t,v,tilt);
   const grip=Math.max(-1,Math.min(1,tilt*2));
   const bow=(.5-v)*grip*(.48+.32*flex)+.10*flex*Math.sin(Math.PI*v);
   const phase=t+bow*t*(1-t)*.94;
@@ -322,6 +350,7 @@ function follow(distance,v){
 }
 function draw(){
   const flex=v3()?Number($("paper").value):0;
+  gl.uniform1i(uq,v4()?1:0);
   gl.uniform1f(uf,flex);
   if(flex && progress){
     for(let i=0;i<=ny;i++) rows.set(section(progress,i/ny,flex),i*3);
@@ -400,9 +429,10 @@ function progressAt(fraction,v){
   return (lo+hi)*.5;
 }
 let automaticTurns=0;
-function settle(end){
+function settle(end, slancio=0){
   const from=progress, distance=Math.abs(end-from);
-  const duration=Number($("speed").value)*(v3() && distance>0 ? .18+.82*Math.sqrt(distance) : Math.sqrt(distance));
+  const carta=v4()?materiale():null;
+  const duration=(carta?.tempo ?? 1)*Number($("speed").value)*(v3() && distance>0 ? .18+.82*Math.sqrt(distance) : Math.sqrt(distance));
   if(demo){
     toolsVisible(false);
     document.body.classList.add("turning");
@@ -415,11 +445,14 @@ function settle(end){
   function step(now){
     start ??= now;
     const t=duration ? Math.min(1,Math.max(0,(now-start)/duration)) : 1;
-    if(auto){
+    if(carta){
+      const carico=auto ? (startTilt+variation)*(1+.22*Math.sin(Math.PI*t)) : startTilt;
+      tilt=carico*(1-t*t*(3-2*t));
+    } else if(auto){
       // Prima si alza il lembo, poi la torsione si scarica verso il dorso.
       tilt=(startTilt+variation)*(1.24-.66*t);
     }
-    const ease=v3()
+    const ease=carta ? avanzamento(carta,t,auto,slancio) : v3()
       ? (from===0 ? t*(.95+.65*t-.60*t*t) : 1-(1-t)**1.72)
       : real()
       ? (from===0 ? t*t*(3-2*t) : 1-(1-t)**2)
@@ -437,7 +470,7 @@ function settle(end){
 }
 function turn(d){
   if(animating || drag || !valid(d)) return;
-  dir=d;tilt=v3() ? -.32 : -.24;settle(1);
+  dir=d;tilt=v4() ? -.43 : v3() ? -.32 : -.24;settle(1);
 }
 $("prev").onclick=()=>turn(-1);
 $("next").onclick=()=>turn(1);
@@ -503,18 +536,20 @@ function release(e){
   if(!drag || drag.id!==e.pointerId) return;
   if(e.type==="pointerup") move(e);
   const tap=drag.max<6 && drag.edge;
-  if(v3() && tap) tilt=Math.abs(tilt)<.18 ? -.32 : Math.sign(tilt)*.39;
+  if(v4() && tap) tilt=tilt>.18 ? .43 : -.43;
+  else if(v3() && tap) tilt=Math.abs(tilt)<.18 ? -.32 : Math.sign(tilt)*.39;
   else if(real() && tap && Math.abs(tilt)<.06) tilt=-.21;
-  let complete=progress>.40;
+  let complete=progress>.40, slancio=0;
   if(real() && !tap){
     const first=drag.samples[0], last=drag.samples.at(-1);
     const speed=(last.dx-first.dx)/Math.max(16,last.at-first.at);
     const distance=drag.fraction || 0;
     complete=distance>.40 || (distance>.08 && speed>.62);
     if(speed<-.5 && distance<.62) complete=false;
+    slancio=(complete ? speed : -speed)*.65;
   }
   drag=null;
-  settle(e.type==="pointerup" && (tap || complete) ? 1 : 0);
+  settle(e.type==="pointerup" && (tap || complete) ? 1 : 0, slancio);
 }
 surface.onpointerup=surface.onpointercancel=surface.onlostpointercapture=release;
 if(third){

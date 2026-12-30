@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase E · Carta V4
+
+- /carta-v4.html confronta V4 e V3.1 a pagina ferma. Arco, torsione, durata e appoggio distinti per tre carte. Verificare su tablet trascinamento, rilascio e clic ai bordi prima di integrare nel reader.
+
 ### Fase D · Profili e telecomando
 
 - Implementati profili indipendenti EPUB, PDF, manga e fumetto anche verticali. Telecomando a clic configurabile sul dispositivo, con verso e passo verticale. Restano i gesti del dito. Da confermare con il telecomando fisico sul tablet.
