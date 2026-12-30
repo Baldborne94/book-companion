@@ -24,6 +24,37 @@ try {
     await tab.mouse.up();
   };
   const url = server.resolvedUrls.local[0];
+  await tab.goto(url+"carta-v3.html");
+  assert.equal(await tab.locator("#speed").inputValue(), "620");
+  assert.equal(await tab.locator("#mode").inputValue(), "v3");
+  const remote = x => tab.evaluate(clientX => {
+    const target = document.elementFromPoint(clientX, 450);
+    target.dispatchEvent(new MouseEvent("click", { clientX, clientY: 450, bubbles: true }));
+  }, x);
+  await remote(1502);
+  assert.ok(await tab.locator("body.turning").count());
+  await check(3);
+  await remote(1);
+  await check(1);
+  for (const paper of ["Romanzo", "Classica", "Pergamena"]) {
+    await touch(750, 440);
+    await tab.locator("#paper").selectOption({ label: paper });
+    await touch(1502, 440);
+    await check(3);
+    await tab.mouse.click(1, 450);
+    await check(1);
+  }
+  await drag(1390, 800, 1160);
+  await check(1);
+  await drag(1390, 800, 500);
+  await check(3);
+  await touch(750,440);
+  await tab.locator("#theme").selectOption({label:"Notte"});
+  await tab.locator("#mode").selectOption("v2");
+  assert.ok(await tab.locator("#paper").isDisabled());
+  await check(3);
+  await touch(140, 400);
+  await check(1);
   await tab.goto(url+"carta-v2.html");
   await tab.locator("#speed").selectOption("390");
   assert.ok(await tab.evaluate(() => document.querySelector("footer").getBoundingClientRect().bottom <= 902));
@@ -47,7 +78,7 @@ try {
   await tab.goto(url+"carta.html");
   await touch(1300, 490);
   await check(3);
-  console.log("Carta V2, confronto e pagina originale verificati");
+  console.log("Carta V3, clic singolo, consistenze, V2, confronto e pagina originale verificati");
 } finally {
   await browser?.close();
   await server.close();
