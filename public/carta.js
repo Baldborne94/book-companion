@@ -34,6 +34,8 @@ const pages = [
 ];
 
 const $ = id => document.getElementById(id);
+const demo = document.documentElement.dataset.prova==="2";
+const real = () => demo && $("mode").value==="v2";
 const canvas = document.querySelector("canvas");
 const gl = canvas.getContext("webgl2", {antialias:true, alpha:true});
 if (!gl) {
@@ -99,7 +101,8 @@ function shader(type,source){
 }
 const uniforms = `
 uniform float t, dir, tilt;
-uniform highp int layer;
+uniform highp int layer, theme;
+uniform bool curved;
 const float pi=3.14159265;
 const float radius=.19;
 float startArc(float v){
@@ -115,11 +118,43 @@ shader(gl.VERTEX_SHADER,uniforms+`
 layout(location=0) in vec2 uv;
 out vec2 st;
 out float angle, lift;
+out vec3 shadowData;
+
+// Ogni sezione mantiene la propria lunghezza. La differenza fra i raggi
+// alle due estremità del dorso fa partire la piega dall'angolo afferrato.
+vec2 bent(float u,float base,float k,float straight){
+  float rest=min(u,straight);
+  u-=rest;
+  k/=1.-straight;
+  float halfArc=.5*u*k;
+  float chord=halfArc<.0001 ? u : u*sin(halfArc)/halfArc;
+  return rest*vec2(cos(base),sin(base))+chord*vec2(cos(base+halfArc),sin(base+halfArc));
+}
 void main(){
   st=uv;
   vec2 p=uv*2.-1.;
   angle=0.; lift=0.;
-  if(layer==1){
+  shadowData=vec3(0.);
+  if(curved && (layer==1 || layer==0)){
+    float corner=clamp(tilt*2.,-1.,1.);
+    float bias=corner*(.5-uv.y);
+    float phase=clamp(t-.34*max(0.,-bias)*(1.-t)+.34*max(0.,bias)*t,0.,1.);
+    float straight=min(.95,pow(max(0.,1.-phase*2.35),2.));
+    float middle=pi*phase;
+    float k=1.84*min(middle,pi-middle)*(.79-.40*bias);
+    float base=middle-k*.5;
+    float crest=straight+(1.-straight)*clamp((pi*.5-base)/max(.0001,k),0.,1.);
+    vec2 high=bent(crest,base,k,straight);
+    vec2 edge=bent(1.,base,k,straight);
+    shadowData=vec3(min(0.,edge.x),high.x,edge.y);
+    if(layer==1){
+      vec2 v=bent(uv.x,base,k,straight);
+      lift=v.y;
+      angle=base+k*max(0.,uv.x-straight)/(1.-straight);
+      p.x=dir*v.x;
+      p.y+=lift*(.011*p.y+.023*corner);
+    }
+  } else if(layer==1){
     float a=startArc(uv.y);
     vec2 v=arco(uv.x,a)-arco(0.,a);
     angle=clamp((uv.x-a)/radius,0.,pi);
@@ -137,8 +172,21 @@ shader(gl.FRAGMENT_SHADER,uniforms+`
 uniform sampler2D prima, dopo;
 in vec2 st;
 in float angle, lift;
+in vec3 shadowData;
 out vec4 color;
+vec3 carta(vec3 c){
+  if(theme==1) c*=vec3(1.,.907,.775);
+  if(theme==2){
+    float ink=1.-smoothstep(.21,.82,dot(c,vec3(.3,.59,.11)));
+    c=mix(vec3(.134,.127,.154)*(.68+.36*c.r),vec3(.855,.809,.728),ink);
+  }
+  return c;
+}
 float dorso(float x){
+  if(curved){
+    float d=abs(x);
+    return 1.-.17*exp(-d*105.)-.115*exp(-d*23.)+.025*exp(-abs(d-.07)*31.);
+  }
   return 1.-.19*exp(-abs(x)*43.)-.10*exp(-abs(x)*12.)+.032*exp(-abs(abs(x)-.105)*18.);
 }
 void main(){
@@ -147,14 +195,27 @@ void main(){
   if(layer==1){
     float u=.5*dir*st.x;
     bool front=angle<pi*.5;
-    c=front ? texture(prima,vec2(.5+u,st.y)).rgb : texture(dopo,vec2(.5-u,st.y)).rgb;
+    c=carta(front ? texture(prima,vec2(.5+u,st.y)).rgb : texture(dopo,vec2(.5-u,st.y)).rgb);
     float curva=sin(angle);
     float luce=1.-.26*curva+.13*sin(2.*angle)*dir+.10*lift;
+    if(curved){
+      float graz=1.-abs(cos(angle));
+      luce=1.-.19*graz+.115*dir*sin(2.*angle)+.065*lift;
+      luce+=.08*exp(-32.*pow(abs(angle-1.08),2.))*sin(pi*t);
+    }
     c*=luce*mix(dorso(st.x),1.,smoothstep(0.,.16,lift));
   } else {
     bool nuova=layer==3 || (layer==0 && dir*x>0.);
-    c=(nuova ? texture(dopo,st) : texture(prima,st)).rgb*dorso(x);
-    if(layer==0){
+    c=carta((nuova ? texture(dopo,st) : texture(prima,st)).rgb)*dorso(x);
+    if(layer==0 && curved){
+      float h=shadowData.z;
+      float projected=dir*x+.085*h*dir;
+      float d=max(0.,max(projected-shadowData.y,shadowData.x-projected));
+      float softness=.008+.215*h;
+      float ambient=.23*exp(-d/softness);
+      float contact=.29*(1.-h)*exp(-d/(.009+.052*h));
+      c*=1.-smoothstep(0.,.11,h)*(ambient+contact);
+    } else if(layer==0){
       float a=startArc(st.y);
       float bordo=arco(clamp(a+pi*radius*.5,0.,1.),a).x-arco(0.,a).x;
       float punta=arco(1.,a).x-arco(0.,a).x;
@@ -163,6 +224,11 @@ void main(){
       c*=1.-amp*.29*exp(-d/(.012+.115*amp));
     }
   }
+  if(curved){
+    vec2 fibre=floor(st*vec2(2304.,1344.));
+    float grain=fract(52.982*fract(dot(fibre,vec2(.06711,.005837))));
+    c+=(grain-.5)*(theme==2?.009:.019);
+  }
   color=vec4(c,1.);
 }`);
 gl.linkProgram(program);
@@ -170,6 +236,7 @@ if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInf
 gl.useProgram(program);
 gl.enable(gl.DEPTH_TEST);
 const loc=name=>gl.getUniformLocation(program,name);
+const uc=loc("curved"), uth=loc("theme");
 const ut=loc("t"), ud=loc("dir"), ua=loc("tilt"), ul=loc("layer");
 gl.uniform1i(loc("dopo"),1);
 const vertices=[], indices=[], nx=112, ny=32;
@@ -197,13 +264,15 @@ function draw(){
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,books[current]);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,books[current+dir]||books[current]);
+  gl.uniform1i(uc,real()?1:0);
+  gl.uniform1i(uth,demo?$("theme").selectedIndex:0);
   gl.uniform1f(ut,progress); gl.uniform1f(ud,dir); gl.uniform1f(ua,tilt);
   if(!progress) paint(2);
-  else if($("mode").selectedIndex===1){paint(3);paint(2)}
+  else if(demo ? $("mode").value==="swipe" : $("mode").selectedIndex===1){paint(3);paint(2)}
   else {paint(0);paint(1)}
 }
 function size(){
-  const w=Math.min(stage.clientWidth,stage.clientHeight*2*W/H);
+  const w=Math.min(stage.clientWidth,stage.clientHeight*2*W/H)*(demo ? .955 : 1);
   book.style.width=w+"px";book.style.height=w*H/(2*W)+"px";
   const ratio=Math.min(2,devicePixelRatio);
   canvas.width=Math.round(canvas.clientWidth*ratio);canvas.height=Math.round(canvas.clientHeight*ratio);
@@ -216,18 +285,67 @@ function controls(){
   $("next").disabled=!valid(1);
 }
 controls();
+let hideTimer;
+function toolsVisible(show){
+  if(!demo) return;
+  clearTimeout(hideTimer);
+  document.body.classList.toggle("quiet",!show);
+  if(show) hideTimer=setTimeout(()=>toolsVisible(false),5200);
+}
+if(demo){
+  toolsVisible(true);
+  for(const id of ["mode","theme","speed","full"]){
+    $(id).onchange=()=>{
+      document.body.classList.toggle("dark",$("theme").selectedIndex===2);
+      toolsVisible(true);
+      draw();
+    };
+  }
+  for(const bar of document.querySelectorAll("header,footer")){
+    bar.addEventListener("pointerdown",()=>clearTimeout(hideTimer));
+    bar.addEventListener("pointerup",()=>toolsVisible(true));
+    bar.addEventListener("focusin",()=>toolsVisible(true));
+  }
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape" || e.key==="Tab") toolsVisible(true);
+  });
+}
+
+// Inversa della proiezione del bordo alla quota di presa.
+function progressAt(fraction,v){
+  const bias=Math.max(-1,Math.min(1,2*tilt))*(.5-v);
+  let lo=0, hi=1;
+  for(let i=0;i<13;i++){
+    const t=(lo+hi)*.5;
+    const phase=t-.34*Math.max(0,-bias)*(1-t)+.34*Math.max(0,bias)*t;
+    const angle=Math.PI*Math.max(0,Math.min(1,phase));
+    const a=.92*Math.min(angle,Math.PI-angle)*(.79-.40*bias);
+    const straight=Math.min(.95,Math.max(0,1-phase*2.35)**2);
+    const x=straight*Math.cos(angle-a)+(1-straight)*Math.cos(angle)*(a<.0001 ? 1 : Math.sin(a)/a);
+    if(x>1-2*fraction) lo=t;
+    else hi=t;
+  }
+  return (lo+hi)*.5;
+}
 function settle(end){
   const from=progress, duration=Number($("speed").value)*Math.sqrt(Math.abs(end-from));
+  if(demo){
+    toolsVisible(false);
+    document.body.classList.add("turning");
+  }
   const start=performance.now();
   animating=true;
   function step(now){
     const t=duration ? Math.min(1,Math.max(0,(now-start)/duration)) : 1;
-    const ease=from===0 ? t*t*(3-2*t) : 1-(1-t)**3;
+    const ease=real()
+      ? (from===0 ? t*t*(3-2*t) : 1-(1-t)**2)
+      : from===0 ? t*t*(3-2*t) : 1-(1-t)**3;
     progress=from+(end-from)*ease;
     if(t<1) requestAnimationFrame(step);
     else {
       if(end) current+=dir;
       progress=0; animating=false;controls();
+      if(demo) document.body.classList.remove("turning");
     }
     draw();
   }
@@ -253,10 +371,14 @@ canvas.onpointerdown=e=>{
   if(animating || drag || !e.isPrimary || e.button!==0) return;
   const r=book.getBoundingClientRect();
   const x=(e.clientX-r.left)/r.width;
+  if(demo && Math.abs(x-.5)<.15){
+    toolsVisible(document.body.classList.contains("quiet"));
+    return;
+  }
   dir=x>.5?1:-1;
-  if(!valid(dir)) return;
+  if(!valid(dir)){toolsVisible(true);return;}
   canvas.setPointerCapture(e.pointerId);
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,r,max:0,edge:Math.abs(x-.5)>.20};
+  drag={samples:[{at:e.timeStamp,dx:0}],id:e.pointerId,x:e.clientX,y:e.clientY,r,max:0,edge:demo || Math.abs(x-.5)>.20};
   tilt=.5-(e.clientY-r.top)/r.height;
 };
 function move(e){
@@ -264,11 +386,19 @@ function move(e){
   const dx=dir*(drag.x-e.clientX);
   drag.max=Math.max(drag.max,Math.abs(dx),Math.abs(e.clientY-drag.y));
   if(drag.max<6) return;
-  const v=(drag.y-drag.r.top)/drag.r.height;
+  if(demo) toolsVisible(false);
+  const v=Math.min(1,Math.max(0,(drag.y-drag.r.top)/drag.r.height));
   tilt=Math.max(-.48,Math.min(.48,(.5-v)*.68+(drag.y-e.clientY)/drag.r.height*.55));
+  if(real()) tilt=Math.max(-.49,Math.min(.49,(.5-v)*1.12+(drag.y-e.clientY)/drag.r.height*.22));
   const fraction=Math.max(0,Math.min(1,dx/drag.r.width));
+  if(real()){
+    drag.fraction=fraction;
+    drag.samples=drag.samples.filter(sample=>e.timeStamp-sample.at<105);
+    drag.samples.push({at:e.timeStamp,dx});
+  }
   progress=fraction;
-  if($("mode").selectedIndex===0 && fraction>0 && fraction<1){
+  if(real() && fraction>0 && fraction<1) progress=progressAt(fraction,v);
+  else if((demo ? $("mode").value==="v1" : $("mode").selectedIndex===0) && fraction>0 && fraction<1){
     // Inverti la proiezione dell’arco alla quota del dito.
     let lo=0, hi=1;
     for(let i=0;i<12;i++){
@@ -286,8 +416,17 @@ function release(e){
   if(!drag || drag.id!==e.pointerId) return;
   if(e.type==="pointerup") move(e);
   const tap=drag.max<6 && drag.edge;
+  if(real() && tap && Math.abs(tilt)<.06) tilt=-.21;
+  let complete=progress>.40;
+  if(real() && !tap){
+    const first=drag.samples[0], last=drag.samples.at(-1);
+    const speed=(last.dx-first.dx)/Math.max(16,last.at-first.at);
+    const distance=drag.fraction || 0;
+    complete=distance>.40 || (distance>.08 && speed>.62);
+    if(speed<-.5 && distance<.62) complete=false;
+  }
   drag=null;
-  settle(e.type==="pointerup" && (tap || progress>.40) ? 1 : 0);
+  settle(e.type==="pointerup" && (tap || complete) ? 1 : 0);
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
 canvas.onwebglcontextrestored=()=>location.reload();
