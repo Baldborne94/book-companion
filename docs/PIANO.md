@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase C · confronto Carta V2
+
+- /carta-v2.html con piega a raggio variabile, ombre, comandi a scomparsa e tre temi. Confronto sulla stessa apertura con Carta V1 e Spazzata. Resta disponibile /carta.html. Prova fisica sul tablet prima di decidere l’integrazione.
+
 ### Fase C · prototipo Carta a doppia pagina
 
 - Prova separata in /carta.html, otto pagine dimostrative con piega WebGL 2, tocco e trascinamento. Spazzata di confronto simulata e tre velocità. Nessun accesso alla libreria.
