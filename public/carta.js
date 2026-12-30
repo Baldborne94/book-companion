@@ -1,5 +1,7 @@
 import { carte, sezione, avanzamento } from "./carta-fisica.js";
 
+import { fogli, cilindro, bordo, presaDito, assestamento, mano } from "./carta-cilindro.js";
+
 // Banco di lettura indipendente. Le quattro aperture sono preparate una volta.
 const pages = [
   ["La prima volta che il mare bussò alla porta, Elia stava aggiustando la lancetta dei minuti. Tre colpi precisi, una pausa, altri due. Era il segnale con cui suo padre, tornando dalla pesca, chiedeva di accendere il lume.",
@@ -36,9 +38,12 @@ const pages = [
 ];
 
 const $ = id => document.getElementById(id);
-const fourth = document.documentElement.dataset.prova==="4";
-const v4 = () => fourth && $("mode").value==="v4";
-const materiale = () => [carte.romanzo,carte.classica,carte.pergamena][$("paper").selectedIndex];
+const fifth = document.documentElement.dataset.prova==="5";
+const v5 = () => fifth && $("mode").value==="v5";
+const fourth = fifth || document.documentElement.dataset.prova==="4";
+const v4 = () => v5() || fourth && $("mode").value==="v4";
+const vecchieCarte = { "1":carte.romanzo, "0.62":carte.classica, "0.20":carte.pergamena };
+const materiale = () => (v5()?fogli:vecchieCarte)[$("paper").value];
 const third = fourth || document.documentElement.dataset.prova==="3";
 const v3 = () => v4() || third && $("mode").value==="v3";
 const demo = third || document.documentElement.dataset.prova==="2";
@@ -113,7 +118,8 @@ function shader(type,source){
 const uniforms = `
 uniform float t, dir, tilt;
 uniform highp int layer, theme;
-uniform bool curved, quarta;
+uniform bool curved, quarta, quinta;
+uniform float residuo;
 uniform float flex;
 const float pi=3.14159265;
 const float radius=.19;
@@ -128,27 +134,29 @@ vec2 arco(float u,float a){
 `;
 shader(gl.VERTEX_SHADER,uniforms+`
 layout(location=0) in vec2 uv;
-uniform vec3 rows[33];
+uniform vec4 rows[33];
 out vec2 st;
 out float angle, lift;
 out vec3 shadowData;
-out float bordoLibero;
+out float bordoLibero, altezzaPiega;
 
 // Ogni sezione mantiene la propria lunghezza. La differenza fra i raggi
 // alle due estremità del dorso fa partire la piega dall'angolo afferrato.
-vec2 bent(float u,float base,float k,float straight){
+vec2 bent(float u,float base,float k,float straight,float tail){
   float rest=min(u,straight);
-  u-=rest;
-  k/=1.-straight;
+  float fine=max(0.,u-(1.-tail));
+  u-=rest+fine;
+  vec2 flatEnd=fine*vec2(cos(base+k),sin(base+k));
+  k/=1.-straight-tail;
   float halfArc=.5*u*k;
   float chord=halfArc<.0001 ? u : u*sin(halfArc)/halfArc;
-  return rest*vec2(cos(base),sin(base))+chord*vec2(cos(base+halfArc),sin(base+halfArc));
+  return flatEnd+rest*vec2(cos(base),sin(base))+chord*vec2(cos(base+halfArc),sin(base+halfArc));
 }
 void main(){
   st=uv;
   vec2 p=uv*2.-1.;
   angle=0.; lift=0.;
-  shadowData=vec3(0.); bordoLibero=0.;
+  shadowData=vec3(0.); bordoLibero=0.; altezzaPiega=0.;
   if(curved && (layer==1 || layer==0)){
     float corner=clamp(tilt*2.,-1.,1.);
     float bias=corner*(.5-uv.y);
@@ -156,22 +164,29 @@ void main(){
     float straight=min(.95,pow(max(0.,1.-phase*2.35),2.));
     float middle=pi*phase;
     float k=1.84*min(middle,pi-middle)*(.79-.40*bias);
-    float base=middle-k*.5;
+    float base=middle-k*.5, tail=0.;
     if(flex>0.){
-      vec3 section=rows[int(uv.y*32.+.5)];
-      base=section.x; k=section.y; straight=section.z;
+      vec4 section=rows[int(uv.y*32.+.5)];
+      base=section.x; k=section.y; straight=section.z; tail=section.w;
     }
-    float crest=straight+(1.-straight)*clamp((pi*.5-base)/max(.0001,k),0.,1.);
-    vec2 high=bent(crest,base,k,straight);
-    vec2 edge=bent(1.,base,k,straight);
+    float crest=straight+(1.-straight-tail)*clamp((pi*.5-base)/max(.0001,k),0.,1.);
+    vec2 high=bent(crest,base,k,straight,tail);
+    vec2 edge=bent(1.,base,k,straight,tail);
+    if(quinta && base+k<pi*.5) high=edge;
+    altezzaPiega=high.y;
     bordoLibero=edge.x;
     shadowData=vec3(min(0.,edge.x),high.x,edge.y);
     if(layer==1){
-      vec2 v=bent(uv.x,base,k,straight);
+      vec2 v=bent(uv.x,base,k,straight,tail);
       lift=v.y;
-      angle=base+k*max(0.,uv.x-straight)/(1.-straight);
+      angle=base+k*clamp((uv.x-straight)/(1.-straight-tail),0.,1.);
       p.x=dir*v.x;
-      if(quarta) {
+      if(quinta) {
+        float onda=sin(pi*uv.x);
+        lift+=residuo*onda;
+        angle+=residuo*pi*cos(pi*uv.x)*cos(angle);
+        p.y+=lift*(.026*p.y+.020*corner*flex+.006*onda);
+      } else if(quarta) {
         // Il lembo vicino al dito si solleva, il dorso resta fisso.
         p.y+=lift*(.017*p.y+.028*corner*flex+.019*flex*sin(pi*uv.x));
       } else if(flex>0.) {
@@ -197,7 +212,7 @@ uniform sampler2D prima, dopo;
 in vec2 st;
 in float angle, lift;
 in vec3 shadowData;
-in float bordoLibero;
+in float bordoLibero, altezzaPiega;
 out vec4 color;
 vec3 carta(vec3 c){
   if(theme==1) c*=vec3(1.,.907,.775);
@@ -232,7 +247,15 @@ void main(){
       luce=1.-.19*graz+.115*dir*sin(2.*angle)+.065*lift;
       luce+=.08*exp(-32.*pow(abs(angle-1.08),2.))*sin(pi*t);
     }
-    if(quarta){
+    if(quinta){
+      float taglio=1.-smoothstep(.10,.48,abs(cos(angle)));
+      float bordo=smoothstep(.994-.003*(1.-flex),1.,st.x)*sin(pi*t);
+      float curvaLocale=sin(angle);
+      luce=1.-.16*curvaLocale*curvaLocale+.041*dir*sin(2.*angle)-.023*lift;
+      c=mix(c,carta(vec3(.96,.935,.88)),.95*taglio);
+      if(theme==2) c+=vec3(.20,.18,.16)*(bordo+.21*taglio+.12*lift);
+      else luce-=.14*bordo;
+    } else if(quarta){
       // Carta opaca. Limita la banda chiara e attenua le righe compresse
       // sul profilo senza schiarire la pagina nel tema notte.
       float taglio=1.-smoothstep(.06,.41,abs(cos(angle)));
@@ -264,7 +287,17 @@ void main(){
       float softness=.008+.215*h;
       float ambient=.23*exp(-d/softness);
       float contact=.29*(1.-h)*exp(-d/(.009+.052*h));
-      if(quarta){
+      if(quinta){
+        // Una sorgente laterale proietta l'ombra del bordo e della
+        // piega a distanze diverse. A contatto l'ombra si restringe.
+        float z=altezzaPiega+residuo;
+        float punta=dir*bordoLibero-.094*h;
+        float cima=dir*shadowData.y-.094*z;
+        float fuori=max(0.,max(min(punta,cima)-x,x-max(punta,cima)));
+        float quota=mix(h,z,clamp(abs(x-punta)/max(.001,abs(cima-punta)),0.,1.));
+        ambient=(theme==2?.43:.24)*exp(-fuori/(.008+.16*quota))*(1.-.31*quota);
+        contact=.32*(1.-h)*exp(-abs(x-punta)/(.004+.049*h));
+      } else if(quarta){
         float dist=abs(dir*x-bordoLibero);
         float penumbra=.007+.135*h;
         ambient=(theme==2?.40:.22)*exp(-d/penumbra);
@@ -297,8 +330,9 @@ if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInf
 gl.useProgram(program);
 gl.enable(gl.DEPTH_TEST);
 const loc=name=>gl.getUniformLocation(program,name);
-const uq=loc("quarta");
-const uf=loc("flex"), ur=loc("rows[0]"), rows=new Float32Array(33*3);
+const uq=loc("quarta"), u5=loc("quinta"), uriposo=loc("residuo");
+let residuo=0;
+const uf=loc("flex"), ur=loc("rows[0]"), rows=new Float32Array(33*4);
 const uc=loc("curved"), uth=loc("theme");
 const ut=loc("t"), ud=loc("dir"), ua=loc("tilt"), ul=loc("layer");
 gl.uniform1i(loc("dopo"),1);
@@ -326,6 +360,7 @@ const valid=d=>current+d>=0 && current+d<books.length;
 // Il gesto e il disegno usano le stesse sezioni. A t=0 e t=1 la torsione
 // sparisce a tutte le altezze, anche quando si afferra un angolo.
 function section(t,v,flex){
+  if(v5()) return cilindro(materiale(),t,v,tilt);
   if(v4()) return sezione(materiale(),t,v,tilt);
   const grip=Math.max(-1,Math.min(1,tilt*2));
   const bow=(.5-v)*grip*(.48+.32*flex)+.10*flex*Math.sin(Math.PI*v);
@@ -340,9 +375,10 @@ function follow(distance,v){
   let lo=0, hi=1;
   for(let i=0;i<14;i++){
     const t=(lo+hi)/2;
-    const [base,k,straight]=section(t,v,flex);
+    const row=section(t,v,flex);
+    const [base,k,straight]=row;
     const chord=k<.0001 ? 1 : Math.sin(k*.5)/(k*.5);
-    const x=straight*Math.cos(base)+(1-straight)*chord*Math.cos(base+k*.5);
+    const x=v5()?bordo(row):straight*Math.cos(base)+(1-straight)*chord*Math.cos(base+k*.5);
     if(x>1-2*distance) lo=t;
     else hi=t;
   }
@@ -351,10 +387,15 @@ function follow(distance,v){
 function draw(){
   const flex=v3()?Number($("paper").value):0;
   gl.uniform1i(uq,v4()?1:0);
+  gl.uniform1i(u5,v5()?1:0);
+  gl.uniform1f(uriposo,residuo);
   gl.uniform1f(uf,flex);
   if(flex && progress){
-    for(let i=0;i<=ny;i++) rows.set(section(progress,i/ny,flex),i*3);
-    gl.uniform3fv(ur,rows);
+    for(let i=0;i<=ny;i++){
+      rows[4*i+3]=0;
+      rows.set(section(progress,i/ny,flex),i*4);
+    }
+    gl.uniform4fv(ur,rows);
   }
   if(third){
     const stack=(current+dir*progress)/(books.length-1);
@@ -394,8 +435,18 @@ function toolsVisible(show){
 }
 if(demo){
   toolsVisible(true);
+  let pregiata=false;
   for(const id of ["mode","theme","speed","full",...(third?["paper"]:[])]){
     $(id).onchange=()=>{
+      if(fifth && id==="mode"){
+        const paper=$("paper");
+        if(!v5()){
+          pregiata=paper.value==="0.82";
+          if(pregiata) paper.value="0.62";
+        } else if(pregiata) paper.value="0.82";
+        paper.querySelector('[value="0.82"]').disabled=!v5();
+      }
+      if(id==="paper") pregiata=false;
       if(third) $("paper").disabled=!v3();
       document.body.classList.toggle("dark",$("theme").selectedIndex===2);
       toolsVisible(true);
@@ -445,7 +496,11 @@ function settle(end, slancio=0){
   function step(now){
     start ??= now;
     const t=duration ? Math.min(1,Math.max(0,(now-start)/duration)) : 1;
-    if(carta){
+    if(v5()){
+      const accompagna=1-t*t*(3-2*t);
+      tilt=(auto ? (startTilt+variation)*(1+.18*Math.sin(Math.PI*t)) : startTilt)*accompagna;
+      residuo=assestamento(carta,t)*distance;
+    } else if(carta){
       const carico=auto ? (startTilt+variation)*(1+.22*Math.sin(Math.PI*t)) : startTilt;
       tilt=carico*(1-t*t*(3-2*t));
     } else if(auto){
@@ -458,10 +513,14 @@ function settle(end, slancio=0){
       ? (from===0 ? t*t*(3-2*t) : 1-(1-t)**2)
       : from===0 ? t*t*(3-2*t) : 1-(1-t)**3;
     progress=from+(end-from)*ease;
+    if(v5() && auto && t>0 && t<1){
+      const quota=.5-startTilt*(1-.64*t);
+      progress=follow(mano(carta,t),quota);
+    }
     if(t<1) requestAnimationFrame(step);
     else {
       if(end) current+=dir;
-      progress=0; animating=false;controls();
+      progress=0; residuo=0; animating=false;controls();
       if(demo) document.body.classList.remove("turning");
     }
     draw();
@@ -508,7 +567,8 @@ function move(e){
   if(demo) toolsVisible(false);
   const v=Math.min(1,Math.max(0,(drag.y-drag.r.top)/drag.r.height));
   tilt=Math.max(-.48,Math.min(.48,(.5-v)*.68+(drag.y-e.clientY)/drag.r.height*.55));
-  if(real()) tilt=Math.max(-.49,Math.min(.49,(.5-v)*1.12+(drag.y-e.clientY)/drag.r.height*.22));
+  if(v5()) tilt=presaDito(v,(drag.y-e.clientY)/drag.r.height);
+  else if(real()) tilt=Math.max(-.49,Math.min(.49,(.5-v)*1.12+(drag.y-e.clientY)/drag.r.height*.22));
   const fraction=Math.max(0,Math.min(1,dx/drag.r.width));
   if(real()){
     drag.fraction=fraction;

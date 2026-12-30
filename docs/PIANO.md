@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase F · Carta V5
+
+- /carta-v5.html con confronto V4, quattro consistenze inclusa Carta pregiata, piega cilindrica, ombre e posa progressiva. Prima dell’integrazione provare dito e telecomando sul tablet.
+
 ### Fase E · Carta V4
 
 - /carta-v4.html confronta V4 e V3.1 a pagina ferma. Arco, torsione, durata e appoggio distinti per tre carte. Verificare su tablet trascinamento, rilascio e clic ai bordi prima di integrare nel reader.
