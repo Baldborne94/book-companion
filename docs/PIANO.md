@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase H · Carta realistica nel lettore
+
+- EPUB a doppia pagina in orizzontale. Opzione Carta realistica per profilo, con trascinamento, clic, quattro consistenze, velocità e audio. Conservare navigazione epub.js, selezione, posizione e alternative senza WebGL. Prova fisica su tablet da completare.
+
 ### Fase G · Carta V6
 
 - /carta-v6.html confronta V6 e V5. Nitidezza in movimento, curvatura a riposo, dorso, ondulazione, grana e fruscio facoltativo con volume. Verificare su tablet prima di integrare nel reader.

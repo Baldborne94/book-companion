@@ -165,7 +165,7 @@ async function importa(p, nome, buffer, mimeType) {
 // SELEZIONA UNA PAROLA NEL LIBRO e apre la scheda del dizionario. La pagina
 // si rimonta dopo la prima misura (l'avanzo di riga) e una selezione fatta
 // prima si perde: si riseleziona finche' il menu della selezione c'e'.
-async function definisci(p, parola) {
+async function definisci(p, parola, evidenzia=false) {
   const tasto = () => p.getByRole("button", { name: /Definisci|Significato/ });
   await finche(
     async () => {
@@ -197,7 +197,8 @@ async function definisci(p, parola) {
     25000,
     `«${parola}» non si lascia selezionare, o il menu non compare`
   );
-  await tasto().first().click();
+  if(evidenzia)await p.getByRole("button",{name:/Evidenzia in/}).first().click({timeout:4000});
+  else await tasto().first().click();
 }
 
 // il tablet del lettore (CLAUDE.md): Chrome Android, 902×1503 a densita' 1,33, col dito
@@ -210,6 +211,57 @@ const TABLET = {
 };
 
 const SCENE = [
+  {
+    nome: "Carta realistica EPUB sul tablet, trascinamento, annullamento e clic",
+    async fai() {
+      const { browser } = await lanciaBrowser(["--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]);
+      if(!browser) throw Error("Chrome non disponibile");
+      try {
+        const misura = { ...TABLET, viewport:{ width:1503,height:902 }, screen:{ width:1503,height:902 } };
+        const { p,guasti }=await dispositivo(browser,{ misura });
+        await importa(p,"La nebbia.epub",await epub({quanti:160}),"application/epub+zip");
+        await p.getByText("La nebbia").first().tap();
+        await p.getByRole("button",{name:/Apri il libro|Comincia/}).first().tap();
+        await p.locator(".epub-container iframe").first().waitFor();
+        await aspetta(2300);
+        await p.touchscreen.tap(755,430);
+        await p.getByRole("button",{name:"Il tuo modo di leggere"}).tap({timeout:5000});
+        await p.getByRole("button",{name:"Carta realistica"}).tap({timeout:5000});
+        await p.getByLabel("Consistenza della carta").selectOption("0.82");
+        await p.getByLabel("Fruscio della carta").check();
+        await p.getByLabel("Volume della carta").fill("20");
+        const scelte=await p.evaluate(()=>JSON.parse(localStorage.bc_reader));
+        if(scelte.cartaTipo!=="0.82" || !scelte.cartaSuono || scelte.cartaVolume!==20)throw Error("preferenze carta perse");
+        await p.keyboard.press("Escape");
+        const tela=p.locator('canvas[data-carta="v6"]');
+        const x=()=>p.locator(".epub-container").evaluate(el=>el.scrollLeft);
+        await aspetta(900);
+        const c=await p.context().newCDPSession(p);
+        const dito=(type,x)=>c.send("Input.dispatchTouchEvent",{type,touchPoints:x?[{x,y:540}]:[]});
+        await definisci(p,"saliva",true);
+        await p.locator('[ref="bc-hl"]').first().waitFor({state:"attached",timeout:3500});
+        await aspetta(400);
+        await dito("touchStart",1360);
+        await dito("touchMove",1160);
+        await dito("touchMove",850);
+        await tela.waitFor({state:"visible",timeout:3500});
+        await dito("touchCancel");
+        await aspetta(850);
+        if(await x()!==0)throw Error("posizione cambiata dopo annullamento");
+        await dito("touchStart",1360);
+        await dito("touchMove",1040);
+        await dito("touchMove",540);
+        await dito("touchEnd");
+        await finche(async()=>await x()>1000,4000,"non avanza col dito");
+        await aspetta(500);
+        await p.mouse.click(6,460);
+        await tela.waitFor({state:"visible",timeout:3500});
+        await finche(async()=>await x()===0,4000,"non torna indietro al clic");
+        if(!await p.locator('[ref="bc-hl"]').count())throw Error("evidenziazione persa");
+        return {guasti};
+      } finally {await browser.close()}
+    },
+  },
   {
     nome: "telecomando sul tablet, profilo scorrimento EPUB, PDF e fumetto",
     async fai({ browser }) {

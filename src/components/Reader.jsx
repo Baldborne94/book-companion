@@ -1,3 +1,5 @@
+import OpzioniCarta from "./OpzioniCarta.jsx";
+import { usaCarta, prenotaPresa, confermaPresa } from "../lib/gestoCarta.js";
 import ProfiliLettura from "./ProfiliLettura.jsx";
 import { caricaProfilo, salvaProfilo, direzioneBordo, scorriSchermo, profiloEpub, profiloPagine, scegliEpub } from "../lib/profiliLettura.js";
 import { seguiTransizione } from "../lib/transizione.js";
@@ -202,6 +204,9 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   const fileKindle = useRef(null);
   const rendRef = useRef(null);
   const saveTimer = useRef(null);
+  const cartaRef = useRef(null);
+  const telaRef = useRef(null);
+  const presaRef = useRef(null);
   const turnRef = useRef(() => {});
   const moved = useRef(false);
   // le mosse del lettore (voltata, indice, segnalibro, cursore, scorrimento):
@@ -560,6 +565,31 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   live.current.selMenu = selMenu;
   live.current.tavola = tavola;
   const theme = READER_THEMES[settings.theme];
+  const cartaScelta = !inPiedi && settings.svolta === "carta" && settings.flow !== "scrolled" && settings.spread === "auto";
+  useEffect(() => {
+    if (!cartaScelta || !telaRef.current || riduciMovimento()) return;
+    let attivo=true;
+    const tela=telaRef.current;
+    const modulo="/carta-epub.js";
+    import(/* @vite-ignore */ modulo).then(({creaCartaEpub})=>{
+      if(!attivo)return;
+      cartaRef.current=creaCartaEpub(tela);
+      cartaRef.current.preparaAudio(live.current.settings);
+    }).catch(()=>{ /* resta disponibile la dissolvenza */ });
+    const interrompi=()=>cartaRef.current?.annulla();
+    window.addEventListener("resize",interrompi);
+    return ()=>{
+      attivo=false;
+      window.removeEventListener("resize",interrompi);
+      cartaRef.current?.chiudi();
+      cartaRef.current=null;
+    };
+  },[cartaScelta,book.id]);
+  useEffect(()=>{
+    cartaRef.current?.annulla();
+    cartaRef.current?.preparaAudio(settings);
+  },[settings]);
+
 
   const flush = useCallback(() => {
     const s = live.current;
@@ -693,6 +723,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     (s) => {
       const eb = epubRef.current;
       if (!eb || !viewerRef.current) return;
+      cartaRef.current?.annulla();
       if (rendRef.current) {
         try { rendRef.current.destroy(); } catch { /* già distrutto */ }
       }
@@ -1055,18 +1086,24 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         doc.addEventListener(
           "touchstart",
           (e) => {
+            if(sw?.presa) cartaRef.current?.annulla();
             sw = e.touches.length === 1
-              ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }
+              ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), escluso: !!e.target.closest?.("a,button,input,textarea") }
               : null;
           },
           { passive: true }
         );
-        doc.addEventListener("touchcancel", () => { sw = null; }, { passive: true });
+        doc.addEventListener("touchcancel", () => { if(sw?.presa)cartaRef.current?.annulla(); sw = null; }, { passive: true });
         // a scorrimento il dito che scorre e' la voltata
         doc.addEventListener(
           "touchmove",
-          () => {
-            if (live.current.settings.flow === "scrolled") muovi();
+          (e) => {
+            if (live.current.settings.flow === "scrolled") return muovi();
+            if(!sw || sw.escluso || !cartaRef.current || e.touches.length!==1)return;
+            if(view.contents.window.getSelection()?.toString())return;
+            const y=view.contents.window.frameElement?.getBoundingClientRect().top || 0;
+            presaRef.current(sw,e.touches[0],y);
+            if(sw.presa)giu=null;
           },
           { passive: true }
         );
@@ -1076,6 +1113,14 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             const s0 = sw;
             sw = null;
             if (!s0 || live.current.settings.flow === "scrolled") return;
+            if(s0.presa){
+              if(view.contents.window.getSelection()?.toString())cartaRef.current?.annulla();
+              else {
+                if(e.changedTouches[0])presaRef.current(s0,e.changedTouches[0],view.contents.window.frameElement?.getBoundingClientRect().top||0);
+                terminaPresa(s0);
+              }
+              return;
+            }
             const selNow = view.contents.window.getSelection();
             if (selNow && selNow.toString()) return;
             const t = e.changedTouches[0];
@@ -1704,7 +1749,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     // sotto di lui — l'attesa e' coperta, che e' esattamente il mestiere
     // di un velo — e poi scende piano. Nessuna fotografia, nessun tempo
     // in piu': la voltata costa quanto voltare.
-    if (live.current.settings.svolta === "dissolvenza") {
+    if (["dissolvenza","carta"].includes(live.current.settings.svolta)) {
       const mio = ++dissolvenza.current;
       setVelo(true);
       setTimeout(() => {
@@ -1913,11 +1958,62 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     }
   }
 
-  // Niente foglio animato (palco di cloni, fotografie del capitolo): tolto
-  // per intero dopo mesi di salti di pagina su tablet, non re-introdurlo
-  // senza una prova lunga su Firefox Android. La dissolvenza di velo qui
-  // sopra e' l'UNICO movimento concesso.
+  // Solo una voltata confermata sposta il gestore e registra il CFI.
+  // Se il capitolo deve ancora essere impaginato rimane il velo di epub.js.
+  function avviaCarta(dir, auto) {
+    const motore=cartaRef.current, r=rendRef.current, m=r?.manager;
+    if(!motore || motore.attiva || status!=="ready" || panel || selMenu || tavola || velo || assesto ||
+      !usaCarta(settings,m,window.innerWidth,window.innerHeight,riduciMovimento()))return false;
+    const resto=dir==="next"?leftoverScroll(m):0;
+    const confine=!resto && !dentroIlCapitolo(m,dir);
+    const sezione=vistaCorrente()?.section;
+    if(confine && !sezione?.[dir]?.())return false;
+    const segno=dir==="next"?1:-1;
+    const c=m.container, x=c.scrollLeft, view=vistaCorrente();
+    const offset=confine ? null : resto || (segno===1?m.layout.delta:-Math.min(x,m.layout.delta));
+    const valida=()=>rendRef.current===r && c.isConnected && Math.abs(c.scrollLeft-x)<1 &&
+      vistaCorrente()===view && live.current.settings===settings && !live.current.panel && !live.current.selMenu;
+    const conferma=()=>{
+      muovi();
+      segnoDaTenere.current=null;
+      if(confine){
+        alzaIlVelo();
+        step(r,dir);
+        return;
+      }
+      if(resto)m.scrollBy(resto,0,true);
+      else if(dir==="next")m.next();
+      else m.prev();
+      r.reportLocation();
+    };
+    if(!motore.inizia({view,offset,dir:segno,settings,bg:theme.bg,conferma,valida}))return false;
+    if(auto)motore.posa(true,0,true);
+    return true;
+  }
+  presaRef.current=(g,t,alto)=>{
+    const dx=t.clientX-g.x, dy=t.clientY-g.y, ora=Date.now();
+    if(!g.presa){
+      if(g.tentato || !prenotaPresa(g,dx,dy,ora))return;
+      g.tentato=true;
+      if(!avviaCarta(dx<0?"next":"prev",false))return;
+      g.presa=dx<0?1:-1;
+      g.campioni=[{t:g.t,x:g.x}];
+    }
+    g.campioni=g.campioni.filter(c=>ora-c.t<140);
+    g.campioni.push({t:ora,x:t.clientX});
+    cartaRef.current?.trascina(dx,g.y+alto,dy);
+  };
+  function terminaPresa(g){
+    ditoRef.current=Date.now();
+    const motore=cartaRef.current;
+    if(!motore?.attiva)return;
+    const a=g.campioni[0], b=g.campioni.at(-1);
+    const v=Date.now()-b.t>140?0:g.presa*(a.x-b.x)/Math.max(16,b.t-a.t);
+    const ok=confermaPresa(motore.frazione,v);
+    motore.posa(ok,(ok?v:-v)*.65);
+  }
   function turn(dir) {
+    if(cartaRef.current?.attiva || avviaCarta(dir,true))return;
     const r = rendRef.current;
     if (!r || status !== "ready") return;
     muovi();
@@ -2300,6 +2396,9 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       createdAt: Date.now(),
     };
     addAnnotation(rendRef.current, h);
+    // Il segno è salvato. Una selezione residua verrebbe interpretata
+    // come una maniglia ancora in uso alla prossima trascinata.
+    vistaCorrente()?.contents?.window?.getSelection()?.removeAllRanges();
     setHls(cambiaEvidenziazioni(book.id, aggiungi(h)));
     setSelMenu(null);
   }
@@ -2596,20 +2695,25 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   }
 
   function asideGiu(e) {
+    if(asideRef.current?.presa)cartaRef.current?.annulla();
     asideRef.current =
       e.touches?.length === 1
-        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, quando: Date.now() }
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, quando: Date.now(), t:Date.now(), libro:e.target===rootRef.current || bookRef.current?.contains(e.target) }
         : null;
   }
 
-  // Qui NON si sfoglia: la sfogliata col dito vive dentro il capitolo, dove
-  // c'e' il testo. Qui si riconosce solo il tocco fermo e breve, con le
+  // Carta V6 si può prendere anche dal margine esterno. Per gli altri
+  // effetti qui si riconosce solo il tocco fermo e breve, con le
   // stesse due soglie di dentro — oltre `MOSSA` stava trascinando, oltre
   // `PRESSIONE` stava premendo per selezionare.
   function asideSu(e) {
     const p0 = asideRef.current;
     asideRef.current = null;
     if (!p0) return;
+    if(p0.presa){
+      if(e.changedTouches[0])presaRef.current(p0,e.changedTouches[0],0);
+      return terminaPresa(p0);
+    }
     const t = e.changedTouches?.[0];
     if (!t) return;
     if (Math.abs(t.clientX - p0.x) > MOSSA || Math.abs(t.clientY - p0.y) > MOSSA) return;
@@ -2747,8 +2851,13 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       ref={rootRef}
       onClick={tapAside}
       onTouchStart={asideGiu}
+      onTouchMove={e=>{
+        const g=asideRef.current;
+        if(g?.libro && e.touches.length===1 && cartaRef.current)presaRef.current(g,e.touches[0],0);
+      }}
       onTouchEnd={asideSu}
       onTouchCancel={() => {
+        if(asideRef.current?.presa)cartaRef.current?.annulla();
         asideRef.current = null;
       }}
       onWheel={(e) => {
@@ -2825,6 +2934,12 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               background: theme.bg,
             }}
           />
+          {cartaScelta && <canvas ref={telaRef} hidden aria-hidden="true" data-carta="v6"
+            style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:5}}/>}
+          {cartaScelta && twoUp && <div aria-hidden="true" style={{
+            position:"absolute",inset:0,pointerEvents:"none",zIndex:3,
+            background:"radial-gradient(ellipse at 50% 50%,transparent 67%,#00000008), repeating-linear-gradient(121deg,transparent 0 2px,#7b694207 2px 3px)"
+          }}/>}
           {/* IL VELO COLOR CARTA STA DENTRO LA FOTOGRAFIA, e da qui viene
               la spazzata al confine di capitolo. Prima era fuori
               dall'elemento `bc-pagina`, e finche' al confine non si
@@ -2967,12 +3082,13 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               left: "50%",
               // una piega stretta, non un'ombra larga: il solco del libro
               // vero sta a ridosso della cucitura e muore in fretta
-              width: 100,
+              width: cartaScelta ? 134 : 100,
               transform: "translateX(-50%)",
               zIndex: 7,
               pointerEvents: "none",
-              background:
-                "linear-gradient(90deg, transparent, #0000000f 30%, #0000002e 46%, #0000003d 50%, #0000002e 54%, #0000000f 70%, transparent)",
+              background: cartaScelta
+                ? "linear-gradient(90deg,transparent,#ffffff06 19%,#00000012 36%,#00000038 48%,#00000060 50%,#00000038 52%,#00000012 64%,#ffffff06 81%,transparent)"
+                : "linear-gradient(90deg, transparent, #0000000f 30%, #0000002e 46%, #0000003d 50%, #0000002e 54%, #0000000f 70%, transparent)",
             }}
           />
         )}
@@ -3486,8 +3602,9 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           <div style={{ marginBottom: 14 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span style={{ fontSize: F.nota, color: C.muted }}>La pagina svolta</span>
-              <div style={{ display: "flex", gap: 6 }}>
+              <div style={{ display: "flex", gap: 6, flexWrap:"wrap",justifyContent:"flex-end" }}>
                 {[
+                  ["carta", "Carta realistica"],
                   ["spazzata", "Spazzata"],
                   ["dissolvenza", "Dissolvenza"],
                   ["nessuna", "Nessuna"],
@@ -3510,13 +3627,16 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               </div>
             </div>
             <p style={{ margin: "5px 0 0", fontSize: F.minuscolo, color: C.muted, lineHeight: 1.45 }}>
-              {settings.svolta === "spazzata"
+              {settings.svolta === "carta"
+                ? "Carta V6 in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
+                : settings.svolta === "spazzata"
                 ? "Il foglio scorre via come sfogliato. È la più bella e la più cara: il browser fotografa la pagina due volte, e su uno schermo che fatica l'attesa prima del movimento si sente."
                 : settings.svolta === "dissolvenza"
                   ? "Un velo color carta copre, la pagina cambia sotto, il velo scende. Non fotografa niente: costa quanto voltare e basta."
                   : "La pagina cambia e via. Al cambio di capitolo resta comunque il velo: lì la misura si assesta, e mostrarla mentre si assesta sarebbe peggio."}
             </p>
           </div>
+          {settings.svolta==="carta" && <OpzioniCarta settings={settings} cambia={updateSettings}/>}
           {/* Il dizionario dell'app si spegne: chi preferisce quello del
               tablet, che Android apre da sé sulla selezione, non deve
               trovarsi il nostro tasto in mezzo ai colori. */}
