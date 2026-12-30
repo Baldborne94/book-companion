@@ -1,3 +1,5 @@
+import ProfiliLettura from "./ProfiliLettura.jsx";
+import { caricaProfilo, salvaProfilo, direzioneBordo, scorriSchermo, profiloEpub, profiloPagine, scegliEpub } from "../lib/profiliLettura.js";
 import { seguiTransizione } from "../lib/transizione.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
@@ -18,7 +20,7 @@ import { schedaChiE, nuoveMenzioni } from "../lib/chiSono.js";
 import { schedaRiassunto } from "../lib/trama.js";
 import { sembraUnNome } from "../lib/nomi.js";
 import {
-  READER_THEMES, READER_FONTS, HL_COLORS, loadReaderSettings, saveReaderSettings, importDelFont,
+  READER_THEMES, READER_FONTS, HL_COLORS, importDelFont,
 } from "../lib/readerSettings.js";
 import { contentStyles, spegniVuoti, curaParagrafi, MODI_PARAGRAFI, spegniScenografia } from "../lib/readerTheme.js";
 import { ritaglioAvanzo, spartiAvanzo, flattenToc, indiceNellaSpina, cfiLeggibile, ultimoSegnalibro } from "../lib/readerLayout.js";
@@ -238,9 +240,9 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   // posizione vista e quando, per misurare il tratto alla prossima
   const passoRef = useRef({ rec: leggiPasso(book.id), t: null, loc: null });
 
-  const [settings, setSettings] = useState(() =>
-    loadReaderSettings(Math.min(window.innerWidth, window.innerHeight))
-  );
+  const lato = Math.min(window.innerWidth, window.innerHeight);
+  const [profilo, setProfilo] = useState(() => profiloEpub(lato));
+  const [settings, setSettings] = useState(() => caricaProfilo(profilo, lato));
   const [status, setStatusUi] = useState("loading");
   // l'apertura misurata (`lib/tempi.js`): finisce alla candela spenta
   const apertura = useRef(null);
@@ -938,6 +940,9 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           // dentro il capitolo le coordinate vivono nello spazio delle
           // colonne, largo quanto tutto il testo: vanno riportate allo
           // schermo, dove le fasce sono le stesse del bordo del libro
+          const xSchermo = (view.contents.window.frameElement?.getBoundingClientRect().left ?? 0) + x;
+          const dir = direzioneBordo(xSchermo, window.innerWidth, { verticale: live.current.settings.flow === "scrolled" });
+          if (dir && !live.current.panel && !live.current.selMenu) return turnRef.current(dir > 0 ? "next" : "prev");
           let rel = null;
           if (isTouch() && live.current.settings.flow !== "scrolled") {
             const frameEl = view.contents.window.frameElement;
@@ -971,8 +976,11 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         // nello stesso gesto — cioe' di nuovo «non succede niente».
         const scattato = (bersaglio, x, y, partenza) => {
           if (!partenza) return;
-          if (Math.abs(x - partenza.x) > MOSSA || Math.abs(y - partenza.y) > MOSSA) return;
-          if (Date.now() - partenza.quando > PRESSIONE) return;
+          if (Math.abs(x - partenza.x) > MOSSA || Math.abs(y - partenza.y) > MOSSA || Date.now() - partenza.quando > PRESSIONE) {
+            // Anche dopo una selezione il browser puo' emettere un click.
+            ditoRef.current = Date.now();
+            return;
+          }
           if (Date.now() - ditoRef.current < DOPPIONE) return;
           ditoRef.current = Date.now();
           tocco(bersaglio, x, y);
@@ -1411,6 +1419,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       if (document.visibilityState === "hidden") flush();
     };
     const onKey = (e) => {
+      if (e.key !== "Escape" && e.target?.closest?.("select, input, textarea")) return;
       if (e.key === "Escape") {
         if (live.current.tavola) setTavola(null);
         else if (live.current.selMenu) setSelMenu(null);
@@ -1913,6 +1922,10 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     if (!r || status !== "ready") return;
     muovi();
     segnoDaTenere.current = null;
+    if (live.current.settings.flow === "scrolled") {
+      scorriSchermo(r.manager?.container, dir === "next" ? 1 : -1);
+      return;
+    }
     step(r, dir);
   }
   turnRef.current = turn;
@@ -2097,10 +2110,21 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     }
   }, []);
 
+  function cambiaProfilo(id) {
+    if (id === profilo) return;
+    const next = caricaProfilo(id, lato);
+    scegliEpub(id);
+    setProfilo(id);
+    setSettings(next);
+    live.current.settings = next;
+    makeRendition(next);
+  }
+
   function updateSettings(patch) {
+    if ("flow" in patch) return cambiaProfilo(patch.flow === "scrolled" ? "scorrimento" : profiloPagine());
     const next = { ...settings, ...patch };
     setSettings(next);
-    saveReaderSettings(next);
+    salvaProfilo(profilo, next);
     if ("terms" in patch) {
       live.current.settings = next;
       clearTerms();
@@ -2111,7 +2135,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     // `paragrafi` sta con gli altri tre: la cura vive in `hooks.content`,
     // che gira quando un documento si carica — senza rifare la rendition
     // la levetta non si vedrebbe fino al capitolo dopo.
-    if ("flow" in patch || "spread" in patch || "font" in patch || "paragrafi" in patch) makeRendition(next);
+    if ("spread" in patch || "font" in patch || "paragrafi" in patch) makeRendition(next);
     else if (rendRef.current && ("theme" in patch || "fontSize" in patch || "lineHeight" in patch || "justify" in patch)) {
       applyStyles(rendRef.current, next);
       // corpo e interlinea cambiano l'altezza di RIGA: il ritaglio di prima
@@ -2555,6 +2579,8 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     const root = rootRef.current;
     if (target !== root && !bookRef.current?.contains(target)) return;
     if (selMenu) return setSelMenu(null);
+    const dir = direzioneBordo(clientX, window.innerWidth, { verticale: !paginated });
+    if (dir && !panel) return turn(dir > 0 ? "next" : "prev");
     if (paginated && status === "ready") {
       const rel = clientX / (window.innerWidth || 1);
       if (rel < TAP_PREV) return turn("prev");
@@ -3284,6 +3310,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
 
       {panel === "settings" && (
         <Panel title="Il tuo modo di leggere" onClose={() => setPanel(null)}>
+          <ProfiliLettura id={profilo} scegli={cambiaProfilo} />
           <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
             {Object.entries(READER_THEMES).map(([id, t]) => (
               <button

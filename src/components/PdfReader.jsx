@@ -1,3 +1,5 @@
+import ProfiliLettura from "./ProfiliLettura.jsx";
+import { caricaProfilo, salvaProfilo, direzioneBordo, scorriSchermo } from "../lib/profiliLettura.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
 import TastoBarra, { barBtn, useNomiNeiTasti, useDueRighe, BarraDelLibro, MusicaInBarra } from "./TastoBarra.jsx";
@@ -13,7 +15,7 @@ import { leggiSchede, scriviSchede, riponi, tocca, daTenere, MAX_SCHEDE } from "
 import { schedaChiE, nuoveMenzioni } from "../lib/chiSono.js";
 import { schedaRiassunto } from "../lib/trama.js";
 import { sembraUnNome } from "../lib/nomi.js";
-import { HL_COLORS, loadReaderSettings, saveReaderSettings } from "../lib/readerSettings.js";
+import { HL_COLORS } from "../lib/readerSettings.js";
 import { lookup, lookupPhrase, wordCount, cleanWord } from "../lib/dictionary.js";
 import { explain } from "../lib/glossary.js";
 import { contextAround } from "../lib/oracle.js";
@@ -124,9 +126,11 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
     pages: 0,
   });
 
-  const [settings, setSettings] = useState(() =>
-    loadReaderSettings(Math.min(window.innerWidth, window.innerHeight))
-  );
+  const lato = Math.min(window.innerWidth, window.innerHeight);
+  const arrivo = useRef(null);
+  const gestoPdf = useRef(null);
+  const ignoraClic = useRef(0);
+  const [settings, setSettings] = useState(() => caricaProfilo("pdf", lato));
   const [status, setStatusUi] = useState("loading");
   const [chrome, setChrome] = useState(() => !isTouch());
   const [panel, setPanel] = useState(null);
@@ -279,6 +283,11 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
           pageFullRef.current.style.height = `${ph}px`;
           pageFullRef.current.style.left = `${-rit.l * pw}px`;
           pageFullRef.current.style.top = `${-rit.t * ph}px`;
+        }
+        if (arrivo.current?.pagina === pageNum && containerRef.current) {
+          const box = containerRef.current;
+          box.scrollTop = arrivo.current.dir > 0 ? 0 : box.scrollHeight;
+          arrivo.current = null;
         }
         const task = p.render({ canvas, canvasContext: canvas.getContext("2d"), viewport });
         renderTask.current = task;
@@ -465,6 +474,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
 
   useEffect(() => {
     const onKey = (e) => {
+      if (e.key !== "Escape" && e.target?.closest?.("select, input, textarea")) return;
       if (e.key === "Escape") (panel ? setPanel(null) : handleClose());
       if (e.key === "ArrowRight") goToPage(live.current.page + 1);
       if (e.key === "ArrowLeft") goToPage(live.current.page - 1);
@@ -497,7 +507,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
   function updateSettings(patch) {
     const next = { ...settings, ...patch };
     setSettings(next);
-    saveReaderSettings(next);
+    salvaProfilo("pdf", next);
   }
 
   // i rettangoli vanno presi adesso: al primo tocco sul menu la selezione
@@ -715,8 +725,33 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
   // il margine attorno al foglio non e' terra di nessuno: vale come il bordo
   // della pagina. Qui arrivano solo i tocchi sullo sfondo — barre, pannelli e
   // menu sono altri elementi, o ogni loro bottone avrebbe voltato pagina.
+  function fineGestoPdf(e) {
+    const g = gestoPdf.current;
+    gestoPdf.current = null;
+    if (!g || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - g.x;
+    const dy = e.changedTouches[0].clientY - g.y;
+    if (Math.hypot(dx, dy) < 12 && Date.now() - g.t < 500) return;
+    ignoraClic.current = Date.now() + 400;
+    if (zoom !== 1 || panel || sel || status !== "ready" || Date.now() - g.t >= 500 || window.getSelection()?.toString().trim()) return;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) goToPage(live.current.page + (dx < 0 ? 1 : -1));
+  }
+
+  function bordoPdf(x) {
+    if (panel || sel || status !== "ready" || window.getSelection()?.toString().trim()) return false;
+    const dir = direzioneBordo(x, window.innerWidth, { verticale: zoom > 1 });
+    if (!dir) return false;
+    if (zoom > 1 && scorriSchermo(containerRef.current, dir)) return true;
+    const pagina = live.current.page + dir;
+    if (pagina >= 1 && pagina <= pages) {
+      arrivo.current = { pagina, dir };
+      goToPage(pagina);
+    }
+    return true;
+  }
+
   function tapAside(e) {
-    if (e.target !== rootRef.current) return;
+    if (e.target !== rootRef.current || bordoPdf(e.clientX)) return;
     if (zoom === 1) {
       const rel = e.clientX / (window.innerWidth || 1);
       if (rel < TAP_PREV) return goToPage(live.current.page - 1);
@@ -770,8 +805,16 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
       <div
         ref={containerRef}
         onPointerUp={readSelection}
+        onTouchStart={e => {
+          const t = e.touches[0];
+          gestoPdf.current = e.touches.length === 1 ? { x:t.clientX, y:t.clientY, t:Date.now() } : null;
+        }}
+        onTouchCancel={() => { gestoPdf.current = null; }}
+        onTouchEnd={fineGestoPdf}
         onClick={(e) => {
+          if (Date.now() < ignoraClic.current) return;
           if (window.getSelection()?.toString().trim()) return;
+          if (bordoPdf(e.clientX)) return;
           if (isTouch() && zoom === 1) {
             const rel = e.clientX / (window.innerWidth || 1);
             if (rel < TAP_PREV) return goToPage(live.current.page - 1);
@@ -789,6 +832,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
           top: 59,
           bottom: "calc(69px + env(safe-area-inset-bottom))",
           overflow: "auto",
+          touchAction: zoom === 1 ? "pan-y pinch-zoom" : "auto",
           display: "flex",
           alignItems: zoom > 1 ? "flex-start" : "center",
           justifyContent: zoom > 1 ? "flex-start" : "center",
@@ -1187,6 +1231,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
             position: "absolute",
             right: 10,
             top: 62,
+            maxHeight: "calc(100dvh - 86px)", overflowY: "auto", boxSizing: "border-box",
             zIndex: 30,
             width: 260,
             padding: 16,
@@ -1197,6 +1242,7 @@ export default function PdfReader({ book, startCfi, music, onMusicToggle, onMusi
             animation: "bc-fade-in 0.2s ease-out",
           }}
         >
+          <ProfiliLettura id="pdf" />
           <div style={{ fontSize: F.nota, color: C.muted, marginBottom: 4 }}>Filtro notte caldo</div>
           <input
             type="range"

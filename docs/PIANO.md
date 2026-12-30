@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase D · Profili e telecomando
+
+- Implementati profili indipendenti EPUB, PDF, manga e fumetto anche verticali. Telecomando a clic configurabile sul dispositivo, con verso e passo verticale. Restano i gesti del dito. Da confermare con il telecomando fisico sul tablet.
+
 ### Fase C · Carta V3.1
 
 - /carta-v3.html con gesto e clic laterale, tre consistenze e confronto a pagina ferma. V2 su /carta-v2.html. V3.1 riduce torsione e riflessi e varia il sollevamento automatico. Confrontare sul tablet prima di integrare nel reader.
