@@ -1,0 +1,157 @@
+import { piega, superficie } from "./carta-piega.js";
+
+// La stessa superficie genera sia il foglio a due facce sia la sagoma
+// della sua ombra vista dalla luce in alto a sinistra.
+const vertice=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 xyz;
+layout(location=1) in vec2 normale;
+layout(location=2) in vec2 uv;
+uniform int strato;
+uniform float dir, altezza;
+out vec2 st, n;
+out float quota;
+void main(){
+  st=uv;
+  quota=xyz.z;
+  n=normale;
+  vec2 p=vec2(dir*xyz.x,1.-2.*xyz.y);
+  if(strato==0) p+=quota*vec2(.136,-.17/altezza);
+  if(strato==1) p=vec2(uv.x*2.-1.,1.-uv.y*2.);
+  gl_Position=vec4(p,strato==2 ? -quota : .7,1.);
+}`;
+
+const frammento=`#version 300 es
+precision highp float;
+precision highp int;
+in vec2 st, n;
+in float quota;
+uniform sampler2D prima, dopo, sagoma;
+uniform int strato;
+uniform float dir, fase, costa;
+uniform bool notte;
+out vec4 colore;
+float cucitura(float u){
+  float d=u*costa;
+  return .21*exp(-d*.33)+.145*exp(-d*.066);
+}
+void main(){
+  if(strato==3){
+    colore=vec4(0.,0.,smoothstep(0.,.04,quota),1.);
+    return;
+  }
+  if(strato==0){
+    // Occultamento a contatto e penombra hanno raggi diversi.
+    float opacita=smoothstep(0.,.065,quota);
+    colore=vec4(opacita*exp(-quota*5.),opacita,0.,1.);
+    return;
+  }
+  if(strato==1){
+    float x=2.*st.x-1.;
+    vec2 q=vec2(st.x,1.-st.y);
+    float contatto=textureLod(sagoma,q,1.).r;
+    // Un secondo passaggio verticale dà una luce di riempimento
+    // morbida anche al margine opposto alla proiezione della luce.
+    vec2 morbida=textureLod(sagoma,q,3.8).gb;
+    float ombra=(.20*contatto+.16*morbida.x+.18*morbida.y)*smoothstep(0.,.075,min(fase,1.-fase));
+    // L'altra metà del libro resta HTML con la sua ombra CSS.
+    if(dir*x<0.){colore=vec4(0.,0.,0.,ombra);return;}
+    vec3 pagina=texture(dopo,st).rgb;
+    colore=vec4(pagina*(1.-ombra)*(1.-cucitura(abs(x))),1.);
+    return;
+  }
+  // Nessun salto di livello della texture dove il recto diventa verso.
+  vec2 fronte=vec2(.5+.5*dir*st.x,st.y);
+  float scala=mix(1.,.66,smoothstep(.12,.59,abs(n.x)));
+  vec2 dx=dFdx(fronte)*scala,dy=dFdy(fronte)*scala;
+  vec2 specchio=vec2(-1.,1.);
+  vec3 carta=n.x>=0. ? textureGrad(prima,fronte,dx,dy).rgb
+                      : textureGrad(dopo,vec2(1.-fronte.x,st.y),dx*specchio,dy*specchio).rgb;
+  float curvatura=1.-abs(n.x);
+  float luce=1.-.20*curvatura+.085*n.y*n.x*dir+.035*quota;
+  float filo=smoothstep(.996,1.,st.x)*smoothstep(0.,.05,quota);
+  luce*=1.-cucitura(st.x)*(1.-smoothstep(.0,.45,quota+sin(3.14159265*fase)));
+  if(notte) carta+=vec3(.11,.095,.075)*(.74*filo+.42*curvatura+.13*quota);
+  else luce-=.12*filo;
+  colore=vec4(carta*luce,1.);
+}`;
+
+export function creaMotoreV7(gl){
+  const programma=gl.createProgram();
+  function compila(tipo,codice){
+    const sh=gl.createShader(tipo);
+    gl.shaderSource(sh,codice);
+    gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(programma,sh);
+    gl.deleteShader(sh);
+  }
+  compila(gl.VERTEX_SHADER,vertice);
+  compila(gl.FRAGMENT_SHADER,frammento);
+  gl.linkProgram(programma);
+  if(!gl.getProgramParameter(programma,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(programma));
+  gl.useProgram(programma);
+  const u=Object.fromEntries(["strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
+    .map(k=>[k,gl.getUniformLocation(programma,k)]));
+  gl.uniform1i(u.prima,0);gl.uniform1i(u.dopo,1);gl.uniform1i(u.sagoma,2);
+
+  const nx=112,ny=32,passo=7;
+  const punti=new Float32Array((nx+1)*(ny+1)*passo), indici=[];
+  for(let y=0;y<=ny;y++)for(let x=0;x<=nx;x++){
+    const a=y*(nx+1)+x, b=a+nx+1;
+    punti[a*passo+5]=x/nx;punti[a*passo+6]=y/ny;
+    if(x<nx && y<ny)indici.push(a,b,a+1,a+1,b,b+1);
+  }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indici),gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,punti.byteLength,gl.DYNAMIC_DRAW);
+  for(const [slot,n,offset] of [[0,3,0],[1,2,3],[2,2,5]]){
+    gl.enableVertexAttribArray(slot);
+    gl.vertexAttribPointer(slot,n,gl.FLOAT,false,passo*4,offset*4);
+  }
+
+  const w=384,h=240;
+  const ombra=gl.createTexture(), buffer=gl.createFramebuffer();
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D,ombra);
+  gl.texStorage2D(gl.TEXTURE_2D,9,gl.RGBA8,w,h);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ombra,0);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error("Ombra non disponibile");
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  function dipingi(strato){
+    gl.uniform1i(u.strato,strato);
+    gl.drawElements(gl.TRIANGLES,indici.length,gl.UNSIGNED_SHORT,0);
+  }
+  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno}){
+    const p=piega(t,tilt,flex,altezza,ritorno);
+    for(let i=0;i<punti.length;i+=passo)superficie(p,punti[i+5],punti[i+6],punti,i);
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,punti);
+    gl.uniform1f(u.fase,t);gl.uniform1f(u.dir,dir);
+    gl.uniform1f(u.altezza,altezza);gl.uniform1f(u.costa,box.width*.5);
+    gl.uniform1i(u.notte,notte?1:0);
+
+    gl.activeTexture(gl.TEXTURE2);
+    gl.uniform1i(u.sagoma,0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+    gl.viewport(0,0,w,h);
+    gl.disable(gl.DEPTH_TEST);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);gl.blendEquation(gl.MAX);
+    dipingi(0);dipingi(3);
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.bindTexture(gl.TEXTURE_2D,ombra);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.uniform1i(u.sagoma,2);
+
+    gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    dipingi(1);dipingi(2);
+  };
+}

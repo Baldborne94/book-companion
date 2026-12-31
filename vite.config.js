@@ -64,7 +64,7 @@ export default defineConfig({
         // nemmeno nella build c'e' piu': scende da GitHub
         // (`lib/fonteDizionari.js`), cosi' ogni deployment non porta 32 MB.
         // il wasm e' quello di unrar, 200 KB: precacharlo vuol dire aprire un CBR anche senza rete
-        globPatterns: ["**/*.{js,mjs,css,html,svg,png,wasm,woff2}", "sala/*.jpg", "carta-fruscio.mp3"],
+        globPatterns: ["**/*.{js,mjs,css,html,svg,png,wasm,woff2}", "sala/*.jpg", "carta-fruscio.mp3", "carta-v7.mp3"],
         // config.js lo riscrive il NAS all'avvio: dalla precache uscirebbe
         // quello vuoto della build, e l'app sul NAS non vedrebbe il suo Supabase
         globIgnores: ["config.js"],

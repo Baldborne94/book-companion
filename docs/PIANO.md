@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase K · Carta V7 nel lettore
+
+- Integrata come opzione accanto alla V6.2 nel profilo EPUB in doppia orizzontale. Piega obliqua, ritorno elastico, ombra proiettata e nuovo fruscio. Verificati in Chrome posizione, evidenziazioni, trascinamento e clic passando da V6.2 a V7 e viceversa. Prova fisica su Android da completare.
+
 ### Fase J · Carta V6.2 nel lettore
 
 - Integrata. Curvatura più raccolta, microflessione del bordo secondo la consistenza, penombra legata al sollevamento e fruscio continuo con posa leggera. Verificati in Chrome sillabe, trascinamento, annullamento e clic su entrambi i bordi. Da provare su Android.

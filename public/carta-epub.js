@@ -1,3 +1,6 @@
+import { creaMotoreV7 } from "./carta-v7.js";
+import { seguiBordo, corsa, ritornoElastico } from "./carta-piega.js";
+import { creaFruscioV7 } from "./carta-voce-v7.js";
 import { creaMotore } from "./carta-webgl.js";
 import { fogli, cilindroEpub, bordo, presaDito, assestamento, mano } from "./carta-cilindro.js";
 import { avanzamento } from "./carta-fisica.js";
@@ -119,11 +122,11 @@ function impronta(view, box, offset, bg, ratio) {
   return tela;
 }
 
-export function creaCartaEpub(canvas){
+export function creaCartaEpub(canvas,settima=false){
   const gl=canvas.getContext("webgl2",{antialias:true,alpha:true});
   if(!gl)throw Error("WebGL non disponibile");
-  const m=creaMotore(gl,true);
-  const audio=creaFruscio();
+  const m=settima ? creaMotoreV7(gl) : creaMotore(gl,true);
+  const audio=settima ? creaFruscioV7() : creaFruscio();
   const tex=[gl.createTexture(),gl.createTexture()];
   const aniso=gl.getExtension("EXT_texture_filter_anisotropic");
   let sessione=null,raf=0,timer=0,uscita;
@@ -166,10 +169,13 @@ export function creaCartaEpub(canvas){
     } catch {return false}
     const tipo=Object.hasOwn(fogli,s.cartaTipo)?s.cartaTipo:"0.62";
     const carta=fogli[tipo],flex=Number(tipo);
-    for(const key of ["uc","u6","u5","uq"])gl.uniform1i(m[key],1);
-    gl.uniform1i(m.uth,["night","oled"].includes(s.theme)?2:0);
-    gl.uniform1f(m.uf,flex);gl.uniform1f(m.ud,dir);
-    sessione={box,offset,dir,carta,flex,conferma,valida,t:0,tilt:-.43,
+    const notte=["night","oled"].includes(s.theme);
+    if(!settima){
+      for(const key of ["uc","u6","u5","uq"])gl.uniform1i(m[key],1);
+      gl.uniform1i(m.uth,notte?2:0);
+      gl.uniform1f(m.uf,flex);gl.uniform1f(m.ud,dir);
+    }
+    sessione={box,offset,dir,carta,flex,notte,altezza:2*box.height/box.width,conferma,valida,t:0,tilt:-.43,
       durata:[390,620,920].includes(s.cartaDurata)?s.cartaDurata:620};
     audio.inizia();
     return true;
@@ -185,6 +191,12 @@ export function creaCartaEpub(canvas){
   }
   function disegna(residuo,confermata){
     const {carta,t,tilt,flex}=sessione;
+    if(settima){
+      m(sessione);
+      canvas.hidden=false;
+      audio.segui(t,confermata,flex,sessione.auto,sessione.tempo);
+      return;
+    }
     for(let i=0;i<=m.ny;i++)m.rows.set(cilindroEpub(carta,t,i/m.ny,tilt),i*4);
     gl.uniform4fv(m.ur,m.rows);
     gl.uniform1f(m.uriposo,residuo);
@@ -201,7 +213,10 @@ export function creaCartaEpub(canvas){
     const v=Math.max(0,Math.min(1,(y-s.box.top)/s.box.height));
     s.tilt=presaDito(v,-dy/s.box.height);
     s.frazione=Math.max(0,Math.min(1,-s.dir*dx/s.box.width));
-    s.t=proietta(s.frazione,v);
+    if(settima){
+      s.v=v;
+      s.t=seguiBordo(s.frazione,v,s.tilt,s.flex,s.altezza);
+    }else s.t=proietta(s.frazione,v);
     disegna(0,false);
   }
   function posa(ok,vel=0,auto=false){
@@ -210,6 +225,7 @@ export function creaCartaEpub(canvas){
     s.inVolo=true;
     const da=s.t,fine=ok?1:0,dist=Math.abs(fine-da),presa=s.tilt;
     const durata=s.durata*s.carta.tempo*(.18+.82*Math.sqrt(dist));
+    s.auto=auto;s.tempo=durata;
     let inizio;
     function chiudi(){
       if(sessione!==s)return;
@@ -232,9 +248,21 @@ export function creaCartaEpub(canvas){
       inizio??=ora;
       const t=Math.min(1,(ora-inizio)/durata);
       if(t>=1 || gl.isContextLost())return chiudi();
-      s.tilt=presa*(auto?1+.18*Math.sin(Math.PI*t):1)*(1-t*t*(3-2*t));
-      s.t=auto?proietta(mano(s.carta,t),.5-presa*(1-.64*t)):da+(fine-da)*avanzamento(s.carta,t,false,vel);
-      disegna(assestamento(s.carta,t)*dist,ok);
+      if(settima){
+        const u=corsa(t,vel,auto,s.flex);
+        const presaIniziale=auto ? .94 : s.v;
+        // Lo slancio del bordo si conserva al rilascio, la torsione
+        // si scarica gradualmente mentre la pagina si distende.
+        s.tilt=presa*(1-t*t*(3-2*t));
+        const distanza=(s.frazione||0)*(1-u)+fine*u;
+        s.ritorno=ritornoElastico(t,s.flex,auto)*dist;
+        s.t=seguiBordo(distanza,presaIniziale,s.tilt,s.flex,s.altezza,s.ritorno);
+        disegna(0,ok);
+      }else{
+        s.tilt=presa*(auto?1+.18*Math.sin(Math.PI*t):1)*(1-t*t*(3-2*t));
+        s.t=auto?proietta(mano(s.carta,t),.5-presa*(1-.64*t)):da+(fine-da)*avanzamento(s.carta,t,false,vel);
+        disegna(assestamento(s.carta,t)*dist,ok);
+      }
       raf=requestAnimationFrame(frame);
     }
     timer=setTimeout(chiudi,durata+550);
