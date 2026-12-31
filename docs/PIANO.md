@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase I · Carta V6.1 nel lettore
+
+- Integrata. Sillabe ricomposte per riga, maggiore risoluzione del testo sulla piega, posa sfumata e ombra del dorso ridotta. Fruscio legato al movimento. Verificati in Chrome EPUB, annullamento, trascinamento e clic laterale. Da valutare sul tablet fisico.
+
 ### Fase H · Carta realistica nel lettore
 
 - EPUB a doppia pagina in orizzontale. Opzione Carta realistica per profilo, con trascinamento, clic, quattro consistenze, velocità e audio. Conservare navigazione epub.js, selezione, posizione e alternative senza WebGL. Prova fisica su tablet da completare.

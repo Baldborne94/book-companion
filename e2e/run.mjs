@@ -219,7 +219,9 @@ const SCENE = [
       try {
         const misura = { ...TABLET, viewport:{ width:1503,height:902 }, screen:{ width:1503,height:902 } };
         const { p,guasti }=await dispositivo(browser,{ misura });
-        await importa(p,"La nebbia.epub",await epub({quanti:160}),"application/epub+zip");
+        await importa(p,"La nebbia.epub",await epub({quanti:80,
+          paragrafo:'<span style="display:block;font-family:monospace;width:19.5ch;hyphens:manual">Una pagina con let&#173;tere leggibili e giu&#173;stificate</span>Il foglio continua con una riga di testo a larghezza naturale.'
+        }),"application/epub+zip");
         await p.getByText("La nebbia").first().tap();
         await p.getByRole("button",{name:/Apri il libro|Comincia/}).first().tap();
         await p.locator(".epub-container iframe").first().waitFor();
@@ -241,10 +243,23 @@ const SCENE = [
         await definisci(p,"saliva",true);
         await p.locator('[ref="bc-hl"]').first().waitFor({state:"attached",timeout:3500});
         await aspetta(400);
+        const libro=p.frames().at(-1);
+        await libro.evaluate(()=>{
+          window.righe=[];
+          const proto=CanvasRenderingContext2D.prototype, originale=proto.fillText;
+          proto.fillText=function(t,x,y,...args){
+            window.righe.push([t,y]);
+            return originale.call(this,t,x,y,...args);
+          };
+        });
         await dito("touchStart",1360);
         await dito("touchMove",1160);
         await dito("touchMove",850);
         await tela.waitFor({state:"visible",timeout:3500});
+        const righe=await libro.evaluate(()=>window.righe);
+        const quota=t=>righe.find(([testo])=>testo===t)?.[1];
+        if(!(quota("let-")===quota("pagina") && quota("tere")===quota("leggibili") && quota("tere")>quota("let-")))
+          throw Error("sillabe fuori riga "+JSON.stringify(righe.slice(0,22)));
         await dito("touchCancel");
         await aspetta(850);
         if(await x()!==0)throw Error("posizione cambiata dopo annullamento");
