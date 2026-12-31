@@ -769,3 +769,7 @@ Nel video del tablet il solco centrale attraversava il foglio alzato e il frusci
 ## 31 dicembre 2026 · Carta V7.1
 
 Il video della V7 mostra brevi arresti durante il trascinamento. Nella variante 7.1 la GPU applica la piega alla griglia fissa e calcola la penombra dal margine. Nella scena Chrome a 1503×902 il disegno passa da quattro a due chiamate per fotogramma senza ridurre la risoluzione. La prova controlla che non vengano ricaricati i vertici o generate mipmap aggiuntive durante il gesto. La pagina corrente e la successiva vengono preparate nei tempi liberi e scartate se cambiano contenuto, vista o posizione. Il fruscio segue la velocità della mano.
+
+## 31 dicembre 2026 · Carta V7.2 e comandi EPUB
+
+Dopo un intervallo lungo il movimento automatico recupera al massimo 34 ms per fotogramma. Il dito recupera a piccoli passi. La V7.2 aggiorna le texture già allocate e semplifica l’ombra quando i tempi salgono. La diagnostica facoltativa mostra gli intervalli reali dei callback, comprese eventuali soste brevi del dito. Non misura i fotogrammi effettivamente presentati dal display. Sei risultati in memoria per sessione, senza invio. Aa permette di raggiungere direttamente la voltata. Ricerca e ordine di lettura operano sulla vista dei segnalibri, preservando la fusione fra dispositivi.

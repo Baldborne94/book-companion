@@ -63,7 +63,7 @@ in vec2 margine;
 uniform sampler2D prima, dopo, sagoma;
 uniform int strato;
 uniform float dir, fase, costa;
-uniform bool notte;
+uniform bool notte, leggera;
 out vec4 colore;
 float cucitura(float u){
   float d=u*costa;
@@ -87,7 +87,7 @@ void main(){
     float h=margine.y;
     float bordo=dir*margine.x+.12*h;
     float d=abs(x-bordo);
-    float ombra=smoothstep(.0,.08,h)*(.22*exp(-d/(.012+.16*h))+
+    float ombra=leggera ? .19*smoothstep(.0,.08,h)*(1.-smoothstep(0.,.04+.18*h,d)) : smoothstep(.0,.08,h)*(.22*exp(-d/(.012+.16*h))+
       .17*(1.-h)*exp(-d/(.006+.04*h)));
 #else
     vec2 q=vec2(st.x,1.-st.y);
@@ -134,7 +134,7 @@ export function creaMotoreV7(gl,fluida=false){
   gl.linkProgram(programma);
   if(!gl.getProgramParameter(programma,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(programma));
   gl.useProgram(programma);
-  const u=Object.fromEntries(["asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
+  const u=Object.fromEntries(["leggera","asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
     .map(k=>[k,gl.getUniformLocation(programma,k)]));
   gl.uniform1i(u.prima,0);gl.uniform1i(u.dopo,1);gl.uniform1i(u.sagoma,2);
 
@@ -174,9 +174,10 @@ export function creaMotoreV7(gl,fluida=false){
     gl.uniform1i(u.strato,strato);
     gl.drawElements(gl.TRIANGLES,indici.length,gl.UNSIGNED_SHORT,0);
   }
-  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno}){
+  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno,misura}){
     const p=piega(t,tilt,flex,altezza,ritorno);
     if(fluida){
+      gl.uniform1i(u.leggera,misura?.leggera?1:0);
       gl.uniform4f(u.asse,p.c,p.s,p.cb,p.sb);
       gl.uniform4f(u.curva,p.inizio,p.larghezza,p.arco,p.arco>1e-6?p.larghezza/p.arco:0);
     }else{

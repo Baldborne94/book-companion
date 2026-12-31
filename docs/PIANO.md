@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase M · Carta V7.2, impostazioni e segnalibri EPUB
+
+- Integrata accanto alla V7.1. Verificati in Chrome dito, clic, diagnostica locale, scorciatoie Aa e segnalibri con sincronizzazione simulata. Misurare le pause sul tablet fisico.
+
 ### Fase L · Carta V7.1
 
 - Integrata come terza opzione accanto a V7 e V6.2. Piega sulla GPU, ombra analitica, preparazione anticipata e fruscio adattivo. Dito e clic verificati in Chrome. Fluidità da verificare sul tablet.

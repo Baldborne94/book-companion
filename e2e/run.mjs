@@ -282,7 +282,13 @@ const SCENE = [
           await opzioni.tap({timeout:5000});
           const menu=p.getByLabel("Versione della carta");
           if(await menu.inputValue()!==prima)throw Error("versione carta non conservata");
+          await p.getByRole("navigation",{name:"Sezioni di lettura"}).getByText("Voltata").tap();
+          if(prima==="7.2"){
+            await p.getByText(/Clic · .* fps/).waitFor({timeout:3000});
+            await p.getByText(/Dito · .* fps/).waitFor({timeout:3000});
+          }
           await menu.selectOption(dopo);
+          if(dopo==="7.2")await p.getByLabel("Diagnostica prestazioni").check();
           await p.keyboard.press("Escape");
           await aspetta(700);
           const s=await p.evaluate(()=>JSON.parse(localStorage.bc_reader));
@@ -353,7 +359,19 @@ const SCENE = [
         const lavoro=await p.evaluate(()=>window.lavoroCarta);
         if(!lavoro.drawElements || lavoro.bufferSubData || lavoro.generateMipmap!==lavoro.texImage2D)
           throw Error("lavoro per frame V7.1 "+JSON.stringify(lavoro));
-        await versione("7.1","6.2");
+        await versione("7.1","7.2");
+        const stabile=p.locator('canvas[data-carta="v72"]');
+        await dito("touchStart",1360);
+        await dito("touchMove",1080);
+        await dito("touchMove",460);
+        await dito("touchEnd");
+        await finche(async()=>await x()>1000,5000,"V7.2 dito");
+        await stabile.waitFor({state:"hidden",timeout:2000});
+        await aspetta(600);
+        await p.mouse.click(6,460);
+        await stabile.waitFor({state:"visible",timeout:3500});
+        await finche(async()=>await x()===0,5000,"V7.2 clic");
+        await versione("7.2","6.2");
         if(await x()!==0 || !await p.locator('[ref="bc-hl"]').count())throw Error("ritorno alla V6.2");
         await p.mouse.click(1495,460);
         await tela.waitFor({state:"visible",timeout:3500});
