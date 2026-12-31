@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase J · Carta V6.2 nel lettore
+
+- Integrata. Curvatura più raccolta, microflessione del bordo secondo la consistenza, penombra legata al sollevamento e fruscio continuo con posa leggera. Verificati in Chrome sillabe, trascinamento, annullamento e clic su entrambi i bordi. Da provare su Android.
+
 ### Fase I · Carta V6.1 nel lettore
 
 - Integrata. Sillabe ricomposte per riga, maggiore risoluzione del testo sulla piega, posa sfumata e ombra del dorso ridotta. Fruscio legato al movimento. Verificati in Chrome EPUB, annullamento, trascinamento e clic laterale. Da valutare sul tablet fisico.

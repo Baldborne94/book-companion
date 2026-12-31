@@ -1,8 +1,25 @@
-// Sfumiamo il tratto centrale del campione fra presa e posa.
-// A dito fermo l'ultima coda si spegne da sola.
+// Una sola traccia circolare dal fruscio originale. Finestre sfumate
+// e sfalsate evitano di ripetere l'attacco a intervalli regolari.
+function trama(ctx, clip){
+  const hz=clip.sampleRate, passo=Math.round(.035*hz), lunghezza=96*passo;
+  const b=ctx.createBuffer(1,lunghezza,hz);
+  const x=clip.getChannelData(0), y=b.getChannelData(0);
+  for(let i=0;i<96;i++){
+    const da=Math.floor(hz*(.113+.092*((i*.618034)%1)));
+    let energia=0;
+    for(let j=0;j<3*passo;j++)energia+=x[da+j]**2;
+    const livello=Math.min(2,.032/Math.sqrt(energia/(3*passo)+1e-8));
+    for(let j=0;j<3*passo;j++){
+      const peso=Math.sin(Math.PI*j/(3*passo))**2;
+      y[(i*passo+j)%lunghezza]+=x[da+j]*peso*livello;
+    }
+  }
+  return b;
+}
+
 export function creaFruscio(tasto, volume) {
   let ctx, gain, campione, pronto, acceso=false, presa=false, posa=false;
-  let versione=0,ultimo=0,prossimo=0;
+  let versione=0,ultimo=0,tempo=0,rumore,voce;
   function livello() {
     if(gain) gain.gain.setTargetAtTime(acceso ? Number(volume.value)/100 : 0, ctx.currentTime, .008);
   }
@@ -38,6 +55,7 @@ export function creaFruscio(tasto, volume) {
       }).then(b=>ctx.decodeAudioData(b));
       campione=await pronto;
       if(richiesta!==versione)return;
+      rumore ??= trama(ctx,campione);
       acceso=true;
       if(tasto) aggiorna(); else livello();
     } catch {
@@ -62,28 +80,54 @@ export function creaFruscio(tasto, volume) {
     s.onended=()=>{s.disconnect();g.disconnect()};
     s.start(ora,offset,durata);
   }
+  function sfuma(){
+    if(!voce)return;
+    const ora=ctx.currentTime;
+    voce.g.gain.cancelScheduledValues(ora);
+    voce.g.gain.setTargetAtTime(0,ora,.022);
+    voce.s.stop(ora+.14);
+    voce=null;
+  }
+  function scorri(ora,flex,velocita){
+    if(!voce){
+      const s=ctx.createBufferSource(),g=ctx.createGain();
+      s.buffer=rumore;s.loop=true;
+      s.playbackRate.value=.83+.21*flex;
+      g.gain.value=0;
+      s.connect(g).connect(gain);
+      s.onended=()=>{s.disconnect();g.disconnect();if(voce?.s===s)voce=null};
+      s.start(ora,0);
+      voce={s,g};
+    }
+    const {s,g}=voce;
+    g.gain.cancelScheduledValues(ora);
+    g.gain.setTargetAtTime(.32+.30*Math.min(1,velocita),ora,.032);
+    // Senza altri movimenti il volume cala e la sorgente si arresta.
+    g.gain.setTargetAtTime(0,ora+.075,.043);
+    s.stop(ora+.32);
+  }
   return {
+    sfuma,
     imposta,
     chiudi(){versione++;ctx?.close().catch(()=>{});},
     inizia(){
-      presa=posa=false;ultimo=prossimo=0;
+      sfuma();presa=posa=false;ultimo=tempo=0;
       if(ctx?.state==="suspended") ctx.resume().catch(()=>{});
     },
     segui(t,confermata,flex){
       if(!acceso || !campione || !Number(volume.value) || posa)return;
       const ora=ctx.currentTime;
-      if(!presa && t>.045){
-        presa=true;
-        suona(.07,.26,.88+.22*flex,.70,.034);
-        prossimo=ora+.12;ultimo=t;
-      }
-      if(presa && confermata && t>.80){
+      if(!presa && t<=.035)return;
+      if(confermata && t>.91){
         posa=true;
-        suona(.33,.25,.87+.18*flex,.36,.045);
-      }else if(presa && t>.02 && t<.98 && ora>=prossimo && Math.abs(t-ultimo)>.006){
-        const forza=Math.min(.48,.16+Math.abs(t-ultimo)*1.7);
-        suona(.105,.215,.82+.16*flex+.04*t,forza,.065);
-        prossimo=ora+.115;ultimo=t;
+        sfuma();
+        suona(.33,.25,.90+.16*flex,.21,.045);
+        return;
+      }
+      if(!presa || Math.abs(t-ultimo)>.001){
+        const velocita=presa ? Math.abs(t-ultimo)/Math.max(.016,ora-tempo) : .45;
+        scorri(ora,flex,velocita);
+        presa=true;ultimo=t;tempo=ora;
       }
     },
   };

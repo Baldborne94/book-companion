@@ -1,5 +1,5 @@
 import { creaMotore } from "./carta-webgl.js";
-import { fogli, cilindro, bordo, presaDito, assestamento, mano } from "./carta-cilindro.js";
+import { fogli, cilindroEpub, bordo, presaDito, assestamento, mano } from "./carta-cilindro.js";
 import { avanzamento } from "./carta-fisica.js";
 import { creaFruscio } from "./carta-audio.js";
 
@@ -130,6 +130,7 @@ export function creaCartaEpub(canvas){
   function annulla(){
     cancelAnimationFrame(raf);clearTimeout(timer);
     sessione=null;
+    audio.sfuma();
     uscita?.cancel();uscita=null;
     canvas.hidden=true;
   }
@@ -177,14 +178,14 @@ export function creaCartaEpub(canvas){
     let lo=0,hi=1;
     for(let i=0;i<14;i++){
       const t=(lo+hi)/2;
-      if(bordo(cilindro(sessione.carta,t,v,sessione.tilt))>1-2*d)lo=t;
+      if(bordo(cilindroEpub(sessione.carta,t,v,sessione.tilt))>1-2*d)lo=t;
       else hi=t;
     }
     return (lo+hi)/2;
   }
   function disegna(residuo,confermata){
     const {carta,t,tilt,flex}=sessione;
-    for(let i=0;i<=m.ny;i++)m.rows.set(cilindro(carta,t,i/m.ny,tilt),i*4);
+    for(let i=0;i<=m.ny;i++)m.rows.set(cilindroEpub(carta,t,i/m.ny,tilt),i*4);
     gl.uniform4fv(m.ur,m.rows);
     gl.uniform1f(m.uriposo,residuo);
     gl.uniform1f(m.ut,t);gl.uniform1f(m.ua,tilt);

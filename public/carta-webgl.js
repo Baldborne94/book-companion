@@ -116,6 +116,15 @@ void main(){
       lift+=amp*vibrazione;
       p.y+=amp*.36*vibrazione;
       angle+=amp*pi*cos(2.*pi*uv.y+fase-5.*t)*cos(angle);
+      if(epub){
+        // Solo sul lembo libero. Dipende dalla corsa, così resta immobile
+        // quando il dito si ferma e si riavvolge se il gesto si inverte.
+        float lembo=smoothstep(.72,1.,uv.x);
+        float flessione=.009*flex*flex*lembo*sin(pi*t)*sin(pi*t)
+                       *sin(4.*pi*t+2.4*uv.y);
+        p.y+=flessione;
+        lift+=flessione*.6;
+      }
       lift+=rilievo*.08;
     }
   }
@@ -231,6 +240,13 @@ void main(){
         float quota=mix(h,z,clamp(abs(x-punta)/max(.001,abs(cima-punta)),0.,1.));
         ambient=(theme==2?.43:.24)*exp(-fuori/(.008+.16*quota))*(1.-.31*quota);
         contact=.32*(1.-h)*exp(-abs(x-punta)/(.004+.049*h));
+        if(epub){
+          // Penombra sotto il lembo sollevato, più stretta vicino al piano.
+          float quotaBordo=clamp(h,0.,1.);
+          float penombra=.012+.105*quotaBordo;
+          float distanza=(x-punta)/penombra;
+          ambient+=(theme==2?.07:.115)*quotaBordo*exp(-distanza*distanza);
+        }
       } else if(quarta){
         float dist=abs(dir*x-bordoLibero);
         float penumbra=.007+.135*h;
