@@ -19,6 +19,17 @@ export function cilindro(f, t, v, presa) {
   return [a-k/2, k, interno, esterno];
 }
 
+// Restringi la zona curva a metà corsa e accompagna il foglio in
+// piano verso gli estremi. La lunghezza totale resta unitaria.
+export function cilindroEpub(f,t,v,presa) {
+  const [a,k,i,e]=cilindro(f,t,v,presa);
+  const angolo=a+k/2;
+  const centro=Math.sin(angolo)**2;
+  const arco=k*(.75+.25*centro);
+  const piano=.105*centro*(1-i-e);
+  return [angolo-arco/2,arco,i+piano,e+piano];
+}
+
 // Stessa proiezione del vertex shader, usata per seguire il dito.
 export function bordo([a,k,i,e]) {
   const corda = k<.0001 ? 1 : Math.sin(k/2)/(k/2);
