@@ -565,7 +565,9 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   live.current.selMenu = selMenu;
   live.current.tavola = tavola;
   const theme = READER_THEMES[settings.theme];
-  const settima = settings.cartaVersione==="7";
+  const fluida = settings.cartaVersione==="7.1";
+  const settima = fluida || settings.cartaVersione==="7";
+  const versioneTela=fluida?"v71":settima?"v7":"v6";
   const cartaScelta = !inPiedi && settings.svolta === "carta" && settings.flow !== "scrolled" && settings.spread === "auto";
   useEffect(() => {
     if (!cartaScelta || !telaRef.current || riduciMovimento()) return;
@@ -574,7 +576,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     const modulo="/carta-epub.js";
     import(/* @vite-ignore */ modulo).then(({creaCartaEpub})=>{
       if(!attivo)return;
-      cartaRef.current=creaCartaEpub(tela,settima);
+      cartaRef.current=creaCartaEpub(tela,settima,fluida);
       cartaRef.current.preparaAudio(live.current.settings);
     }).catch(()=>{ /* resta disponibile la dissolvenza */ });
     const interrompi=()=>cartaRef.current?.annulla();
@@ -585,7 +587,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       cartaRef.current?.chiudi();
       cartaRef.current=null;
     };
-  },[cartaScelta,book.id,settima]);
+  },[cartaScelta,book.id,settima,fluida]);
   useEffect(()=>{
     cartaRef.current?.annulla();
     cartaRef.current?.preparaAudio(settings);
@@ -1961,7 +1963,13 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
 
   // Solo una voltata confermata sposta il gestore e registra il CFI.
   // Se il capitolo deve ancora essere impaginato rimane il velo di epub.js.
-  function avviaCarta(dir, auto) {
+  useEffect(()=>{
+    if(!fluida || !cartaScelta || status!=="ready" || panel || selMenu)return;
+    const id=setTimeout(()=>avviaCarta("next",false,true),450);
+    return ()=>clearTimeout(id);
+  },[fluida,cartaScelta,status,panel,selMenu,settings,progress]);
+
+  function avviaCarta(dir, auto, anticipo=false) {
     const motore=cartaRef.current, r=rendRef.current, m=r?.manager;
     if(!motore || motore.attiva || status!=="ready" || panel || selMenu || tavola || velo || assesto ||
       !usaCarta(settings,m,window.innerWidth,window.innerHeight,riduciMovimento()))return false;
@@ -1987,6 +1995,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       else m.prev();
       r.reportLocation();
     };
+    if(anticipo)return motore.anticipa({view,offset,bg:theme.bg,valida});
     if(!motore.inizia({view,offset,dir:segno,settings,bg:theme.bg,conferma,valida}))return false;
     if(auto)motore.posa(true,0,true);
     return true;
@@ -2935,7 +2944,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               background: theme.bg,
             }}
           />
-          {cartaScelta && <canvas key={settima?"v7":"v6"} ref={telaRef} hidden aria-hidden="true" data-carta={settima?"v7":"v6"}
+          {cartaScelta && <canvas key={versioneTela} ref={telaRef} hidden aria-hidden="true" data-carta={versioneTela}
             style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:5}}/>}
           {cartaScelta && twoUp && <div aria-hidden="true" style={{
             position:"absolute",inset:0,pointerEvents:"none",zIndex:3,
@@ -3629,7 +3638,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             </div>
             <p style={{ margin: "5px 0 0", fontSize: F.minuscolo, color: C.muted, lineHeight: 1.45 }}>
               {settings.svolta === "carta"
-                ? (settima ? "Carta V7" : "Carta V6.2") + " in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
+                ? (fluida ? "Carta V7.1" : settima ? "Carta V7" : "Carta V6.2") + " in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
                 : settings.svolta === "spazzata"
                 ? "Il foglio scorre via come sfogliato. È la più bella e la più cara: il browser fotografa la pagina due volte, e su uno schermo che fatica l'attesa prima del movimento si sente."
                 : settings.svolta === "dissolvenza"

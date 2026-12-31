@@ -5,7 +5,8 @@ export default function OpzioniCarta({ settings:s, cambia }) {
   const menu={background:C.bg,color:C.text,border:"1px solid "+C.border,borderRadius:8,font:"inherit",minHeight:42,padding:7};
   return <div style={{fontSize:F.nota,color:C.text,marginTop:8}}>
     <label style={riga}>Versione
-      <select aria-label="Versione della carta" style={menu} value={s.cartaVersione==="7"?"7":"6.2"} onChange={e=>cambia({cartaVersione:e.target.value})}>
+      <select aria-label="Versione della carta" style={menu} value={["7","7.1"].includes(s.cartaVersione)?s.cartaVersione:"6.2"} onChange={e=>cambia({cartaVersione:e.target.value})}>
+        <option value="7.1">Carta V7.1</option>
         <option value="7">Carta V7</option>
         <option value="6.2">Carta V6.2</option>
       </select>

@@ -122,16 +122,47 @@ function impronta(view, box, offset, bg, ratio) {
   return tela;
 }
 
-export function creaCartaEpub(canvas,settima=false){
+export function creaCartaEpub(canvas,settima=false,fluida=false){
   const gl=canvas.getContext("webgl2",{antialias:true,alpha:true});
   if(!gl)throw Error("WebGL non disponibile");
-  const m=settima ? creaMotoreV7(gl) : creaMotore(gl,true);
-  const audio=settima ? creaFruscioV7() : creaFruscio();
+  const m=settima ? creaMotoreV7(gl,fluida) : creaMotore(gl,true);
+  const audio=settima ? creaFruscioV7(fluida) : creaFruscio();
   const tex=[gl.createTexture(),gl.createTexture()];
   const aniso=gl.getExtension("EXT_texture_filter_anisotropic");
   let sessione=null,raf=0,timer=0,uscita;
+  let cache=null,idle=0;
+  function scarta(){
+    if(idle)window.cancelIdleCallback(idle);
+    idle=0;
+    cache?.osserva.disconnect();
+    cache=null;
+  }
+  function anticipa({view,offset,bg,valida}){
+    if(!fluida || !window.requestIdleCallback || sessione || !view || offset===null)return;
+    scarta();
+    const doc=view.contents.document;
+    if(doc.fonts?.status==="loading" || Array.from(doc.images).some(img=>!img.complete))return;
+    const osserva=new MutationObserver(scarta);
+    const opzioni={subtree:true,attributes:true,childList:true,characterData:true};
+    osserva.observe(doc,opzioni);
+    if(view.pane?.element)osserva.observe(view.pane.element,opzioni);
+    const box=canvas.parentElement.getBoundingClientRect();
+    const origine=view.contents.window.frameElement.getBoundingClientRect();
+    cache={osserva,view,offset,bg,box,origine,valida,pronte:0,dpr:devicePixelRatio,pane:view.pane};
+    function prepara(){
+      idle=0;
+      if(!cache || !valida() || sessione || gl.isContextLost())return scarta();
+      try{
+        carica(view,box,offset,bg,cache.pronte);
+        if(gl.getError()!==gl.NO_ERROR)return scarta();
+        if(++cache.pronte<2)idle=window.requestIdleCallback(prepara);
+      }catch{scarta()}
+    }
+    idle=window.requestIdleCallback(prepara);
+  }
   function annulla(){
-    cancelAnimationFrame(raf);clearTimeout(timer);
+    scarta();
+    cancelAnimationFrame(raf);raf=0;clearTimeout(timer);
     sessione=null;
     audio.sfuma();
     uscita?.cancel();uscita=null;
@@ -140,30 +171,40 @@ export function creaCartaEpub(canvas,settima=false){
   function preparaAudio(s){
     return audio.imposta(s.cartaSuono===true,Math.max(0,Math.min(100,s.cartaVolume)));
   }
-  function inizia({view,offset,dir,settings:s,bg,conferma,valida}){
-    if(sessione || gl.isContextLost() || !canvas.isConnected)return false;
-    const box=canvas.parentElement.getBoundingClientRect();
+  function carica(view,box,offset,bg,i){
     // Più dettaglio sulla piega, uscita allineata ai pixel fisici del tablet.
     const limite=Math.min(2,gl.getParameter(gl.MAX_TEXTURE_SIZE)/Math.max(box.width,box.height),Math.sqrt(4000000/(box.width*box.height)));
     const ratio=Math.min(limite,Math.max(1.65,devicePixelRatio));
     const pixel=Math.min(limite,devicePixelRatio);
     const w=Math.round(box.width*pixel),h=Math.round(box.height*pixel);
+    const tela=impronta(view,box,i?offset:0,bg,ratio);
+    if(canvas.width!==w || canvas.height!==h){
+      canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);
+    }
+    gl.activeTexture(gl.TEXTURE0+i);
+    gl.bindTexture(gl.TEXTURE_2D,tex[i]);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tela);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    tela.width=0;
+  }
+  function inizia({view,offset,dir,settings:s,bg,conferma,valida}){
+    if(sessione || gl.isContextLost() || !canvas.isConnected)return false;
+    const box=canvas.parentElement.getBoundingClientRect();
+    let pronte=0;
+    if(cache && cache.view===view && cache.pane===view.pane && cache.bg===bg && cache.valida() &&
+       cache.dpr===devicePixelRatio && !cache.osserva.takeRecords().length){
+      const r=view.contents.window.frameElement.getBoundingClientRect();
+      if(["width","height","left","top"].every(k=>box[k]===cache.box[k] && r[k]===cache.origine[k]))
+        pronte=cache.offset===offset?cache.pronte:Math.min(1,cache.pronte);
+    }
     annulla();
     try {
-      for(let i=0;i<2;i++){
-        const tela=impronta(view,box,i?offset:0,bg,ratio);
-        if(canvas.width!==w || canvas.height!==h){
-          canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);
-        }
-        gl.activeTexture(gl.TEXTURE0+i);
-        gl.bindTexture(gl.TEXTURE_2D,tex[i]);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tela);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-        if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-        tela.width=0;
+      for(let i=pronte;i<2;i++){
+        carica(view,box,offset,bg,i);
       }
       if(gl.getError()!==gl.NO_ERROR)return false;
     } catch {return false}
@@ -217,11 +258,17 @@ export function creaCartaEpub(canvas,settima=false){
       s.v=v;
       s.t=seguiBordo(s.frazione,v,s.tilt,s.flex,s.altezza);
     }else s.t=proietta(s.frazione,v);
-    disegna(0,false);
+    if(!fluida)return disegna(0,false);
+    // Più touchmove nello stesso intervallo aggiornano una sola posa.
+    if(!raf)raf=requestAnimationFrame(()=>{
+      raf=0;
+      if(sessione===s && !s.inVolo && s.valida())disegna(0,false);
+    });
   }
   function posa(ok,vel=0,auto=false){
     const s=sessione;
     if(!s || s.inVolo)return;
+    cancelAnimationFrame(raf);raf=0;
     s.inVolo=true;
     const da=s.t,fine=ok?1:0,dist=Math.abs(fine-da),presa=s.tilt;
     const durata=s.durata*s.carta.tempo*(.18+.82*Math.sqrt(dist));
@@ -236,7 +283,7 @@ export function creaCartaEpub(canvas,settima=false){
       // Copri il riposizionamento di epub.js con l'ultimo fotogramma piano.
       s.t=1;s.tilt=0;
       disegna(0,true);
-      cancelAnimationFrame(raf);clearTimeout(timer);
+      cancelAnimationFrame(raf);raf=0;clearTimeout(timer);
       sessione=null;
       uscita=canvas.animate([{opacity:1},{opacity:0}],{duration:80});
       uscita.onfinish=()=>{if(!sessione)annulla()};
@@ -268,7 +315,7 @@ export function creaCartaEpub(canvas,settima=false){
     timer=setTimeout(chiudi,durata+550);
     raf=requestAnimationFrame(frame);
   }
-  return {inizia,trascina,posa,annulla,preparaAudio,
+  return {anticipa,inizia,trascina,posa,annulla,preparaAudio,
     get attiva(){return !!sessione},
     get frazione(){return sessione?.frazione||0},
     chiudi(){annulla();audio.chiudi();gl.getExtension("WEBGL_lose_context")?.loseContext()}

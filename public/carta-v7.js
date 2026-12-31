@@ -21,11 +21,45 @@ void main(){
   gl_Position=vec4(p,strato==2 ? -quota : .7,1.);
 }`;
 
+// V7.1: coordinate locali immutabili. La piega usa gli stessi parametri
+// della funzione superficie usata dalla presa, con la trigonometria per vertice.
+const veloce=`#version 300 es
+precision highp float;
+layout(location=2) in vec2 uv;
+uniform int strato;
+uniform vec4 asse, curva;
+uniform float dir, altezza;
+out vec2 st,n;
+out float quota;
+out vec2 margine;
+vec3 punto(float u){
+  float d=max(0.,asse.x*u+asse.y*(uv.y-step(0.,asse.y))*altezza-curva.x);
+  float l=min(d,curva.y);
+  float a=curva.z*l/curva.y;
+  float ca=cos(a),sa=sin(a);
+  float delta=curva.z>.000001 ? curva.w*sa+(d-l)*ca-d : 0.;
+  float z=curva.w*(1.-ca)+(d-l)*sa;
+  float x=u+asse.x*delta;
+  n=vec2(asse.z*ca-asse.w*asse.x*sa,asse.w*ca+asse.z*asse.x*sa);
+  return vec3(asse.z*x-asse.w*z,uv.y+asse.y*delta/altezza,max(0.,asse.w*x+asse.z*z));
+}
+void main(){
+  st=uv;
+  vec3 p=punto(strato==1?1.:uv.x);
+  quota=p.z;
+  margine=p.xz;
+  if(strato==1)gl_Position=vec4(uv.x*2.-1.,1.-uv.y*2.,.7,1.);
+  else gl_Position=vec4(dir*p.x,1.-2.*p.y,-quota,1.);
+}`;
+
 const frammento=`#version 300 es
 precision highp float;
 precision highp int;
 in vec2 st, n;
 in float quota;
+#ifdef FLUIDA
+in vec2 margine;
+#endif
 uniform sampler2D prima, dopo, sagoma;
 uniform int strato;
 uniform float dir, fase, costa;
@@ -48,12 +82,21 @@ void main(){
   }
   if(strato==1){
     float x=2.*st.x-1.;
+#ifdef FLUIDA
+    // Una penombra per sezione, senza render target o mipmap per frame.
+    float h=margine.y;
+    float bordo=dir*margine.x+.12*h;
+    float d=abs(x-bordo);
+    float ombra=smoothstep(.0,.08,h)*(.22*exp(-d/(.012+.16*h))+
+      .17*(1.-h)*exp(-d/(.006+.04*h)));
+#else
     vec2 q=vec2(st.x,1.-st.y);
     float contatto=textureLod(sagoma,q,1.).r;
     // Un secondo passaggio verticale dà una luce di riempimento
     // morbida anche al margine opposto alla proiezione della luce.
     vec2 morbida=textureLod(sagoma,q,3.8).gb;
     float ombra=(.20*contatto+.16*morbida.x+.18*morbida.y)*smoothstep(0.,.075,min(fase,1.-fase));
+#endif
     // L'altra metà del libro resta HTML con la sua ombra CSS.
     if(dir*x<0.){colore=vec4(0.,0.,0.,ombra);return;}
     vec3 pagina=texture(dopo,st).rgb;
@@ -76,7 +119,7 @@ void main(){
   colore=vec4(carta*luce,1.);
 }`;
 
-export function creaMotoreV7(gl){
+export function creaMotoreV7(gl,fluida=false){
   const programma=gl.createProgram();
   function compila(tipo,codice){
     const sh=gl.createShader(tipo);
@@ -86,12 +129,12 @@ export function creaMotoreV7(gl){
     gl.attachShader(programma,sh);
     gl.deleteShader(sh);
   }
-  compila(gl.VERTEX_SHADER,vertice);
-  compila(gl.FRAGMENT_SHADER,frammento);
+  compila(gl.VERTEX_SHADER,fluida?veloce:vertice);
+  compila(gl.FRAGMENT_SHADER,fluida?frammento.replace("#version 300 es","#version 300 es\n#define FLUIDA"):frammento);
   gl.linkProgram(programma);
   if(!gl.getProgramParameter(programma,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(programma));
   gl.useProgram(programma);
-  const u=Object.fromEntries(["strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
+  const u=Object.fromEntries(["asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
     .map(k=>[k,gl.getUniformLocation(programma,k)]));
   gl.uniform1i(u.prima,0);gl.uniform1i(u.dopo,1);gl.uniform1i(u.sagoma,2);
 
@@ -105,50 +148,60 @@ export function creaMotoreV7(gl){
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indici),gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER,punti.byteLength,gl.DYNAMIC_DRAW);
+  if(fluida)gl.bufferData(gl.ARRAY_BUFFER,punti,gl.STATIC_DRAW);
+  else gl.bufferData(gl.ARRAY_BUFFER,punti.byteLength,gl.DYNAMIC_DRAW);
   for(const [slot,n,offset] of [[0,3,0],[1,2,3],[2,2,5]]){
     gl.enableVertexAttribArray(slot);
     gl.vertexAttribPointer(slot,n,gl.FLOAT,false,passo*4,offset*4);
   }
 
   const w=384,h=240;
-  const ombra=gl.createTexture(), buffer=gl.createFramebuffer();
-  gl.activeTexture(gl.TEXTURE2);
-  gl.bindTexture(gl.TEXTURE_2D,ombra);
-  gl.texStorage2D(gl.TEXTURE_2D,9,gl.RGBA8,w,h);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ombra,0);
-  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error("Ombra non disponibile");
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  let ombra,buffer;
+  if(!fluida){
+    ombra=gl.createTexture();buffer=gl.createFramebuffer();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D,ombra);
+    gl.texStorage2D(gl.TEXTURE_2D,9,gl.RGBA8,w,h);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ombra,0);
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error("Ombra non disponibile");
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  }
   function dipingi(strato){
     gl.uniform1i(u.strato,strato);
     gl.drawElements(gl.TRIANGLES,indici.length,gl.UNSIGNED_SHORT,0);
   }
   return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno}){
     const p=piega(t,tilt,flex,altezza,ritorno);
-    for(let i=0;i<punti.length;i+=passo)superficie(p,punti[i+5],punti[i+6],punti,i);
-    gl.bufferSubData(gl.ARRAY_BUFFER,0,punti);
+    if(fluida){
+      gl.uniform4f(u.asse,p.c,p.s,p.cb,p.sb);
+      gl.uniform4f(u.curva,p.inizio,p.larghezza,p.arco,p.arco>1e-6?p.larghezza/p.arco:0);
+    }else{
+      for(let i=0;i<punti.length;i+=passo)superficie(p,punti[i+5],punti[i+6],punti,i);
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,punti);
+    }
     gl.uniform1f(u.fase,t);gl.uniform1f(u.dir,dir);
     gl.uniform1f(u.altezza,altezza);gl.uniform1f(u.costa,box.width*.5);
     gl.uniform1i(u.notte,notte?1:0);
 
-    gl.activeTexture(gl.TEXTURE2);
-    gl.uniform1i(u.sagoma,0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
-    gl.viewport(0,0,w,h);
-    gl.disable(gl.DEPTH_TEST);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND);gl.blendEquation(gl.MAX);
-    dipingi(0);dipingi(3);
-    gl.disable(gl.BLEND);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    gl.bindTexture(gl.TEXTURE_2D,ombra);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.uniform1i(u.sagoma,2);
-
+    if(!fluida){
+      gl.activeTexture(gl.TEXTURE2);
+      gl.uniform1i(u.sagoma,0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+      gl.viewport(0,0,w,h);
+      gl.disable(gl.DEPTH_TEST);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);gl.blendEquation(gl.MAX);
+      dipingi(0);dipingi(3);
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.bindTexture(gl.TEXTURE_2D,ombra);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.uniform1i(u.sagoma,2);
+    }
     gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
     gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);

@@ -765,3 +765,7 @@ I RIASSUNTI CON L'IA SUL PC. Il riepilogo senza IA del Kindle (estratti scelti a
 ## 31 dicembre 2026 · Carta V7
 
 Nel video del tablet il solco centrale attraversava il foglio alzato e il fruscio pulsava durante la corsa. La V7 lascia il dorso CSS sotto la mesh e proietta sulla pagina la sagoma del foglio dalla direzione della luce. Lo stesso modello di piega obliqua governa la presa e il clic. Il campione dedicato di Sound, ritagliato e normalizzato per il lettore, si ascolta una volta per clic. Col dito l'appoggio è separato e dipende dal rilascio. La V6.2 resta la scelta iniziale. Le prove con angolo azzerato, superficie allungata, spostamento falsato e suono ripetuto falliscono come previsto. La scena EPUB a 1503×902 verifica il passaggio fra le versioni senza perdere segni e posizione.
+
+## 31 dicembre 2026 · Carta V7.1
+
+Il video della V7 mostra brevi arresti durante il trascinamento. Nella variante 7.1 la GPU applica la piega alla griglia fissa e calcola la penombra dal margine. Nella scena Chrome a 1503×902 il disegno passa da quattro a due chiamate per fotogramma senza ridurre la risoluzione. La prova controlla che non vengano ricaricati i vertici o generate mipmap aggiuntive durante il gesto. La pagina corrente e la successiva vengono preparate nei tempi liberi e scartate se cambiano contenuto, vista o posizione. Il fruscio segue la velocità della mano.

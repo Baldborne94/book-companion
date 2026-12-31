@@ -318,7 +318,42 @@ const SCENE = [
           await sette.waitFor({state:"hidden",timeout:3500});
           if(lato===6 ? await x()!==0 : await x()<1000)throw Error("clic V7 non riuscito");
         }
-        await versione("7","6.2");
+        await p.evaluate(()=>{
+          window.lavoroCarta={drawElements:0,bufferSubData:0,generateMipmap:0,texImage2D:0};
+          const proto=WebGL2RenderingContext.prototype;
+          for(const k of Object.keys(window.lavoroCarta)){
+            const originale=proto[k];
+            proto[k]=function(...args){
+              if(this.canvas.dataset?.carta==="v71")window.lavoroCarta[k]++;
+              return originale.apply(this,args);
+            };
+          }
+        });
+        await versione("7","7.1");
+        const fluida=p.locator('canvas[data-carta="v71"]');
+        await aspetta(600);
+        await dito("touchStart",1360);
+        await dito("touchMove",1080);
+        await dito("touchMove",700);
+        await fluida.waitFor({state:"visible",timeout:3500});
+        if(await fluida.evaluate(el=>el.getContext("webgl2").getError()))throw Error("WebGL V7.1");
+        await dito("touchCancel");
+        await fluida.waitFor({state:"hidden",timeout:1500});
+        if(await x()!==0)throw Error("annullamento V7.1");
+        await dito("touchStart",1360);
+        await dito("touchMove",1020);
+        await dito("touchMove",460);
+        await dito("touchEnd");
+        await finche(async()=>await x()>1000,4000,"V7.1 dito");
+        await fluida.waitFor({state:"hidden",timeout:2000});
+        await aspetta(750);
+        await p.mouse.click(6,460);
+        await fluida.waitFor({state:"visible",timeout:3500});
+        await finche(async()=>await x()===0,4000,"V7.1 clic");
+        const lavoro=await p.evaluate(()=>window.lavoroCarta);
+        if(!lavoro.drawElements || lavoro.bufferSubData || lavoro.generateMipmap!==lavoro.texImage2D)
+          throw Error("lavoro per frame V7.1 "+JSON.stringify(lavoro));
+        await versione("7.1","6.2");
         if(await x()!==0 || !await p.locator('[ref="bc-hl"]').count())throw Error("ritorno alla V6.2");
         await p.mouse.click(1495,460);
         await tela.waitFor({state:"visible",timeout:3500});
