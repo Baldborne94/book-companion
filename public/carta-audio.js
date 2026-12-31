@@ -1,8 +1,8 @@
-// Il campione ha due accenti. Una presa prolungata può separarli
-// senza rallentare la registrazione o farla ripartire a ogni movimento.
+// Sfumiamo il tratto centrale del campione fra presa e posa.
+// A dito fermo l'ultima coda si spegne da sola.
 export function creaFruscio(tasto, volume) {
   let ctx, gain, campione, pronto, acceso=false, presa=false, posa=false;
-  let versione=0;
+  let versione=0,ultimo=0,prossimo=0;
   function livello() {
     if(gain) gain.gain.setTargetAtTime(acceso ? Number(volume.value)/100 : 0, ctx.currentTime, .008);
   }
@@ -48,15 +48,15 @@ export function creaFruscio(tasto, volume) {
       tasto.textContent="Audio non disponibile · riprova";
     } finally { if(tasto) tasto.disabled=false; }
   };
-  function suona(offset, durata, rate) {
+  function suona(offset, durata, rate, forza, attacco) {
     if(!acceso || !campione || !Number(volume.value)) return;
     const s=ctx.createBufferSource(), g=ctx.createGain();
     s.buffer=campione;
     s.playbackRate.value=rate;
     const ora=ctx.currentTime, fine=ora+durata/rate;
     g.gain.setValueAtTime(0,ora);
-    g.gain.linearRampToValueAtTime(1,ora+.012);
-    g.gain.setValueAtTime(1,fine-.025);
+    g.gain.linearRampToValueAtTime(forza,ora+attacco);
+    g.gain.setValueAtTime(forza,fine-.08);
     g.gain.linearRampToValueAtTime(0,fine);
     s.connect(g).connect(gain);
     s.onended=()=>{s.disconnect();g.disconnect()};
@@ -66,12 +66,25 @@ export function creaFruscio(tasto, volume) {
     imposta,
     chiudi(){versione++;ctx?.close().catch(()=>{});},
     inizia(){
-      presa=posa=false;
+      presa=posa=false;ultimo=prossimo=0;
       if(ctx?.state==="suspended") ctx.resume().catch(()=>{});
     },
     segui(t,confermata,flex){
-      if(!presa && t>.045){ presa=true; suona(.07,.26,.88+.22*flex); }
-      if(presa && !posa && confermata && t>.80){ posa=true; suona(.33,.25,.87+.18*flex); }
+      if(!acceso || !campione || !Number(volume.value) || posa)return;
+      const ora=ctx.currentTime;
+      if(!presa && t>.045){
+        presa=true;
+        suona(.07,.26,.88+.22*flex,.70,.034);
+        prossimo=ora+.12;ultimo=t;
+      }
+      if(presa && confermata && t>.80){
+        posa=true;
+        suona(.33,.25,.87+.18*flex,.36,.045);
+      }else if(presa && t>.02 && t<.98 && ora>=prossimo && Math.abs(t-ultimo)>.006){
+        const forza=Math.min(.48,.16+Math.abs(t-ultimo)*1.7);
+        suona(.105,.215,.82+.16*flex+.04*t,forza,.065);
+        prossimo=ora+.115;ultimo=t;
+      }
     },
   };
 }

@@ -57,14 +57,32 @@ function impronta(view, box, offset, bg, ratio) {
           g.fillText(t,r.left,r.top+r.height/2+(Number.isFinite(base)?base:r.height*.31),r.width+.4);
           segni++;
         }
-        if(rects.length===1)stampa(m[0],rects[0]);
+        if(rects.length===1)stampa(m[0].replaceAll("\u00ad",""),rects[0]);
         else {
-          // Parola sillabata fra due righe o due colonne.
-          let i=start;
+          // Chrome può includere il trattino della riga precedente nel
+          // Range della prima lettera. L'unione cadrebbe fra le righe.
+          let i=start, pezzo="", r;
           for(const ch of m[0]){
             range.setStart(n,i); i+=ch.length;range.setEnd(n,i);
-            stampa(ch,range.getBoundingClientRect());
+            const parti=Array.from(range.getClientRects()).filter(q=>q.width>.1);
+            const ultima=parti.at(-1);
+            if(!ultima)continue;
+            if(r && Math.abs(ultima.top-r.top)>1){
+              const tratto=parti.find(q=>Math.abs(q.top-r.top)<=1);
+              if(tratto && !pezzo.endsWith("-")){
+                pezzo+="-";
+                r.left=Math.min(r.left,tratto.left);
+                r.right=Math.max(r.right,tratto.right);
+              }
+              stampa(pezzo,{...r,width:r.right-r.left});
+              pezzo="";r=null;
+            }
+            if(!r)r={top:ultima.top,bottom:ultima.bottom,height:ultima.height,left:ultima.left,right:ultima.right};
+            r.left=Math.min(r.left,ultima.left);
+            r.right=Math.max(r.right,ultima.right);
+            pezzo+=ch==="\u00ad"?"-":ch;
           }
+          if(r)stampa(pezzo,{...r,width:r.right-r.left});
         }
       }
     }
@@ -108,10 +126,11 @@ export function creaCartaEpub(canvas){
   const audio=creaFruscio();
   const tex=[gl.createTexture(),gl.createTexture()];
   const aniso=gl.getExtension("EXT_texture_filter_anisotropic");
-  let sessione=null,raf=0,timer=0;
+  let sessione=null,raf=0,timer=0,uscita;
   function annulla(){
     cancelAnimationFrame(raf);clearTimeout(timer);
     sessione=null;
+    uscita?.cancel();uscita=null;
     canvas.hidden=true;
   }
   function preparaAudio(s){
@@ -120,12 +139,17 @@ export function creaCartaEpub(canvas){
   function inizia({view,offset,dir,settings:s,bg,conferma,valida}){
     if(sessione || gl.isContextLost() || !canvas.isConnected)return false;
     const box=canvas.parentElement.getBoundingClientRect();
-    const ratio=Math.min(2,Math.max(1.25,devicePixelRatio),gl.getParameter(gl.MAX_TEXTURE_SIZE)/box.width,Math.sqrt(4000000/(box.width*box.height)));
+    // Più dettaglio sulla piega, uscita allineata ai pixel fisici del tablet.
+    const limite=Math.min(2,gl.getParameter(gl.MAX_TEXTURE_SIZE)/Math.max(box.width,box.height),Math.sqrt(4000000/(box.width*box.height)));
+    const ratio=Math.min(limite,Math.max(1.65,devicePixelRatio));
+    const pixel=Math.min(limite,devicePixelRatio);
+    const w=Math.round(box.width*pixel),h=Math.round(box.height*pixel);
+    annulla();
     try {
       for(let i=0;i<2;i++){
         const tela=impronta(view,box,i?offset:0,bg,ratio);
-        if(canvas.width!==tela.width || canvas.height!==tela.height){
-          canvas.width=tela.width;canvas.height=tela.height;gl.viewport(0,0,tela.width,tela.height);
+        if(canvas.width!==w || canvas.height!==h){
+          canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);
         }
         gl.activeTexture(gl.TEXTURE0+i);
         gl.bindTexture(gl.TEXTURE_2D,tex[i]);
@@ -144,7 +168,7 @@ export function creaCartaEpub(canvas){
     for(const key of ["uc","u6","u5","uq"])gl.uniform1i(m[key],1);
     gl.uniform1i(m.uth,["night","oled"].includes(s.theme)?2:0);
     gl.uniform1f(m.uf,flex);gl.uniform1f(m.ud,dir);
-    sessione={box,dir,carta,flex,conferma,valida,t:0,tilt:-.43,
+    sessione={box,offset,dir,carta,flex,conferma,valida,t:0,tilt:-.43,
       durata:[390,620,920].includes(s.cartaDurata)?s.cartaDurata:620};
     audio.inizia();
     return true;
@@ -188,8 +212,18 @@ export function creaCartaEpub(canvas){
     let inizio;
     function chiudi(){
       if(sessione!==s)return;
-      annulla();
-      if(ok && s.valida())s.conferma();
+      if(!ok || !s.valida())return annulla();
+      if(s.offset===null || gl.isContextLost() || !canvas.animate){
+        annulla();s.conferma();return;
+      }
+      // Copri il riposizionamento di epub.js con l'ultimo fotogramma piano.
+      s.t=1;s.tilt=0;
+      disegna(0,true);
+      cancelAnimationFrame(raf);clearTimeout(timer);
+      sessione=null;
+      uscita=canvas.animate([{opacity:1},{opacity:0}],{duration:80});
+      uscita.onfinish=()=>{if(!sessione)annulla()};
+      s.conferma();
     }
     function frame(ora){
       if(sessione!==s)return;

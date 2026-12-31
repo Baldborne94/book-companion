@@ -79,7 +79,8 @@ void main(){
         float onda=sin(pi*uv.x);
         lift+=residuo*onda;
         angle+=residuo*pi*cos(pi*uv.x)*cos(angle);
-        p.y+=lift*(.026*p.y+.020*corner*flex+.006*onda);
+        float movimento=epub ? smoothstep(0.,.20,min(t,1.-t)) : 1.;
+        p.y+=movimento*lift*(.026*p.y+.020*corner*flex+.006*onda);
       } else if(quarta) {
         // Il lembo vicino al dito si solleva, il dorso resta fisso.
         p.y+=lift*(.017*p.y+.028*corner*flex+.019*flex*sin(pi*uv.x));
@@ -136,6 +137,8 @@ vec3 carta(vec3 c){
   return c;
 }
 float dorso(float x){
+  // Il lettore ha già un dorso CSS sopra la tela.
+  if(epub)return 1.-.085*exp(-abs(x)*85.)*sin(pi*t);
   if(sesta){
     float d=abs(x);
     return 1.-.26*exp(-d*170.)-.13*exp(-d*31.)+.022*exp(-abs(d-.11)*24.);

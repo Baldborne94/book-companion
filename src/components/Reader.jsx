@@ -3628,7 +3628,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             </div>
             <p style={{ margin: "5px 0 0", fontSize: F.minuscolo, color: C.muted, lineHeight: 1.45 }}>
               {settings.svolta === "carta"
-                ? "Carta V6 in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
+                ? "Carta V6.1 in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
                 : settings.svolta === "spazzata"
                 ? "Il foglio scorre via come sfogliato. È la più bella e la più cara: il browser fotografa la pagina due volte, e su uno schermo che fatica l'attesa prima del movimento si sente."
                 : settings.svolta === "dissolvenza"
