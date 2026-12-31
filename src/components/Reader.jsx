@@ -151,7 +151,7 @@ const infoRimando = (a) => ({
   ruolo: a.getAttribute("role") || "",
 });
 
-function Panel({ title, onClose, children }) {
+function Panel({ title, onClose, children, scorciatoie }) {
   return (
     <div
       onClick={onClose}
@@ -161,7 +161,8 @@ function Panel({ title, onClose, children }) {
         onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
-          maxHeight: "72%",
+          maxHeight: scorciatoie?"80%":"72%",
+          scrollPaddingTop:scorciatoie?115:0,
           overflowY: "auto",
           background: C.surface,
           borderTop: `1px solid ${C.border}`,
@@ -170,9 +171,19 @@ function Panel({ title, onClose, children }) {
           animation: "bc-fade-in 0.25s ease-out",
         }}
       >
+        <div style={scorciatoie?{position:"sticky",top:-16,zIndex:2,background:C.surface,padding:"10px 0",marginBottom:12,borderBottom:"1px solid "+C.border}:undefined}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
           <h3 style={{ fontFamily: FONT_TITLE, fontSize: F.titoletto, fontWeight: 600, color: C.text }}>{title}</h3>
           <button onClick={onClose} style={barBtn(false)}>✕</button>
+        </div>
+        {scorciatoie && <nav aria-label="Sezioni di lettura" style={{display:"flex",gap:6,overflowX:"auto"}}>
+          {["Testo","Pagina","Voltata","Strumenti"].map((nome,i)=><button key={nome} style={{flex:1,border:"1px solid "+C.border,borderRadius:R.piccolo,padding:"9px 10px",color:C.accent,fontSize:F.nota}}
+            onClick={e=>{
+              const contenitore=e.currentTarget.closest("nav").parentElement.parentElement;
+              const punto=contenitore.querySelectorAll("[data-sezione-aa]")[i];
+              contenitore.scrollTop+=punto.getBoundingClientRect().top-contenitore.firstElementChild.getBoundingClientRect().bottom-12;
+            }}>{nome}</button>)}
+        </nav>}
         </div>
         {children}
       </div>
@@ -262,6 +273,10 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   // misurando», ed e' l'unica differenza che il lettore puo' vedere
   const [pagineMute, setPagineMute] = useState(false);
   const [toc, setToc] = useState([]);
+  const [ricercaSegni,cercaSegni]=useState("");
+  const [ordineSegni,ordinaSegni]=useState("recenti");
+  const [eliminaSegno,confermaSegno]=useState(null);
+  useEffect(()=>{if(panel!=="marks"){cercaSegni("");confermaSegno(null)}},[panel]);
   const [marks, setMarks] = useState(() => getMarks(book.id));
   const [hls, setHls] = useState(() => getHighlights(book.id));
   // IL PANNELLO MOSTRA QUEL CHE C'È SALVATO ADESSO: a libro aperto la
@@ -565,9 +580,11 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   live.current.selMenu = selMenu;
   live.current.tavola = tavola;
   const theme = READER_THEMES[settings.theme];
-  const fluida = settings.cartaVersione==="7.1";
+  const diagnosi=useRef({attiva:false,righe:[]});
+  const stabile=settings.cartaVersione==="7.2";
+  const fluida = stabile || settings.cartaVersione==="7.1";
   const settima = fluida || settings.cartaVersione==="7";
-  const versioneTela=fluida?"v71":settima?"v7":"v6";
+  const versioneTela=stabile?"v72":fluida?"v71":settima?"v7":"v6";
   const cartaScelta = !inPiedi && settings.svolta === "carta" && settings.flow !== "scrolled" && settings.spread === "auto";
   useEffect(() => {
     if (!cartaScelta || !telaRef.current || riduciMovimento()) return;
@@ -576,7 +593,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     const modulo="/carta-epub.js";
     import(/* @vite-ignore */ modulo).then(({creaCartaEpub})=>{
       if(!attivo)return;
-      cartaRef.current=creaCartaEpub(tela,settima,fluida);
+      cartaRef.current=creaCartaEpub(tela,settima,fluida,stabile,diagnosi.current);
       cartaRef.current.preparaAudio(live.current.settings);
     }).catch(()=>{ /* resta disponibile la dissolvenza */ });
     const interrompi=()=>cartaRef.current?.annulla();
@@ -587,7 +604,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       cartaRef.current?.chiudi();
       cartaRef.current=null;
     };
-  },[cartaScelta,book.id,settima,fluida]);
+  },[cartaScelta,book.id,settima,fluida,stabile]);
   useEffect(()=>{
     cartaRef.current?.annulla();
     cartaRef.current?.preparaAudio(settings);
@@ -2251,7 +2268,8 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   }
 
   function addMark() {
-    if (!live.current.cfi) return;
+    if (!live.current.cfi || marks.some(m=>m.cfi===live.current.cfi)) return;
+    cercaSegni("");
     // capitolo e pagina, non la percentuale: quella si ricalcola dal CFI a
     // ogni apertura del pannello, mentre un'etichetta congelata in un
     // omnibus arrotondava a "0%" per decine di pagine
@@ -3435,7 +3453,8 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       )}
 
       {panel === "settings" && (
-        <Panel title="Il tuo modo di leggere" onClose={() => setPanel(null)}>
+        <Panel scorciatoie title="Il tuo modo di leggere" onClose={() => setPanel(null)}>
+          <div data-sezione-aa="testo"/>
           <ProfiliLettura id={profilo} scegli={cambiaProfilo} />
           <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
             {Object.entries(READER_THEMES).map(([id, t]) => (
@@ -3495,6 +3514,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             onDec={() => updateSettings({ margin: Math.max(0, settings.margin - 12) })}
             onInc={() => updateSettings({ margin: Math.min(96, settings.margin + 12) })}
           />
+          <div data-sezione-aa="pagina"/>
           <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
             <button
               onClick={() => updateSettings({ flow: "paginated" })}
@@ -3609,7 +3629,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                   : "La prima riga rientra, come in un romanzo stampato: è il rientro che il libro si porta dietro, e lo stacco di troppo se ne va."}
             </p>
           </div>
-          <div style={{ marginBottom: 14 }}>
+          <div data-sezione-aa="voltata" style={{ marginBottom: 14 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span style={{ fontSize: F.nota, color: C.muted }}>La pagina svolta</span>
               <div style={{ display: "flex", gap: 6, flexWrap:"wrap",justifyContent:"flex-end" }}>
@@ -3638,7 +3658,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             </div>
             <p style={{ margin: "5px 0 0", fontSize: F.minuscolo, color: C.muted, lineHeight: 1.45 }}>
               {settings.svolta === "carta"
-                ? (fluida ? "Carta V7.1" : settima ? "Carta V7" : "Carta V6.2") + " in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
+                ? (stabile ? "Carta V7.2" : fluida ? "Carta V7.1" : settima ? "Carta V7" : "Carta V6.2") + " in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
                 : settings.svolta === "spazzata"
                 ? "Il foglio scorre via come sfogliato. È la più bella e la più cara: il browser fotografa la pagina due volte, e su uno schermo che fatica l'attesa prima del movimento si sente."
                 : settings.svolta === "dissolvenza"
@@ -3646,7 +3666,8 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                   : "La pagina cambia e via. Al cambio di capitolo resta comunque il velo: lì la misura si assesta, e mostrarla mentre si assesta sarebbe peggio."}
             </p>
           </div>
-          {settings.svolta==="carta" && <OpzioniCarta settings={settings} cambia={updateSettings}/>}
+          {settings.svolta==="carta" && <OpzioniCarta settings={settings} cambia={updateSettings} diagnosi={diagnosi.current}/>}
+          <div data-sezione-aa="strumenti"/>
           {/* Il dizionario dell'app si spegne: chi preferisce quello del
               tablet, che Android apre da sé sulla selezione, non deve
               trovarsi il nostro tasto in mezzo ai colori. */}
@@ -3933,6 +3954,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       {panel === "marks" && (
         <Panel title="Segnalibri" onClose={() => setPanel(null)}>
           <button
+            disabled={marks.some(m=>m.cfi===live.current.cfi)}
             onClick={addMark}
             style={{
               width: "100%",
@@ -3945,8 +3967,17 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               fontSize: F.corpo,
             }}
           >
-            📑 Salva qui
+            {marks.some(m=>m.cfi===live.current.cfi)?"Pagina già salvata":"📑 Salva qui"}
           </button>
+          {!!marks.length && <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",paddingBottom:12}}>
+            <input type="search" aria-label="Filtra i segnalibri" placeholder={"Cerca tra i segnalibri ("+marks.length+")"} value={ricercaSegni}
+              onChange={e=>cercaSegni(e.target.value)} style={{flex:"1 1 190px",minWidth:0,padding:12,borderRadius:R.piccolo,border:"1px solid "+C.border,background:C.bg,color:C.text,fontSize:F.nota}}/>
+            <select aria-label="Ordine dei segnalibri" value={ordineSegni} onChange={e=>ordinaSegni(e.target.value)}
+              style={{background:C.bg,color:C.text,border:"1px solid "+C.border,padding:11,borderRadius:R.piccolo,fontSize:F.nota}}>
+              <option value="recenti">Più recenti</option><option value="libro" disabled={!locReady}>Ordine di lettura</option>
+            </select>
+          </div>}
+          {!!marks.length && !marks.some(m=>m.label?.toLowerCase().includes(ricercaSegni.trim().toLowerCase()) || !ricercaSegni.trim()) && <p style={{color:C.muted}}>Nessun risultato. Prova un altro capitolo.</p>}
           {marks.length === 0 ? (
             <p style={{ color: C.muted }}>Nessun segnalibro ancora.</p>
           ) : (
@@ -3956,14 +3987,20 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             // e quello che si va a riprendere quasi sempre è l'ultimo.
             // Si ordina solo per mostrare: nello storage l'ordine di
             // nascita resta, ed è quello su cui si fondono i dispositivi.
-            [...marks]
-              .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+            marks.filter(m=>!ricercaSegni.trim() || m.label?.toLowerCase().includes(ricercaSegni.trim().toLowerCase()))
+              .sort((a,b)=>{
+                if(ordineSegni==="libro" && locReady){
+                  try{return epubRef.current.locations.percentageFromCfi(a.cfi)-epubRef.current.locations.percentageFromCfi(b.cfi)}catch{/* segno remoto */}
+                }
+                return (b.createdAt||0)-(a.createdAt||0);
+              })
               .map((m) => {
               const pct = markPct(m.cfi);
               const stale = /^Segnalibro( al \d+%)?$/.test(m.label);
               const title = stale && pct ? `Segnalibro al ${pct}%` : m.label;
               const sub = [
-                pct && !stale ? `al ${pct}%` : "",
+                m.cfi===live.current.cfi ? "Sei qui" : "",
+                pct && !stale && !title?.endsWith("%") ? `al ${pct}%` : "",
                 new Date(m.createdAt).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
               ].filter(Boolean).join(" · ");
               return (
@@ -3977,7 +4014,10 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                     {sub}
                   </span>
                 </button>
-                <button onClick={() => removeMark(m)} aria-label="Elimina segnalibro" style={{ color: C.muted, padding: 8 }}>🗑</button>
+                {eliminaSegno===m.id ? <div style={{display:"flex",flexWrap:"wrap",maxWidth:"50%"}}>
+                  <button onClick={()=>confermaSegno(null)} style={{color:C.text,padding:12,fontSize:F.nota}}>Annulla</button>
+                  <button onClick={()=>{removeMark(m);confermaSegno(null)}} style={{color:C.accent,padding:12,fontSize:F.nota}}>Conferma</button>
+                </div> : <button onClick={()=>confermaSegno(m.id)} aria-label="Elimina segnalibro" style={{color:C.muted,padding:12,fontSize:F.nota}}>Elimina</button>}
               </div>
               );
             })

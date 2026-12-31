@@ -1,3 +1,4 @@
+import { tempi, misura, passo, riepilogo } from "./carta-tempi.js";
 import { creaMotoreV7 } from "./carta-v7.js";
 import { seguiBordo, corsa, ritornoElastico } from "./carta-piega.js";
 import { creaFruscioV7 } from "./carta-voce-v7.js";
@@ -122,7 +123,7 @@ function impronta(view, box, offset, bg, ratio) {
   return tela;
 }
 
-export function creaCartaEpub(canvas,settima=false,fluida=false){
+export function creaCartaEpub(canvas,settima=false,fluida=false,stabile=false,diagnosi){
   const gl=canvas.getContext("webgl2",{antialias:true,alpha:true});
   if(!gl)throw Error("WebGL non disponibile");
   const m=settima ? creaMotoreV7(gl,fluida) : creaMotore(gl,true);
@@ -130,6 +131,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false){
   const tex=[gl.createTexture(),gl.createTexture()];
   const aniso=gl.getExtension("EXT_texture_filter_anisotropic");
   let sessione=null,raf=0,timer=0,uscita;
+  const dimensioni=[];
   let cache=null,idle=0;
   function scarta(){
     if(idle)window.cancelIdleCallback(idle);
@@ -183,7 +185,13 @@ export function creaCartaEpub(canvas,settima=false,fluida=false){
     }
     gl.activeTexture(gl.TEXTURE0+i);
     gl.bindTexture(gl.TEXTURE_2D,tex[i]);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tela);
+    const misura=tela.width+"x"+tela.height;
+    if(stabile && dimensioni[i]===misura){
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,tela);
+    }else{
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tela);
+      dimensioni[i]=misura;
+    }
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -194,6 +202,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false){
   function inizia({view,offset,dir,settings:s,bg,conferma,valida}){
     if(sessione || gl.isContextLost() || !canvas.isConnected)return false;
     const box=canvas.parentElement.getBoundingClientRect();
+    const avvio=performance.now();
     let pronte=0;
     if(cache && cache.view===view && cache.pane===view.pane && cache.bg===bg && cache.valida() &&
        cache.dpr===devicePixelRatio && !cache.osserva.takeRecords().length){
@@ -218,6 +227,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false){
     }
     sessione={box,offset,dir,carta,flex,notte,altezza:2*box.height/box.width,conferma,valida,t:0,tilt:-.43,
       durata:[390,620,920].includes(s.cartaDurata)?s.cartaDurata:620};
+    if(stabile)Object.assign(sessione,{misura:tempi(),attesa:performance.now()-avvio,mostrata:0});
     audio.inizia();
     return true;
   }
@@ -254,6 +264,24 @@ export function creaCartaEpub(canvas,settima=false,fluida=false){
     const v=Math.max(0,Math.min(1,(y-s.box.top)/s.box.height));
     s.tilt=presaDito(v,-dy/s.box.height);
     s.frazione=Math.max(0,Math.min(1,-s.dir*dx/s.box.width));
+    if(stabile){
+      s.v=v;
+      if(!raf)raf=requestAnimationFrame(function segui(ora){
+        raf=0;
+        if(sessione!==s || s.inVolo)return;
+        if(!s.valida())return annulla();
+        const m=s.misura;
+        // Un dito immobile non produce fotogrammi. Escludi la sosta.
+        if(m.precedente && ora-m.precedente<250)misura(m,ora);
+        else m.precedente=ora;
+        const delta=s.frazione-s.mostrata;
+        s.mostrata+=Math.sign(delta)*Math.min(Math.abs(delta),.075);
+        s.t=seguiBordo(s.mostrata,s.v,s.tilt,s.flex,s.altezza);
+        disegna(0,false);
+        if(Math.abs(delta)>.075)raf=requestAnimationFrame(segui);
+      });
+      return;
+    }
     if(settima){
       s.v=v;
       s.t=seguiBordo(s.frazione,v,s.tilt,s.flex,s.altezza);
@@ -273,10 +301,13 @@ export function creaCartaEpub(canvas,settima=false,fluida=false){
     const da=s.t,fine=ok?1:0,dist=Math.abs(fine-da),presa=s.tilt;
     const durata=s.durata*s.carta.tempo*(.18+.82*Math.sqrt(dist));
     s.auto=auto;s.tempo=durata;
-    let inizio;
+    let inizio,ultimo,trascorso=0;
     function chiudi(){
       if(sessione!==s)return;
       if(!ok || !s.valida())return annulla();
+      if(stabile && diagnosi?.attiva){
+        diagnosi.righe=[riepilogo(s),...diagnosi.righe].slice(0,6);
+      }
       if(s.offset===null || gl.isContextLost() || !canvas.animate){
         annulla();s.conferma();return;
       }
@@ -293,7 +324,14 @@ export function creaCartaEpub(canvas,settima=false,fluida=false){
       if(sessione!==s)return;
       if(!s.valida())return annulla();
       inizio??=ora;
-      const t=Math.min(1,(ora-inizio)/durata);
+      if(stabile){
+        if(ultimo!==undefined){
+          misura(s.misura,ora);
+          trascorso+=passo(ora-ultimo);
+        }else s.misura.precedente=ora;
+        ultimo=ora;
+      }
+      const t=Math.min(1,(stabile?trascorso:ora-inizio)/durata);
       if(t>=1 || gl.isContextLost())return chiudi();
       if(settima){
         const u=corsa(t,vel,auto,s.flex);
@@ -301,7 +339,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false){
         // Lo slancio del bordo si conserva al rilascio, la torsione
         // si scarica gradualmente mentre la pagina si distende.
         s.tilt=presa*(1-t*t*(3-2*t));
-        const distanza=(s.frazione||0)*(1-u)+fine*u;
+        const distanza=(stabile?s.mostrata:(s.frazione||0))*(1-u)+fine*u;
         s.ritorno=ritornoElastico(t,s.flex,auto)*dist;
         s.t=seguiBordo(distanza,presaIniziale,s.tilt,s.flex,s.altezza,s.ritorno);
         disegna(0,ok);
@@ -312,7 +350,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false){
       }
       raf=requestAnimationFrame(frame);
     }
-    timer=setTimeout(chiudi,durata+550);
+    timer=setTimeout(chiudi,stabile?durata*2.5+550:durata+550);
     raf=requestAnimationFrame(frame);
   }
   return {anticipa,inizia,trascina,posa,annulla,preparaAudio,

@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { C, F } from "../data/constants.js";
 
-export default function OpzioniCarta({ settings:s, cambia }) {
+export default function OpzioniCarta({ settings:s, cambia, diagnosi }) {
+  const [,aggiorna]=useState(0);
   const riga={display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,minHeight:46,flexWrap:"wrap"};
   const menu={background:C.bg,color:C.text,border:"1px solid "+C.border,borderRadius:8,font:"inherit",minHeight:42,padding:7};
   return <div style={{fontSize:F.nota,color:C.text,marginTop:8}}>
     <label style={riga}>Versione
-      <select aria-label="Versione della carta" style={menu} value={["7","7.1"].includes(s.cartaVersione)?s.cartaVersione:"6.2"} onChange={e=>cambia({cartaVersione:e.target.value})}>
+      <select aria-label="Versione della carta" style={menu} value={["7","7.1","7.2"].includes(s.cartaVersione)?s.cartaVersione:"6.2"} onChange={e=>cambia({cartaVersione:e.target.value})}>
+        <option value="7.2">Carta V7.2</option>
         <option value="7.1">Carta V7.1</option>
         <option value="7">Carta V7</option>
         <option value="6.2">Carta V6.2</option>
@@ -30,5 +33,19 @@ export default function OpzioniCarta({ settings:s, cambia }) {
       <input aria-label="Volume della carta" type="range" min="0" max="100" style={{accentColor:C.accent}} value={s.cartaVolume}
         onChange={e=>cambia({cartaVolume:Number(e.target.value)})}/>
     </label>}
+    {s.cartaVersione==="7.2" && <div style={{border:"1px solid "+C.border,padding:12,borderRadius:10,margin:"10px 0 18px"}}>
+      <label style={riga}>Diagnostica prestazioni
+        <input type="checkbox" checked={diagnosi.attiva} style={{accentColor:C.accent,width:22,height:22}}
+          onChange={e=>{diagnosi.attiva=e.target.checked;diagnosi.righe=[];aggiorna(x=>x+1)}}/>
+      </label>
+      {diagnosi.attiva && <>
+        <p style={{fontSize:F.minuscolo,color:C.muted}}>Volta alcune pagine e torna qui. Ultime 6 voltate di questa sessione, dalla più recente. FPS stimati durante il movimento. Le pause del dito possono incidere.</p>
+        {diagnosi.righe.map((m,i)=><div key={i} style={{borderTop:"1px solid "+C.border,paddingBlock:9}}>
+          <strong style={{color:C.accent}}>{m.tipo} · {m.fps} fps</strong> · {m.scatti} pause oltre 50 ms
+          <div style={{color:C.muted,fontSize:F.minuscolo}}>Intervallo massimo {m.pausa} ms · Preparazione {m.attesa} ms · Ombra {m.leggera?"leggera":"normale"}</div>
+        </div>)}
+        {!!diagnosi.righe.length && <button style={{...menu,color:C.accent}} onClick={()=>{diagnosi.righe=[];aggiorna(x=>x+1)}}>Azzera misure</button>}
+      </>}
+    </div>}
   </div>;
 }
