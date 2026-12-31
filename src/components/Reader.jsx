@@ -565,6 +565,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   live.current.selMenu = selMenu;
   live.current.tavola = tavola;
   const theme = READER_THEMES[settings.theme];
+  const settima = settings.cartaVersione==="7";
   const cartaScelta = !inPiedi && settings.svolta === "carta" && settings.flow !== "scrolled" && settings.spread === "auto";
   useEffect(() => {
     if (!cartaScelta || !telaRef.current || riduciMovimento()) return;
@@ -573,7 +574,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     const modulo="/carta-epub.js";
     import(/* @vite-ignore */ modulo).then(({creaCartaEpub})=>{
       if(!attivo)return;
-      cartaRef.current=creaCartaEpub(tela);
+      cartaRef.current=creaCartaEpub(tela,settima);
       cartaRef.current.preparaAudio(live.current.settings);
     }).catch(()=>{ /* resta disponibile la dissolvenza */ });
     const interrompi=()=>cartaRef.current?.annulla();
@@ -584,7 +585,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       cartaRef.current?.chiudi();
       cartaRef.current=null;
     };
-  },[cartaScelta,book.id]);
+  },[cartaScelta,book.id,settima]);
   useEffect(()=>{
     cartaRef.current?.annulla();
     cartaRef.current?.preparaAudio(settings);
@@ -2702,7 +2703,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         : null;
   }
 
-  // Carta V6 si può prendere anche dal margine esterno. Per gli altri
+  // La carta si può prendere anche dal margine esterno. Per gli altri
   // effetti qui si riconosce solo il tocco fermo e breve, con le
   // stesse due soglie di dentro — oltre `MOSSA` stava trascinando, oltre
   // `PRESSIONE` stava premendo per selezionare.
@@ -2934,7 +2935,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               background: theme.bg,
             }}
           />
-          {cartaScelta && <canvas ref={telaRef} hidden aria-hidden="true" data-carta="v6"
+          {cartaScelta && <canvas key={settima?"v7":"v6"} ref={telaRef} hidden aria-hidden="true" data-carta={settima?"v7":"v6"}
             style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:5}}/>}
           {cartaScelta && twoUp && <div aria-hidden="true" style={{
             position:"absolute",inset:0,pointerEvents:"none",zIndex:3,
@@ -3084,7 +3085,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               // vero sta a ridosso della cucitura e muore in fretta
               width: cartaScelta ? 134 : 100,
               transform: "translateX(-50%)",
-              zIndex: 7,
+              zIndex: cartaScelta && settima ? 4 : 7,
               pointerEvents: "none",
               background: cartaScelta
                 ? "linear-gradient(90deg,transparent,#ffffff06 19%,#00000012 36%,#00000038 48%,#00000060 50%,#00000038 52%,#00000012 64%,#ffffff06 81%,transparent)"
@@ -3628,7 +3629,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             </div>
             <p style={{ margin: "5px 0 0", fontSize: F.minuscolo, color: C.muted, lineHeight: 1.45 }}>
               {settings.svolta === "carta"
-                ? "Carta V6.2 in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
+                ? (settima ? "Carta V7" : "Carta V6.2") + " in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
                 : settings.svolta === "spazzata"
                 ? "Il foglio scorre via come sfogliato. È la più bella e la più cara: il browser fotografa la pagina due volte, e su uno schermo che fatica l'attesa prima del movimento si sente."
                 : settings.svolta === "dissolvenza"

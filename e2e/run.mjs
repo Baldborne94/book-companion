@@ -273,6 +273,56 @@ const SCENE = [
         await tela.waitFor({state:"visible",timeout:3500});
         await finche(async()=>await x()===0,4000,"non torna indietro al clic");
         if(!await p.locator('[ref="bc-hl"]').count())throw Error("evidenziazione persa");
+
+        // Confronto nello stesso EPUB senza ricaricarlo o perdere la posizione.
+        async function versione(prima,dopo){
+          await aspetta(600);
+          const opzioni=p.getByRole("button",{name:"Il tuo modo di leggere"});
+          if(!await opzioni.isVisible())await p.touchscreen.tap(755,430);
+          await opzioni.tap({timeout:5000});
+          const menu=p.getByLabel("Versione della carta");
+          if(await menu.inputValue()!==prima)throw Error("versione carta non conservata");
+          await menu.selectOption(dopo);
+          await p.keyboard.press("Escape");
+          await aspetta(700);
+          const s=await p.evaluate(()=>JSON.parse(localStorage.bc_reader));
+          if(s.cartaVersione!==dopo || s.cartaTipo!=="0.82" || s.cartaVolume!==20 || !s.cartaSuono)
+            throw Error("confronto carta non salvato");
+        }
+        await versione("6.2","7");
+        const sette=p.locator('canvas[data-carta="v7"]');
+        await libro.evaluate(()=>{window.righe=[]});
+        await dito("touchStart",1360);
+        await dito("touchMove",1160);
+        await dito("touchMove",680);
+        await sette.waitFor({state:"visible",timeout:3500});
+        const disegno=await sette.evaluate(el=>{
+          const gl=el.getContext("webgl2");
+          return [gl.getError(),Number(getComputedStyle(el).zIndex)];
+        });
+        if(disegno[0] || disegno[1]<=4)throw Error("disegno V7 non valido "+disegno);
+        if(!await libro.evaluate(()=>window.righe.some(([t])=>t==="tere")))throw Error("sillaba V7 mancante");
+        await dito("touchCancel");
+        await sette.waitFor({state:"hidden",timeout:1500});
+        if(await x()!==0)throw Error("annullamento V7 ha mosso il libro");
+        await dito("touchStart",1360);
+        await dito("touchMove",1100);
+        await dito("touchMove",460);
+        await dito("touchEnd");
+        await finche(async()=>await x()>1000,4000,"V7 non avanza col dito");
+        await sette.waitFor({state:"hidden",timeout:2000});
+        for(const lato of [6,1495,6]){
+          await aspetta(350);
+          await p.mouse.click(lato,460);
+          await sette.waitFor({state:"visible",timeout:3500});
+          await sette.waitFor({state:"hidden",timeout:3500});
+          if(lato===6 ? await x()!==0 : await x()<1000)throw Error("clic V7 non riuscito");
+        }
+        await versione("7","6.2");
+        if(await x()!==0 || !await p.locator('[ref="bc-hl"]').count())throw Error("ritorno alla V6.2");
+        await p.mouse.click(1495,460);
+        await tela.waitFor({state:"visible",timeout:3500});
+        await finche(async()=>await x()>1000,4000,"V6.2 non disponibile dopo la V7");
         return {guasti};
       } finally {await browser.close()}
     },

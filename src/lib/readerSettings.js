@@ -120,6 +120,7 @@ export function deviceDefaults(shortSide) {
     // sospende il rendering nel suo callback, quindi quel metodo misurava
     // in parte se stesso. Sono i fotogrammi presentati a valere.
     svolta: "dissolvenza",
+    cartaVersione: "6.2",
     cartaTipo: "0.62",
     cartaDurata: 620,
     cartaSuono: false,
