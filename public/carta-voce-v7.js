@@ -1,8 +1,8 @@
 // Un solo gesto registrato, senza ripetizioni. Con il dito possiamo
 // separare la presa dalla posa se il lettore si ferma o torna indietro.
-export function creaFruscioV7(){
+export function creaFruscioV7(fluida=false){
   let ctx,volume,pronto,campione,attivo=false;
-  let presa=false,posa=false,voce,ultimo=0;
+  let presa=false,posa=false,voce,ultimo=0,istante=0;
   async function imposta(on,livello){
     attivo=on && livello>0;
     try{
@@ -36,8 +36,12 @@ export function creaFruscioV7(){
     const ora=ctx.currentTime, fine=ora+(fino-da)/velocita;
     g.gain.setValueAtTime(0,ora);
     g.gain.linearRampToValueAtTime(livello,ora+.022);
-    g.gain.setValueAtTime(livello,fine-.05);
-    g.gain.linearRampToValueAtTime(0,fine);
+    if(!fluida || fino!==.74){
+      g.gain.setValueAtTime(livello,fine-.05);
+      g.gain.linearRampToValueAtTime(0,fine);
+    }else{
+      g.gain.setTargetAtTime(0,ora+.67,.115);
+    }
     const gesto=ctx.createGain();
     s.connect(g).connect(gesto).connect(volume);
     s.onended=()=>{s.disconnect();g.disconnect();gesto.disconnect();if(voce?.s===s)voce=null};
@@ -47,7 +51,7 @@ export function creaFruscioV7(){
   return {
     imposta,sfuma,
     inizia(){
-      sfuma();presa=posa=false;ultimo=0;
+      sfuma();presa=posa=false;ultimo=0;istante=ctx?.currentTime||0;
       if(attivo && ctx?.state==="suspended")ctx.resume().catch(()=>{});
     },
     segui(t,confermata,flex,automatico,durata){
@@ -66,14 +70,20 @@ export function creaFruscioV7(){
         posa=true;
       }else if(!presa && t>.035){
         presa=true;
-        suona(0,.74,.96+.16*flex,.88);
+        suona(0,.74,fluida ? .76+.12*flex : .96+.16*flex,.88);
       }
       if(!posa && voce && Math.abs(t-ultimo)>.001){
         // A dito fermo il campione può finire in silenzio, senza loop.
         const g=voce.gesto.gain,ora=ctx.currentTime;
+        if(fluida){
+          // Allunga il tratto centrale quando la mano rallenta.
+          const passo=Math.abs(t-ultimo)/Math.max(.016,ora-istante);
+          voce.s.playbackRate.setTargetAtTime(.62+.37*Math.min(1,passo),ora,.08);
+          istante=ora;
+        }
         g.cancelScheduledValues(ora);
         g.setTargetAtTime(1,ora,.02);
-        g.setTargetAtTime(0,ora+.085,.032);
+        g.setTargetAtTime(0,ora+(fluida ? .145 : .085),fluida ? .068 : .032);
         ultimo=t;
       }
     },

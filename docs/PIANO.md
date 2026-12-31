@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase L · Carta V7.1
+
+- Integrata come terza opzione accanto a V7 e V6.2. Piega sulla GPU, ombra analitica, preparazione anticipata e fruscio adattivo. Dito e clic verificati in Chrome. Fluidità da verificare sul tablet.
+
 ### Fase K · Carta V7 nel lettore
 
 - Integrata come opzione accanto alla V6.2 nel profilo EPUB in doppia orizzontale. Piega obliqua, ritorno elastico, ombra proiettata e nuovo fruscio. Verificati in Chrome posizione, evidenziazioni, trascinamento e clic passando da V6.2 a V7 e viceversa. Prova fisica su Android da completare.
