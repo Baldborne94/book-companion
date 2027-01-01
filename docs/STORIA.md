@@ -781,3 +781,7 @@ Nel tema Notte il riflesso caldo rendeva il foglio più chiaro. Nella stessa pre
 ## 1 gennaio 2027 · Reader Menu 2.0
 
 Negli EPUB Lettura apre le preferenze e Altro raccoglie gli strumenti e la personalizzazione locale di cinque scorciatoie. Il segnalibro si salva con un tocco. Tenendo premuto si consulta l’elenco. Il pulsante trattiene il gesto fino al rilascio perché l’apertura del pannello poteva far voltare anche la pagina. In Chrome la prova verifica la posizione dopo la pressione lunga e ripete i gesti di Carta V7.3. Il cursore mostra la percentuale prima del salto. Il timer chiude il libro e ferma voce e musica.
+
+## 1 gennaio 2027 · Reader Menu 2.1
+
+Le barre EPUB seguono il tema e il comando Giorno o Notte ricorda l’ultima scelta per profilo. Altro si apre a lato. In Personalizza barra si spostano i comandi fra le due barre, fino a cinque per ciascuna. In Opzioni si attivano la modalità minimalista e il segnalibro in alto a destra, fuori dalla zona del telecomando. Verificati in Chrome il trascinamento dall’angolo con annullamento e il clic sul bordo. La barra superiore verticale con musica nel test è passata da 179 a 135 px.

@@ -268,7 +268,7 @@ export function BarraDelLibro({ titolo, onClose, linguetta, musica, tasti, coda,
       // suona: li' i tasti hanno un `minWidth` e andrebbero FUORI dalla
       // barra, e un comando fuori dallo schermo e' peggio di una barra a
       // due righe.
-      <div ref={ref} style={{ ...fondo, display: "flex", alignItems: "center", flexWrap: conNome ? "wrap" : "nowrap", gap: 4 }}>
+      <div ref={ref} className={tinta?"rm-alta":undefined} style={{ ...fondo, display: "flex", alignItems: "center", flexWrap: conNome ? "wrap" : "nowrap", gap: 4 }}>
         {linguetta}
         {chiudi}
         {nome}
@@ -279,7 +279,7 @@ export function BarraDelLibro({ titolo, onClose, linguetta, musica, tasti, coda,
     );
   }
   return (
-    <div ref={ref} style={{ ...fondo, display: "flex", flexDirection: "column", gap: 6 }}>
+    <div ref={ref} className={tinta?"rm-alta":undefined} style={{ ...fondo, display: "flex", flexDirection: "column", gap: 6 }}>
       {linguetta}
       {/* LA MUSICA STA NELLA RIGA DEL TITOLO (misurato sul tablet del
           lettore, 902×1503 a densita' 1,33 e scrittura ×1,5: con la musica
