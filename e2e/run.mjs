@@ -6699,10 +6699,9 @@ const SCENE = [
 // venti minuti, e il log arriva solo a corsa finita).
 const TETTO_SCENA = 180_000;
 const TETTO_CHIUSURA = 10_000;
-// La corsa intera sulla CI durava dieci minuti e mezzo, e la sala a dito
-// alla misura del tablet (disegno software: un fotogramma al secondo) ne
-// aggiunge due: il tetto e' salito da 12 a 15 minuti, quello della scena no
-const TETTO_TUTTO = 15 * 60_000;
+// Con 111 scene il disegno software delle sale in CI può superare i 15 minuti complessivi.
+// Resta invariato il limite per ciascuna scena.
+const TETTO_TUTTO = 17 * 60_000;
 const entro = (p, ms, perche) => {
   let t;
   return Promise.race([p, new Promise((_, ko) => (t = setTimeout(() => ko(new Error(`${perche} (dopo ${ms / 1000} s)`)), ms)))]).finally(() => clearTimeout(t));
