@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase Q · Carta V7.4
+
+- Integrata per EPUB a doppia pagina. Curva più ampia, ombre in funzione della quota e luce per tema. Verificati in Chromium presa, clic e confronto con V7.3. Da valutare sul tablet fisico.
+
 ### Fase P · Reader Menu 2.1
 
 - Integrati per EPUB barre adattive, segnalibro facoltativo, personalizzazione inferiore e modalità minimalista. Verificati in Chrome trascinamento sull’angolo, clic sul bordo e cambio tema. Carta V7.3 invariata. Da provare su Android.

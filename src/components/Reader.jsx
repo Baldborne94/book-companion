@@ -550,11 +550,12 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   live.current.tavola = tavola;
   const theme = READER_THEMES[settings.theme];
   const diagnosi=useRef({attiva:false,righe:[]});
-  const uniforme=settings.cartaVersione==="7.3";
+  const morbida=settings.cartaVersione==="7.4";
+  const uniforme=morbida || settings.cartaVersione==="7.3";
   const stabile=uniforme || settings.cartaVersione==="7.2";
   const fluida = stabile || settings.cartaVersione==="7.1";
   const settima = fluida || settings.cartaVersione==="7";
-  const versioneTela=uniforme?"v73":stabile?"v72":fluida?"v71":settima?"v7":"v6";
+  const versioneTela=morbida?"v74":uniforme?"v73":stabile?"v72":fluida?"v71":settima?"v7":"v6";
   const cartaScelta = !inPiedi && settings.svolta === "carta" && settings.flow !== "scrolled" && settings.spread === "auto";
   useEffect(() => {
     if (!cartaScelta || !telaRef.current || riduciMovimento()) return;
@@ -574,7 +575,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       cartaRef.current?.chiudi();
       cartaRef.current=null;
     };
-  },[cartaScelta,book.id,settima,fluida,stabile,uniforme]);
+  },[cartaScelta,book.id,settima,fluida,stabile,uniforme,morbida]);
   useEffect(()=>{
     cartaRef.current?.annulla();
     cartaRef.current?.preparaAudio(settings);
@@ -3599,7 +3600,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             </div>
             <p style={{ margin: "5px 0 0", fontSize: F.minuscolo, color: C.muted, lineHeight: 1.45 }}>
               {settings.svolta === "carta"
-                ? (uniforme ? "Carta V7.3" : stabile ? "Carta V7.2" : fluida ? "Carta V7.1" : settima ? "Carta V7" : "Carta V6.2") + " · Trascina o tocca il bordo in orizzontale con Doppia: auto. In pagina singola resta la dissolvenza."
+                ? (morbida ? "Carta V7.4" : uniforme ? "Carta V7.3" : stabile ? "Carta V7.2" : fluida ? "Carta V7.1" : settima ? "Carta V7" : "Carta V6.2") + " · Trascina o tocca il bordo in orizzontale con Doppia: auto. In pagina singola resta la dissolvenza."
                 : settings.svolta === "spazzata"
                 ? "Il foglio scorre via come sfogliato. È la più bella e la più cara: il browser fotografa la pagina due volte, e su uno schermo che fatica l'attesa prima del movimento si sente."
                 : settings.svolta === "dissolvenza"

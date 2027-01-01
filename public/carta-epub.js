@@ -225,7 +225,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false,stabile=false,di
       gl.uniform1i(m.uth,notte?2:0);
       gl.uniform1f(m.uf,flex);gl.uniform1f(m.ud,dir);
     }
-    sessione={box,offset,dir,carta,flex,notte,neutra:notte && s.cartaVersione==="7.3",altezza:2*box.height/box.width,conferma,valida,t:0,tilt:-.43,
+    sessione={box,offset,dir,carta,flex,notte,morbida:s.cartaVersione==="7.4",tema:s.theme,neutra:notte && ["7.3","7.4"].includes(s.cartaVersione),altezza:2*box.height/box.width,conferma,valida,t:0,tilt:-.43,
       durata:[390,620,920].includes(s.cartaDurata)?s.cartaDurata:620};
     if(stabile)Object.assign(sessione,{misura:tempi(),attesa:performance.now()-avvio,mostrata:0});
     audio.inizia();
@@ -276,7 +276,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false,stabile=false,di
         else m.precedente=ora;
         const delta=s.frazione-s.mostrata;
         s.mostrata+=Math.sign(delta)*Math.min(Math.abs(delta),.075);
-        s.t=seguiBordo(s.mostrata,s.v,s.tilt,s.flex,s.altezza);
+        s.t=seguiBordo(s.mostrata,s.v,s.tilt,s.flex,s.altezza,0,s.morbida);
         disegna(0,false);
         if(Math.abs(delta)>.075)raf=requestAnimationFrame(segui);
       });
@@ -284,7 +284,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false,stabile=false,di
     }
     if(settima){
       s.v=v;
-      s.t=seguiBordo(s.frazione,v,s.tilt,s.flex,s.altezza);
+      s.t=seguiBordo(s.frazione,v,s.tilt,s.flex,s.altezza,0,s.morbida);
     }else s.t=proietta(s.frazione,v);
     if(!fluida)return disegna(0,false);
     // Più touchmove nello stesso intervallo aggiornano una sola posa.
@@ -341,7 +341,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false,stabile=false,di
         s.tilt=presa*(1-t*t*(3-2*t));
         const distanza=(stabile?s.mostrata:(s.frazione||0))*(1-u)+fine*u;
         s.ritorno=ritornoElastico(t,s.flex,auto)*dist;
-        s.t=seguiBordo(distanza,presaIniziale,s.tilt,s.flex,s.altezza,s.ritorno);
+        s.t=seguiBordo(distanza,presaIniziale,s.tilt,s.flex,s.altezza,s.ritorno,s.morbida);
         disegna(0,ok);
       }else{
         s.tilt=presa*(auto?1+.18*Math.sin(Math.PI*t):1)*(1-t*t*(3-2*t));
