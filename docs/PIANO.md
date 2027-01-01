@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase N · Carta V7.3 e Aa 2.0
+
+- Integrati fondo notte neutro, pannello adattivo a schede e profili EPUB personali locali. Chrome verificato in entrambe le orientazioni, confronto fisico V7.2 e V7.3 da completare.
+
 ### Fase M · Carta V7.2, impostazioni e segnalibri EPUB
 
 - Integrata accanto alla V7.1. Verificati in Chrome dito, clic, diagnostica locale, scorciatoie Aa e segnalibri con sincronizzazione simulata. Misurare le pause sul tablet fisico.

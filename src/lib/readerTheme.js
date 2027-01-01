@@ -403,6 +403,7 @@ export function contentStyles(s, lingua) {
     body: {
       background: `${t.bg} !important`,
       color: `${t.fg} !important`,
+      "letter-spacing": s.spaziatura ? s.spaziatura/100+"em !important" : "normal !important",
       "line-height": `${s.lineHeight} !important`,
       // I 20px SOPRA E SOTTO NON SONO NOSTRI: li mette epub.js dentro la
       // pagina (`Contents.columns`, ramo orizzontale), e sono 40px di
