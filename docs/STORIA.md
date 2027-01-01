@@ -773,3 +773,7 @@ Il video della V7 mostra brevi arresti durante il trascinamento. Nella variante 
 ## 31 dicembre 2026 · Carta V7.2 e comandi EPUB
 
 Dopo un intervallo lungo il movimento automatico recupera al massimo 34 ms per fotogramma. Il dito recupera a piccoli passi. La V7.2 aggiorna le texture già allocate e semplifica l’ombra quando i tempi salgono. La diagnostica facoltativa mostra gli intervalli reali dei callback, comprese eventuali soste brevi del dito. Non misura i fotogrammi effettivamente presentati dal display. Sei risultati in memoria per sessione, senza invio. Aa permette di raggiungere direttamente la voltata. Ricerca e ordine di lettura operano sulla vista dei segnalibri, preservando la fusione fra dispositivi.
+
+## 1 gennaio 2027 · Carta V7.3 e Aa 2.0
+
+Nel tema Notte il riflesso caldo rendeva il foglio più chiaro. Nella stessa presa in Chrome il centro del foglio passa da #161320 sulla V7.2 a #141120 sulla V7.3, come il fondo fermo. La V7.3 mantiene la diagnostica e usa illuminazione neutra per Notte e Nero. Aa apre una scheda per volta con l'ultima scelta locale e lascia visibile il libro. I profili personali EPUB copiano le impostazioni del lettore e ne conservano una copia iniziale per il ripristino. I comandi del telecomando rimangono comuni ai lettori. Verificati in Chrome creazione, modifica e ripristino del profilo, cambio versione e gesti.

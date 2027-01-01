@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { C, F } from "../data/constants.js";
+import { C as base, F } from "../data/constants.js";
 import { nomiProfili, telecomando, salvaTelecomando } from "../lib/profiliLettura.js";
 
-export default function ProfiliLettura({ id, scegli }) {
+export default function ProfiliLettura({ id, scegli, soloComandi=false, colori:C=base }) {
   const [p, setP] = useState(telecomando);
   const cambia = patch => {
     const next = { ...p, ...patch };
@@ -26,12 +26,12 @@ export default function ProfiliLettura({ id, scegli }) {
   );
   return (
     <div style={{fontSize:F.nota,color:C.text,borderBottom:"1px solid "+C.border,paddingBottom:10,marginBottom:14}}>
-      {scegli ? <label style={linea}>Profilo
+      {!soloComandi && (scegli ? <label style={linea}>Profilo
         <select aria-label="Profilo" style={menu} value={id} onChange={e=>scegli(e.target.value)}>
           {["romanzo","notte","scorrimento"].map(k=><option key={k} value={k}>{nomiProfili[k]}</option>)}
         </select>
-      </label> : <strong>Profilo · {nomiProfili[id]}</strong>}
-      <div style={{color:C.muted,marginTop:4}}>Preferenze separate su questo dispositivo.</div>
+      </label> : <strong>Profilo · {nomiProfili[id]}</strong>)}
+      {!soloComandi && <div style={{color:C.muted,marginTop:4}}>Preferenze separate su questo dispositivo.</div>}
       <details>
         <summary style={{color:C.accent,padding:"13px 0",cursor:"pointer"}}>Telecomando · {p.attivo?"attivo":"spento"}</summary>
         {opzione("attivo","Clic ai bordi in tutti i lettori")}

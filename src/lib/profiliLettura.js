@@ -1,4 +1,4 @@
-import { loadReaderSettings, saveReaderSettings, preferenzeArchivio } from "./readerSettings.js";
+import { deviceDefaults, loadReaderSettings, saveReaderSettings, preferenzeArchivio } from "./readerSettings.js";
 
 export const nomiProfili = {
   romanzo: "Romanzo", notte: "Lettura notturna", scorrimento: "Scorrimento",
@@ -13,15 +13,38 @@ function salva(k, v) {
   try { localStorage.setItem(prefisso + k, JSON.stringify(v)); } catch { /* dispositivo senza memoria */ }
 }
 
+export function personali(){
+  const dati=leggi("personali");
+  return Array.isArray(dati)?dati.filter(p=>/^mio-/.test(p?.id) && typeof p.nome==="string"):[];
+}
+export function nuovoProfilo(nome,s){
+  const lista=personali(),id="mio-"+crypto.randomUUID();
+  nome=nome.trim();
+  if(!nome || [...Object.values(nomiProfili),...lista.map(p=>p.nome)].some(n=>n.toLowerCase()===nome.toLowerCase()))
+    throw Error("Scegli un nome diverso.");
+  const iniziale=preferenzeArchivio(s);
+  localStorage.setItem(prefisso+id,JSON.stringify(iniziale));
+  localStorage.setItem(prefisso+"personali",JSON.stringify([...lista,{id,nome,iniziale}]));
+  return id;
+}
+export function ripristinaProfilo(id,lato){
+  const originale=personali().find(p=>p.id===id)?.iniziale;
+  const preset=id==="notte"?{theme:"night",brightness:.8,warmth:.15}:{};
+  const s={...deviceDefaults(lato),...preset,flow:id==="scorrimento"?"scrolled":"paginated",
+    ...originale,appTheme:loadReaderSettings(lato).appTheme};
+  salvaProfilo(id,s);
+  return s;
+}
+
 export function profiloEpub(lato) {
   const id = leggi("epub");
-  return ["romanzo", "notte", "scorrimento"].includes(id) ? id :
+  return personali().some(p=>p.id===id) || ["romanzo", "notte", "scorrimento"].includes(id) ? id :
     loadReaderSettings(lato).flow === "scrolled" ? "scorrimento" : "romanzo";
 }
 
 export function scegliEpub(id) {
   salva("epub", id);
-  if (id !== "scorrimento") salva("pagine", id);
+  if (id === "romanzo" || id === "notte") salva("pagine", id);
 }
 export const profiloPagine = () => leggi("pagine") === "notte" ? "notte" : "romanzo";
 
@@ -31,6 +54,7 @@ export function caricaProfilo(id, lato) {
   const base = loadReaderSettings(lato);
   const iniziali = leggi("iniziali");
   if (!iniziali) salva("iniziali", preferenzeArchivio(base));
+  if (personali().some(p=>p.id===id)) return {...base,...preferenzeArchivio(leggi(id)||{}),appTheme:base.appTheme};
   if (id === "romanzo") return { ...base, flow: "paginated" };
   const preset = id === "notte" ? { theme: "night", warmth: .15, brightness: .8 } : {};
   return { ...base, ...iniziali, ...preset, ...preferenzeArchivio(leggi(id) || {}),

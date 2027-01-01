@@ -1,7 +1,8 @@
+import PannelloAa from "./PannelloAa.jsx";
 import OpzioniCarta from "./OpzioniCarta.jsx";
 import { usaCarta, prenotaPresa, confermaPresa } from "../lib/gestoCarta.js";
 import ProfiliLettura from "./ProfiliLettura.jsx";
-import { caricaProfilo, salvaProfilo, direzioneBordo, scorriSchermo, profiloEpub, profiloPagine, scegliEpub } from "../lib/profiliLettura.js";
+import { ripristinaProfilo, caricaProfilo, salvaProfilo, direzioneBordo, scorriSchermo, profiloEpub, profiloPagine, scegliEpub } from "../lib/profiliLettura.js";
 import { seguiTransizione } from "../lib/transizione.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
@@ -22,7 +23,7 @@ import { schedaChiE, nuoveMenzioni } from "../lib/chiSono.js";
 import { schedaRiassunto } from "../lib/trama.js";
 import { sembraUnNome } from "../lib/nomi.js";
 import {
-  READER_THEMES, READER_FONTS, HL_COLORS, importDelFont,
+  READER_THEMES, HL_COLORS, importDelFont,
 } from "../lib/readerSettings.js";
 import { contentStyles, spegniVuoti, curaParagrafi, MODI_PARAGRAFI, spegniScenografia } from "../lib/readerTheme.js";
 import { ritaglioAvanzo, spartiAvanzo, flattenToc, indiceNellaSpina, cfiLeggibile, ultimoSegnalibro } from "../lib/readerLayout.js";
@@ -103,45 +104,6 @@ const POSIZIONI_PER_PAGINA = 3;
 const isTouch = () => navigator.maxTouchPoints > 0;
 
 
-// Il riquadro segue la scritta che ci sta dentro: con `F.titoletto` a due
-// volte la scala il glifo e' 38px in una scatola da 40, cioe' un tasto
-// scritto male proprio nella barra dove si sta piu' a lungo. I margini
-// della PAGINA (HEAD/FOOT) restano fermi e non si scalano mai: li' un
-// pixel in piu' reimpagina ogni libro, ed e' da li' che erano cominciati
-// i salti.
-function Stepper({ label, value, onDec, onInc }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-      <span style={{ fontSize: F.nota, color: C.muted }}>{label}</span>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <button onClick={onDec} style={{ ...barBtn(false), border: `1px solid ${C.border}` }}>−</button>
-        <span style={{ minWidth: 52, textAlign: "center", fontSize: F.corpo }}>{value}</span>
-        <button onClick={onInc} style={{ ...barBtn(false), border: `1px solid ${C.border}` }}>＋</button>
-      </div>
-    </div>
-  );
-}
-
-function Slider({ label, min, max, step, value, onChange }) {
-  return (
-    <div style={{ marginBottom: 12 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: F.nota, color: C.muted, marginBottom: 4 }}>
-        <span>{label}</span>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        style={{ width: "100%", accentColor: C.accent }}
-      />
-    </div>
-  );
-}
-
-
 // quel che serve a riconoscere un rimando di nota, letto dall'ancora:
 // la dichiarazione (epub:type / role) o il testo-segno (vedi lib/nota.js)
 const infoRimando = (a) => ({
@@ -151,7 +113,7 @@ const infoRimando = (a) => ({
   ruolo: a.getAttribute("role") || "",
 });
 
-function Panel({ title, onClose, children, scorciatoie }) {
+function Panel({ title, onClose, children }) {
   return (
     <div
       onClick={onClose}
@@ -161,8 +123,7 @@ function Panel({ title, onClose, children, scorciatoie }) {
         onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
-          maxHeight: scorciatoie?"80%":"72%",
-          scrollPaddingTop:scorciatoie?115:0,
+          maxHeight: "72%",
           overflowY: "auto",
           background: C.surface,
           borderTop: `1px solid ${C.border}`,
@@ -171,19 +132,9 @@ function Panel({ title, onClose, children, scorciatoie }) {
           animation: "bc-fade-in 0.25s ease-out",
         }}
       >
-        <div style={scorciatoie?{position:"sticky",top:-16,zIndex:2,background:C.surface,padding:"10px 0",marginBottom:12,borderBottom:"1px solid "+C.border}:undefined}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
           <h3 style={{ fontFamily: FONT_TITLE, fontSize: F.titoletto, fontWeight: 600, color: C.text }}>{title}</h3>
           <button onClick={onClose} style={barBtn(false)}>✕</button>
-        </div>
-        {scorciatoie && <nav aria-label="Sezioni di lettura" style={{display:"flex",gap:6,overflowX:"auto"}}>
-          {["Testo","Pagina","Voltata","Strumenti"].map((nome,i)=><button key={nome} style={{flex:1,border:"1px solid "+C.border,borderRadius:R.piccolo,padding:"9px 10px",color:C.accent,fontSize:F.nota}}
-            onClick={e=>{
-              const contenitore=e.currentTarget.closest("nav").parentElement.parentElement;
-              const punto=contenitore.querySelectorAll("[data-sezione-aa]")[i];
-              contenitore.scrollTop+=punto.getBoundingClientRect().top-contenitore.firstElementChild.getBoundingClientRect().bottom-12;
-            }}>{nome}</button>)}
-        </nav>}
         </div>
         {children}
       </div>
@@ -581,10 +532,11 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   live.current.tavola = tavola;
   const theme = READER_THEMES[settings.theme];
   const diagnosi=useRef({attiva:false,righe:[]});
-  const stabile=settings.cartaVersione==="7.2";
+  const uniforme=settings.cartaVersione==="7.3";
+  const stabile=uniforme || settings.cartaVersione==="7.2";
   const fluida = stabile || settings.cartaVersione==="7.1";
   const settima = fluida || settings.cartaVersione==="7";
-  const versioneTela=stabile?"v72":fluida?"v71":settima?"v7":"v6";
+  const versioneTela=uniforme?"v73":stabile?"v72":fluida?"v71":settima?"v7":"v6";
   const cartaScelta = !inPiedi && settings.svolta === "carta" && settings.flow !== "scrolled" && settings.spread === "auto";
   useEffect(() => {
     if (!cartaScelta || !telaRef.current || riduciMovimento()) return;
@@ -604,7 +556,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       cartaRef.current?.chiudi();
       cartaRef.current=null;
     };
-  },[cartaScelta,book.id,settima,fluida,stabile]);
+  },[cartaScelta,book.id,settima,fluida,stabile,uniforme]);
   useEffect(()=>{
     cartaRef.current?.annulla();
     cartaRef.current?.preparaAudio(settings);
@@ -2233,9 +2185,9 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     }
   }, []);
 
-  function cambiaProfilo(id) {
-    if (id === profilo) return;
-    const next = caricaProfilo(id, lato);
+  function cambiaProfilo(id,reset=false) {
+    if (id === profilo && !reset) return;
+    const next = reset ? ripristinaProfilo(id,lato) : caricaProfilo(id, lato);
     scegliEpub(id);
     setProfilo(id);
     setSettings(next);
@@ -2244,7 +2196,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   }
 
   function updateSettings(patch) {
-    if ("flow" in patch) return cambiaProfilo(patch.flow === "scrolled" ? "scorrimento" : profiloPagine());
+    if ("flow" in patch && !profilo.startsWith("mio-")) return cambiaProfilo(patch.flow === "scrolled" ? "scorrimento" : profiloPagine());
     const next = { ...settings, ...patch };
     setSettings(next);
     salvaProfilo(profilo, next);
@@ -2258,12 +2210,12 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     // `paragrafi` sta con gli altri tre: la cura vive in `hooks.content`,
     // che gira quando un documento si carica — senza rifare la rendition
     // la levetta non si vedrebbe fino al capitolo dopo.
-    if ("spread" in patch || "font" in patch || "paragrafi" in patch) makeRendition(next);
-    else if (rendRef.current && ("theme" in patch || "fontSize" in patch || "lineHeight" in patch || "justify" in patch)) {
+    if ("flow" in patch || "spread" in patch || "font" in patch || "paragrafi" in patch) makeRendition(next);
+    else if (rendRef.current && ("theme" in patch || "spaziatura" in patch || "fontSize" in patch || "lineHeight" in patch || "justify" in patch)) {
       applyStyles(rendRef.current, next);
       // corpo e interlinea cambiano l'altezza di RIGA: il ritaglio di prima
       // era tagliato su una griglia che non c'e' piu'
-      if ("fontSize" in patch || "lineHeight" in patch) chiediAvanzo(500);
+      if ("spaziatura" in patch || "fontSize" in patch || "lineHeight" in patch) chiediAvanzo(500);
     }
   }
 
@@ -2964,7 +2916,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           />
           {cartaScelta && <canvas key={versioneTela} ref={telaRef} hidden aria-hidden="true" data-carta={versioneTela}
             style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",zIndex:5}}/>}
-          {cartaScelta && twoUp && <div aria-hidden="true" style={{
+          {cartaScelta && twoUp && !(uniforme && ["night","oled"].includes(settings.theme)) && <div aria-hidden="true" style={{
             position:"absolute",inset:0,pointerEvents:"none",zIndex:3,
             background:"radial-gradient(ellipse at 50% 50%,transparent 67%,#00000008), repeating-linear-gradient(121deg,transparent 0 2px,#7b694207 2px 3px)"
           }}/>}
@@ -3233,7 +3185,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         </div>
       )}
 
-      {chrome && (
+      {chrome && panel!=="settings" && (
         <>
           <BarraDelLibro
             titolo={book.title}
@@ -3453,68 +3405,10 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       )}
 
       {panel === "settings" && (
-        <Panel scorciatoie title="Il tuo modo di leggere" onClose={() => setPanel(null)}>
-          <div data-sezione-aa="testo"/>
-          <ProfiliLettura id={profilo} scegli={cambiaProfilo} />
-          <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
-            {Object.entries(READER_THEMES).map(([id, t]) => (
-              <button
-                key={id}
-                onClick={() => updateSettings({ theme: id })}
-                style={{
-                  flex: 1,
-                  padding: "12px 4px",
-                  borderRadius: R.piccolo,
-                  background: t.bg,
-                  color: t.fg,
-                  fontSize: F.piccolo,
-                  border: `2px solid ${settings.theme === id ? C.accent : C.border}`,
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <div style={{ marginBottom: 14 }}>
-            <span style={{ display: "block", fontSize: F.nota, color: C.muted, marginBottom: 6 }}>Carattere</span>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {READER_FONTS.map((f) => (
-                <button
-                  key={f.id}
-                  onClick={() => updateSettings({ font: f.id })}
-                  style={{
-                    padding: "7px 14px",
-                    borderRadius: R.tondo,
-                    fontSize: F.nota,
-                    fontFamily: f.css || "inherit",
-                    border: `1px solid ${settings.font === f.id ? C.accent : C.border}`,
-                    color: settings.font === f.id ? C.accent : C.muted,
-                  }}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <Stepper
-            label="Dimensione testo"
-            value={`${settings.fontSize}%`}
-            onDec={() => updateSettings({ fontSize: Math.max(70, settings.fontSize - 10) })}
-            onInc={() => updateSettings({ fontSize: Math.min(180, settings.fontSize + 10) })}
-          />
-          <Stepper
-            label="Interlinea"
-            value={settings.lineHeight.toFixed(1)}
-            onDec={() => updateSettings({ lineHeight: Math.max(1.1, +(settings.lineHeight - 0.1).toFixed(1)) })}
-            onInc={() => updateSettings({ lineHeight: Math.min(2.2, +(settings.lineHeight + 0.1).toFixed(1)) })}
-          />
-          <Stepper
-            label="Margini"
-            value={`${settings.margin}px`}
-            onDec={() => updateSettings({ margin: Math.max(0, settings.margin - 12) })}
-            onInc={() => updateSettings({ margin: Math.min(96, settings.margin + 12) })}
-          />
-          <div data-sezione-aa="pagina"/>
+        <PannelloAa s={settings} cambia={updateSettings} profilo={profilo} scegli={cambiaProfilo}
+          reset={()=>cambiaProfilo(profilo,true)} chiudi={()=>setPanel(null)}>
+          {(scheda,C)=><>
+          {scheda===1 && <>
           <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
             <button
               onClick={() => updateSettings({ flow: "paginated" })}
@@ -3629,10 +3523,12 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                   : "La prima riga rientra, come in un romanzo stampato: è il rientro che il libro si porta dietro, e lo stacco di troppo se ne va."}
             </p>
           </div>
-          <div data-sezione-aa="voltata" style={{ marginBottom: 14 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: F.nota, color: C.muted }}>La pagina svolta</span>
-              <div style={{ display: "flex", gap: 6, flexWrap:"wrap",justifyContent:"flex-end" }}>
+          </>}
+          {scheda===2 && <>
+          <div style={{marginBottom:14}}>
+            <div>
+              <h4 style={{marginTop:0}}>Effetto di voltata</h4>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
                 {[
                   ["carta", "Carta realistica"],
                   ["spazzata", "Spazzata"],
@@ -3641,6 +3537,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                 ].map(([id, nome]) => (
                   <button
                     key={id}
+                    aria-pressed={settings.svolta===id}
                     onClick={() => updateSettings({ svolta: id })}
                     style={{
                       padding: "6px 12px",
@@ -3658,7 +3555,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             </div>
             <p style={{ margin: "5px 0 0", fontSize: F.minuscolo, color: C.muted, lineHeight: 1.45 }}>
               {settings.svolta === "carta"
-                ? (stabile ? "Carta V7.2" : fluida ? "Carta V7.1" : settima ? "Carta V7" : "Carta V6.2") + " in orizzontale con Doppia: auto. Trascina il foglio o tocca il bordo. Tra capitoli il foglio scopre il velo durante il caricamento. In pagina singola resta la dissolvenza."
+                ? (uniforme ? "Carta V7.3" : stabile ? "Carta V7.2" : fluida ? "Carta V7.1" : settima ? "Carta V7" : "Carta V6.2") + " · Trascina o tocca il bordo in orizzontale con Doppia: auto. In pagina singola resta la dissolvenza."
                 : settings.svolta === "spazzata"
                 ? "Il foglio scorre via come sfogliato. È la più bella e la più cara: il browser fotografa la pagina due volte, e su uno schermo che fatica l'attesa prima del movimento si sente."
                 : settings.svolta === "dissolvenza"
@@ -3666,8 +3563,10 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                   : "La pagina cambia e via. Al cambio di capitolo resta comunque il velo: lì la misura si assesta, e mostrarla mentre si assesta sarebbe peggio."}
             </p>
           </div>
-          {settings.svolta==="carta" && <OpzioniCarta settings={settings} cambia={updateSettings} diagnosi={diagnosi.current}/>}
-          <div data-sezione-aa="strumenti"/>
+          {settings.svolta==="carta" && <OpzioniCarta colori={C} settings={settings} cambia={updateSettings} diagnosi={diagnosi.current}/>}
+          </>}
+          {scheda===3 && <>
+          <ProfiliLettura id={profilo} soloComandi colori={C}/>
           {/* Il dizionario dell'app si spegne: chi preferisce quello del
               tablet, che Android apre da sé sulla selezione, non deve
               trovarsi il nostro tasto in mezzo ai colori. */}
@@ -3712,18 +3611,6 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               </button>
             </div>
           )}
-          <Slider
-            label="Filtro notte caldo"
-            min={0} max={0.45} step={0.05}
-            value={settings.warmth}
-            onChange={(v) => updateSettings({ warmth: v })}
-          />
-          <Slider
-            label="Luminosità"
-            min={0.4} max={1} step={0.05}
-            value={settings.brightness}
-            onChange={(v) => updateSettings({ brightness: v })}
-          />
           {/* Il timbro della build ANCHE qui, non solo in fondo alla
               Libreria: il service worker sta in modalita' prompt e il
               banner della nuova versione non compare mai a lettore aperto,
@@ -3733,7 +3620,9 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           <p style={{ marginTop: 14, fontSize: F.minuscolo, color: C.muted, textAlign: "center" }}>
             versione {typeof __BC_VERSIONE__ !== "undefined" ? __BC_VERSIONE__ : "?"}
           </p>
-        </Panel>
+          </>}
+          </>}
+        </PannelloAa>
       )}
 
       {panel === "chi" && chi && (

@@ -1,0 +1,30 @@
+.aa-sfondo{position:absolute;inset:0;display:flex;justify-content:flex-end;z-index:30}
+.aa-pannello{display:flex;flex-direction:column;background:var(--fondo);color:var(--inchiostro);width:clamp(420px,39%,720px);max-width:100%;border-left:1px solid var(--bordo);box-shadow:-12px 0 42px #0003;animation:bc-fade-in .15s ease-out}
+.aa-pannello header,.aa-corpo{padding:10px clamp(14px,1.5vw,25px)}
+.aa-pannello header{flex-shrink:0;border-bottom:1px solid var(--bordo);max-height:54%;overflow:auto}
+.aa-corpo{overflow:auto;overscroll-behavior:contain;padding-block:18px max(24px,env(safe-area-inset-bottom))}
+.aa-pannello button,.aa-pannello select,.aa-pannello input{font:inherit;color:inherit;min-height:44px;min-width:0;accent-color:var(--oro)}
+.aa-pannello button{padding:6px 10px;color:var(--oro);border-radius:10px}
+.aa-pannello button:active,.aa-pannello button[aria-pressed=true]{background:color-mix(in srgb,var(--oro) 13%,transparent);color:var(--oro)}
+.aa-riga,.aa-pannello nav,.aa-regola>div,.aa-temi{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.aa-riga select,.aa-riga input{background:var(--fondo);border:1px solid var(--bordo);border-radius:10px;padding:8px;flex:1}
+.aa-pannello nav{margin-top:10px}
+.aa-pannello nav button,.aa-temi button{display:grid;justify-items:center;gap:5px;flex:1;padding:8px 0;font-size:clamp(12px,.85em,18px);color:inherit}
+.aa-pannello nav button[aria-pressed=true]{box-shadow:inset 0 -2px var(--oro)}
+.aa-temi span{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid var(--bordo)}
+.aa-temi button[aria-pressed=true] span{outline:2px solid var(--oro);outline-offset:2px}
+.aa-font{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:16px}
+.aa-font button,.aa-regola button{color:inherit;border:1px solid var(--bordo)}
+.aa-font button[aria-pressed=true]{border-color:var(--oro)}
+.aa-corpo h4{margin:18px 0 10px}
+.aa-regola{margin-bottom:14px}
+.aa-regola b{float:right;color:var(--oro);font-variant-numeric:tabular-nums}
+.aa-regola input{flex:1;margin:0 6px}
+.aa-regola button{font-size:1.2em;width:44px}
+.aa-corpo summary{color:var(--oro);padding:14px 0;cursor:pointer}
+@media (orientation:portrait),(max-width:680px){
+.aa-sfondo{align-items:flex-end}
+.aa-pannello{width:100%;height:68%;min-height:min(480px,88%);border-radius:20px 20px 0 0;border-top:1px solid var(--bordo)}
+.aa-pannello nav,.aa-temi{gap:2px}
+.aa-temi button{font-size:clamp(10px,2.7vw,16px)}
+}

@@ -225,7 +225,7 @@ export function creaCartaEpub(canvas,settima=false,fluida=false,stabile=false,di
       gl.uniform1i(m.uth,notte?2:0);
       gl.uniform1f(m.uf,flex);gl.uniform1f(m.ud,dir);
     }
-    sessione={box,offset,dir,carta,flex,notte,altezza:2*box.height/box.width,conferma,valida,t:0,tilt:-.43,
+    sessione={box,offset,dir,carta,flex,notte,neutra:notte && s.cartaVersione==="7.3",altezza:2*box.height/box.width,conferma,valida,t:0,tilt:-.43,
       durata:[390,620,920].includes(s.cartaDurata)?s.cartaDurata:620};
     if(stabile)Object.assign(sessione,{misura:tempi(),attesa:performance.now()-avvio,mostrata:0});
     audio.inizia();

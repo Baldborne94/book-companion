@@ -63,7 +63,7 @@ in vec2 margine;
 uniform sampler2D prima, dopo, sagoma;
 uniform int strato;
 uniform float dir, fase, costa;
-uniform bool notte, leggera;
+uniform bool notte, leggera, neutra;
 out vec4 colore;
 float cucitura(float u){
   float d=u*costa;
@@ -97,6 +97,7 @@ void main(){
     vec2 morbida=textureLod(sagoma,q,3.8).gb;
     float ombra=(.20*contatto+.16*morbida.x+.18*morbida.y)*smoothstep(0.,.075,min(fase,1.-fase));
 #endif
+    if(neutra)ombra*=.58;
     // L'altra metà del libro resta HTML con la sua ombra CSS.
     if(dir*x<0.){colore=vec4(0.,0.,0.,ombra);return;}
     vec3 pagina=texture(dopo,st).rgb;
@@ -114,7 +115,12 @@ void main(){
   float luce=1.-.20*curvatura+.085*n.y*n.x*dir+.035*quota;
   float filo=smoothstep(.996,1.,st.x)*smoothstep(0.,.05,quota);
   luce*=1.-cucitura(st.x)*(1.-smoothstep(.0,.45,quota+sin(3.14159265*fase)));
-  if(notte) carta+=vec3(.11,.095,.075)*(.74*filo+.42*curvatura+.13*quota);
+  if(neutra){
+    // Nessuna luce colorata nel fondo scuro. Il bordo sottile e la
+    // penombra separano il lembo senza schiarire la pagina OLED.
+    luce=mix(1.,luce,.23+.77*(1.-smoothstep(.0,.08,st.x)));
+    carta+=vec3(.035*filo);
+  }else if(notte) carta+=vec3(.11,.095,.075)*(.74*filo+.42*curvatura+.13*quota);
   else luce-=.12*filo;
   colore=vec4(carta*luce,1.);
 }`;
@@ -134,7 +140,7 @@ export function creaMotoreV7(gl,fluida=false){
   gl.linkProgram(programma);
   if(!gl.getProgramParameter(programma,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(programma));
   gl.useProgram(programma);
-  const u=Object.fromEntries(["leggera","asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
+  const u=Object.fromEntries(["neutra","leggera","asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
     .map(k=>[k,gl.getUniformLocation(programma,k)]));
   gl.uniform1i(u.prima,0);gl.uniform1i(u.dopo,1);gl.uniform1i(u.sagoma,2);
 
@@ -174,9 +180,10 @@ export function creaMotoreV7(gl,fluida=false){
     gl.uniform1i(u.strato,strato);
     gl.drawElements(gl.TRIANGLES,indici.length,gl.UNSIGNED_SHORT,0);
   }
-  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno,misura}){
+  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno,misura,neutra}){
     const p=piega(t,tilt,flex,altezza,ritorno);
     if(fluida){
+      gl.uniform1i(u.neutra,neutra?1:0);
       gl.uniform1i(u.leggera,misura?.leggera?1:0);
       gl.uniform4f(u.asse,p.c,p.s,p.cb,p.sb);
       gl.uniform4f(u.curva,p.inizio,p.larghezza,p.arco,p.arco>1e-6?p.larghezza/p.arco:0);

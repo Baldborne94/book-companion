@@ -68,6 +68,7 @@ export function deviceDefaults(shortSide) {
     font: "original",
     fontSize: 100,
     lineHeight: 1.5,
+    spaziatura: 0,
     margin: 24,
     flow: "paginated",
     spread: shortSide < 520 ? "none" : "auto",
