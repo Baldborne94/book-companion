@@ -13,3 +13,80 @@
 .rm-lista > button { text-align:left; padding-inline:16px; }
 .rm-lista > input { padding:12px; color:inherit; background:transparent; border:1px solid currentColor; border-radius:12px; }
 .rm-lista button:active, .rm-azioni button:active { opacity:.72; }
+
+.rm-reader { --rm-line:color-mix(in srgb,var(--rm-fg) 20%,transparent); }
+.rm-reader :is(.rm-alta,.rm-bassa,.rm-velo [role=dialog]) {
+  color:var(--rm-fg)!important; border-color:var(--rm-line)!important; accent-color:var(--rm-accent)!important;
+  transition:background-color .2s,color .2s;
+}
+.rm-reader :is(.rm-alta,.rm-bassa,.rm-velo) :is(button,span,h3) { color:inherit!important }
+.rm-reader :is(.rm-alta,.rm-bassa,.rm-velo) button:active,
+.rm-reader .rm-scelta button[aria-pressed=true] {
+  background:color-mix(in srgb,var(--rm-accent) 15%,transparent)!important;
+  color:var(--rm-accent)!important;
+}
+.rm-alta button[aria-label$="le barre"] span { background:var(--rm-bg)!important; border-color:var(--rm-line)!important }
+.rm-alta button:has(>span+span), .rm-azioni button {
+  padding-inline:clamp(7px,1vw,18px)!important;
+  min-width:52px!important; min-height:50px; height:auto!important; gap:4px!important;
+}
+.rm-alta button span+span,.rm-azioni button span+span {font-size:clamp(14px,var(--rm-font),19px)!important}
+.rm-alta button span svg,.rm-azioni button span svg {width:clamp(23px,1.8vw,30px);height:clamp(23px,1.8vw,30px)}
+.rm-bassa {font-size:clamp(14px,var(--rm-font),20px)}
+.rm-stato {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0}
+.rm-stato span:last-child {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;min-width:0}
+.rm-bassa .rm-azioni {margin-top:0;gap:0}
+.rm-azioni:empty {display:none}
+.rm-riga input {appearance:none;height:44px;background:transparent;margin:0}
+.rm-riga input::-webkit-slider-runnable-track {height:3px;border-radius:4px;background:linear-gradient(to right,var(--rm-accent) var(--av),var(--rm-line) var(--av))}
+.rm-riga input::-webkit-slider-thumb {appearance:none;width:15px;height:15px;margin-top:-6px;background:var(--rm-accent);border-radius:50%}
+.rm-riga input::-moz-range-track {height:3px;background:var(--rm-line)}
+.rm-riga input::-moz-range-progress {background:var(--rm-accent)}
+.rm-riga input::-moz-range-thumb {background:var(--rm-accent);border:none}
+.rm-riga output {background:var(--rm-fg);color:var(--rm-bg)}
+.rm-velo {justify-content:flex-end;align-items:stretch!important;background:#0004!important}
+.rm-velo [role=dialog] {
+  width:clamp(420px,39%,720px)!important;max-width:100%!important;max-height:100%!important;
+  background:var(--rm-bg)!important;border-radius:0!important;margin:0!important;
+  border-left:1px solid;box-shadow:-12px 0 42px #0003;overscroll-behavior:contain;
+  font-size:clamp(17px,var(--rm-font),23px);padding:12px 22px max(24px,env(safe-area-inset-bottom))!important;
+}
+.rm-velo [role=dialog]>div:first-child {position:sticky;top:-12px;background:var(--rm-bg);z-index:1;border-bottom:1px solid var(--rm-line);padding-block:6px}
+.rm-lista {max-width:none;gap:8px}
+.rm-lista button,.rm-lista input {font:inherit}
+.rm-lista>button {display:flex;align-items:center;gap:14px;min-height:54px}
+.rm-lista>button svg {color:var(--rm-accent)}
+.rm-lista .rm-azioni {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:6px}
+.rm-lista .rm-azioni:empty {display:none}
+.rm-lista .rm-azioni button {height:78px!important;background:color-mix(in srgb,var(--rm-accent) 9%,transparent)!important}
+.rm-lista .rm-azioni button span+span {white-space:normal!important}
+.rm-scelta button {flex:1}
+.rm-opzione {border-bottom:1px solid var(--rm-line)}
+.rm-lista small {line-height:1.45}
+.rm-angolo {position:absolute;top:0;width:48px;height:46px;z-index:20;color:var(--rm-fg);opacity:.55;touch-action:pan-y}
+.rm-angolo[aria-pressed=true] {opacity:1;color:var(--rm-accent)}
+.rm-angolo svg {width:26px;height:32px}
+@media(min-width:1050px){
+  .rm-bassa:has(.rm-azioni:not(:empty)) .rm-stato {position:absolute;inset:auto 18px calc(7px + env(safe-area-inset-bottom));min-height:50px;pointer-events:none}
+  .rm-bassa:has(.rm-azioni:not(:empty)) .rm-stato span {max-width:24%;font-size:clamp(14px,1.15vw,19px)}
+  .rm-bassa .rm-azioni {max-width:50%;margin:auto}
+}
+@media(max-width:600px){
+  .rm-bassa .rm-azioni button {padding-inline:6px!important}
+  .rm-bassa .rm-azioni button span+span {display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  .rm-velo [role=dialog],.rm-reader .aa-pannello {animation:rm-entra .19s ease-out!important}
+  .rm-bassa {animation:rm-sale .17s ease-out!important}
+}
+@keyframes rm-entra {from {transform:translateX(26px);opacity:.35}}
+@keyframes rm-sale {from {transform:translateY(12px);opacity:.4}}
+
+.rm-configura {display:flex;align-items:center;gap:12px;width:100%;margin-bottom:10px;background:color-mix(in srgb,var(--oro) 10%,transparent)}
+.rm-scelta {flex-wrap:wrap}
+.rm-reader :is(.rm-alta,.rm-bassa,.rm-azioni) button[aria-pressed=true] {color:var(--rm-accent)!important;background:color-mix(in srgb,var(--rm-accent) 10%,transparent)!important}
+.rm-reader .aa-corpo {padding-top:12px}
+.rm-reader .aa-corpo summary {padding-block:11px}
+@media(max-width:600px){
+  .rm-alta button:has(>span+span) {padding-inline:4px!important;min-width:42px!important}
+}

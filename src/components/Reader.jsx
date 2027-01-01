@@ -3,7 +3,7 @@ import PannelloAa from "./PannelloAa.jsx";
 import OpzioniCarta from "./OpzioniCarta.jsx";
 import { usaCarta, prenotaPresa, confermaPresa } from "../lib/gestoCarta.js";
 import ProfiliLettura from "./ProfiliLettura.jsx";
-import { ripristinaProfilo, caricaProfilo, salvaProfilo, direzioneBordo, scorriSchermo, profiloEpub, profiloPagine, scegliEpub } from "../lib/profiliLettura.js";
+import { ripristinaProfilo, caricaProfilo, salvaProfilo, telecomando, direzioneBordo, scorriSchermo, profiloEpub, profiloPagine, scegliEpub } from "../lib/profiliLettura.js";
 import { seguiTransizione } from "../lib/transizione.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { C, FONT_TITLE, F, R, px } from "../data/constants.js";
@@ -118,9 +118,11 @@ function Panel({ title, onClose, children, compatto }) {
   return (
     <div
       onClick={onClose}
+      className={compatto?"rm-velo":undefined}
       style={{ position: "absolute", inset: 0, zIndex: 30, background: "#08061188", display: "flex", alignItems: "flex-end" }}
     >
       <div
+        role={compatto?"dialog":undefined} aria-label={compatto?title:undefined}
         onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
@@ -136,7 +138,7 @@ function Panel({ title, onClose, children, compatto }) {
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
           <h3 style={{ fontFamily: FONT_TITLE, fontSize: F.titoletto, fontWeight: 600, color: C.text }}>{title}</h3>
-          <button onClick={onClose} style={barBtn(false)}>✕</button>
+          <button aria-label={"Chiudi "+title} onClick={onClose} style={barBtn(false)}>✕</button>
         </div>
         {children}
       </div>
@@ -222,6 +224,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   const [panel, setPanel] = useState(null);
   const menu=useMenuReader();
   const pressione=usePressione(()=>setPanel("marks"));
+  const gestoAngolo=useRef(null);
   const [cfiMenu,setCfiMenu]=useState(null);
   const [fine,impostaFine]=useState(null);
   const scadenza=useRef(null);
@@ -2695,7 +2698,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     if(asideRef.current?.presa)cartaRef.current?.annulla();
     asideRef.current =
       e.touches?.length === 1
-        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, quando: Date.now(), t:Date.now(), libro:e.target===rootRef.current || bookRef.current?.contains(e.target) }
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, quando: Date.now(), t:Date.now(), libro:!!e.target.closest?.(".rm-angolo") || e.target===rootRef.current || bookRef.current?.contains(e.target) }
         : null;
   }
 
@@ -2844,24 +2847,40 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   })();
 
   const corrente = marks.find(m=>m.cfi===cfiMenu);
-  const tinta = "color-mix(in srgb, "+C.surface+" 89%, "+theme.bg+" 7%)";
+  const tinta = "color-mix(in srgb, var(--rm-bg) 97%, transparent)";
+  const scuro=["night","oled"].includes(settings.theme);
+  const angolo = menu.pref.angolo && !voce;
+  const remoto=telecomando();
+  const salvaQui=()=>corrente ? setPanel("removeMark") : addMark();
+  function alternaTema(){
+    setPanel(null);
+    const chiave="bc_temi_"+profilo;
+    let coppia={};
+    try { coppia=JSON.parse(localStorage.getItem(chiave))||{} } catch {}
+    const lato=scuro?"giorno":"notte";
+    coppia[scuro?"notte":"giorno"]=settings.theme;
+    try { localStorage.setItem(chiave,JSON.stringify(coppia)) } catch {}
+    const opzioni=scuro?["paper","sepia","grove"]:["night","oled"];
+    updateSettings({theme:opzioni.includes(coppia[lato])?coppia[lato]:opzioni[0]});
+  }
   const comandi = {
+    day:<TastoBarra nome={scuro?"Giorno":"Notte"} glifo={<Simbolo tipo={scuro?"day":"night"}/>} onClick={alternaTema}/>,
     search:<TastoBarra nome="Cerca" glifo={<IconaCerca />} onClick={()=>setPanel("search")} />,
     toc:<TastoBarra nome="Indice" glifo={<IconaIndice />} onClick={()=>setPanel("toc")} />,
     mark:<TastoBarra nome="Segnalibro" attivo={!!corrente} aria-pressed={!!corrente}
       title="Tocca per segnare la pagina, tieni premuto per l’elenco"
       glifo={<Simbolo tipo="mark" pieno={!!corrente}/>} {...pressione}
-      onClick={()=>corrente ? setPanel("removeMark") : addMark()}/>,
+      onClick={salvaQui}/>,
     settings:<TastoBarra nome="Lettura" glifo={<Simbolo tipo="settings"/>} onClick={()=>setPanel("settings")} />,
     marks:<TastoBarra nome="Segnalibri" glifo={<IconaSegnalibri />} onClick={()=>setPanel("marks")} />,
     hl:<TastoBarra nome="Evidenziazioni" glifo={<IconaEvidenzia />} onClick={()=>setPanel("hl")} />,
     recap:<TastoBarra nome="Dove eravamo" glifo={<IconaBussola />} onClick={()=>{setPanel(null);dovEravamo()}} />,
     voice:sintesi && paginated && <TastoBarra nome={voce?"Smetti":"Ascolta"} attivo={!!voce}
-      glifo={<IconaAscolta />} onClick={()=>voce?voceTaci():voceComincia()}/>,
+      glifo={<IconaAscolta />} onClick={()=>{setPanel(null);voce?voceTaci():voceComincia()}}/>,
     music:<TastoBarra nome="Musica" attivo={music?.playing} glifo={<Simbolo tipo="music"/>}
       onClick={()=>{handleClose();onMusicRoom?.()}}/>,
     screen:serveTastoSchermo({abilitato:document.fullscreenEnabled,giaTuttoSchermo:apertaATuttoSchermo()}) &&
-      <TastoBarra nome={isFs?"Esci":"Schermo"} attivo={isFs} glifo={<IconaSchermo esci={isFs}/>} onClick={toggleFullscreen}/>,
+      <TastoBarra nome={isFs?"Esci":"Schermo"} attivo={isFs} glifo={<IconaSchermo esci={isFs}/>} onClick={()=>{setPanel(null);toggleFullscreen()}}/>,
     timer:<TastoBarra nome="Timer" attivo={!!fine} glifo={<Simbolo tipo="timer"/>} onClick={()=>setPanel("timer")}/>,
   };
   const sezioni={more:"Altro",custom:"Personalizza barra",removeMark:"Rimuovere il segnalibro?",timer:"Timer di lettura",
@@ -2870,6 +2889,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   return (
     <div
       ref={rootRef}
+      className="rm-reader"
       onClick={tapAside}
       onTouchStart={asideGiu}
       onTouchMove={e=>{
@@ -2892,6 +2912,8 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         turn(e.deltaY > 0 ? "next" : "prev");
       }}
       style={{
+        "--rm-bg":theme.bg, "--rm-fg":theme.fg, "--rm-accent":theme.link,
+        "--rm-font":F.nota+"px",
         position: "fixed",
         inset: 0,
         zIndex: 45,
@@ -3180,8 +3202,17 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       {/* fuori dalla barra: la linguetta da sola, sul bordo dello schermo */}
       {status === "ready" && !chrome && !panel && <>
         {menu.pref.linguetta && linguetta()}
-        {corrente && <div aria-label="Pagina segnata" style={{position:"absolute",top:0,right:"5%",width:19,height:33,background:C.accent,clipPath:"polygon(0 0,100% 0,100% 100%,50% 77%,0 100%)",pointerEvents:"none",zIndex:20}}/>}
-        {menu.pref.linea && locReady && <div style={{position:"absolute",bottom:0,left:0,width:(progress||0)*100+"%",height:2,background:C.accent,opacity:.6,pointerEvents:"none",zIndex:20}}/>}
+        {angolo && <button className="rm-angolo" aria-label="Segnalibro nell’angolo" aria-pressed={!!corrente}
+          style={{right:remoto.attivo?remoto.bordo+"%":"3%"}}
+          onPointerDown={e=>{gestoAngolo.current={x:e.clientX,y:e.clientY}}}
+          onPointerMove={e=>{
+            const p=gestoAngolo.current;
+            if(p && Math.hypot(e.clientX-p.x,e.clientY-p.y)>10)gestoAngolo.current=null;
+          }}
+          onPointerCancel={()=>{gestoAngolo.current=null}}
+          onClick={e=>{if(!e.detail || gestoAngolo.current)salvaQui()}}><Simbolo tipo="mark" pieno={!!corrente}/></button>}
+        {!angolo && corrente && <div aria-label="Pagina segnata" style={{position:"absolute",top:0,right:"5%",width:19,height:33,background:C.accent,clipPath:"polygon(0 0,100% 0,100% 100%,50% 77%,0 100%)",pointerEvents:"none",zIndex:20}}/>}
+        {menu.pref.linea && locReady && <div style={{position:"absolute",bottom:0,left:0,width:(progress||0)*100+"%",height:2,background:theme.link,opacity:.6,pointerEvents:"none",zIndex:20}}/>}
       </>}
 
       {/* I COMANDI DELLA VOCE restano a schermo anche a barre nascoste:
@@ -3238,21 +3269,21 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             onClose={handleClose}
             linguetta={linguetta()}
             conNome={nomiNeiTasti}
-            dueRighe={dueRighe && (!!music?.current || window.innerWidth < px(640)) && menu.pref.ids.length>0}
+            dueRighe={!menu.pref.minimo && dueRighe && (!!music?.current || window.innerWidth < px(640)) && menu.pref.ids.length>0}
             onAltezza={setAltezzaBarra}
-            musica={<MusicaInBarra music={music} onMusicToggle={onMusicToggle} onMusicNext={onMusicNext} onMusicVolume={onMusicVolume} onMusicStop={onMusicStop} onMusicRoom={onMusicRoom} onClose={handleClose} />}
-            tasti={tastiMenu(comandi,menu.pref.ids,nomiNeiTasti)}
+            musica={!menu.pref.minimo && <MusicaInBarra music={music} onMusicToggle={onMusicToggle} onMusicNext={onMusicNext} onMusicVolume={onMusicVolume} onMusicStop={onMusicStop} onMusicRoom={onMusicRoom} onClose={handleClose} />}
+            tasti={!menu.pref.minimo && tastiMenu(comandi,menu.pref.ids,nomiNeiTasti)}
             coda={<TastoBarra nome="Altro" conNome={nomiNeiTasti} glifo={<Simbolo tipo="more"/>} onClick={()=>setPanel("more")}/>}
           />
 
-          <div
+          <div className="rm-bassa"
             style={{
               position: "absolute",
               bottom: 0,
               left: 0,
               right: 0,
               zIndex: 25,
-              padding: "10px 16px calc(10px + env(safe-area-inset-bottom))",
+              padding: "4px 16px calc(6px + env(safe-area-inset-bottom))",
               background:tinta,
               backdropFilter:"blur(8px)",
               borderTop:"1px solid "+C.border,
@@ -3270,8 +3301,8 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                 setVelo(false);
                 rendRef.current?.display(cfi);
               }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: F.minuscolo, color: C.muted, marginTop: 2 }}>
-              <span>{locReady ? [`${pct}%`, resta].filter(Boolean).join(" · ") : pagineMute ? "pagine non misurabili" : "misuro le pagine…"}</span>
+            <div className="rm-stato">
+              <span>{locReady ? [`${pct}%`, !menu.pref.minimo && resta].filter(Boolean).join(" · ") : pagineMute ? "pagine non misurabili" : "misuro le pagine…"}</span>
               <span>
                 {[
                   capitolo,
@@ -3294,13 +3325,13 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         <Panel compatto key={panel} title={sezioni[panel]} onClose={()=>setPanel(null)}>
           {["more","custom"].includes(panel) ? (
             <AltriComandi menu={menu} comandi={comandi} personalizza={panel==="custom"} apri={setPanel} extra={<>
-              <button onClick={()=>setPanel("word")}>Dizionario</button>
-              <button onClick={()=>setPanel("info")}>Informazioni sul libro</button>
-              <button onClick={()=>setPanel("stats")}>Statistiche di lettura</button>
+              <button onClick={()=>setPanel("word")}><Simbolo tipo="word"/>Dizionario</button>
+              <button onClick={()=>setPanel("info")}><Simbolo tipo="info"/>Informazioni sul libro</button>
+              <button onClick={()=>setPanel("stats")}><Simbolo tipo="stats"/>Statistiche di lettura</button>
               <button onClick={()=>{
                 try { localStorage.bc_aa_scheda="Voltata" } catch {}
                 setPanel("settings");
-              }}>Diagnostica voltata</button>
+              }}><Simbolo tipo="diag"/>Diagnostica voltata</button>
             </>}/>
           ) : panel==="word" ? (
             <form className="rm-lista" onSubmit={e=>{e.preventDefault();defineSelection(e.currentTarget.elements.term.value.trim())}}>
@@ -3579,6 +3610,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           {settings.svolta==="carta" && <OpzioniCarta colori={C} settings={settings} cambia={updateSettings} diagnosi={diagnosi.current}/>}
           </>}
           {scheda===3 && <>
+          <button className="rm-configura" onClick={()=>setPanel("custom")}><Simbolo tipo="settings"/>Personalizza barra</button>
           <ProfiliLettura id={profilo} soloComandi colori={C}/>
           {/* Il dizionario dell'app si spegne: chi preferisce quello del
               tablet, che Android apre da sé sulla selezione, non deve
