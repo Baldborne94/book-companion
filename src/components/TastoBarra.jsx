@@ -212,7 +212,7 @@ export function MusicaInBarra({ music, onMusicToggle, onMusicNext, onMusicVolume
 // `onAltezza` dice quanto e' alta: chi si appoggia sotto di lei — il menu
 // della selezione, la scheda del dizionario — non puo' piu' supporre un
 // numero, perche' con due righe l'altezza dipende da cosa c'e' dentro.
-export function BarraDelLibro({ titolo, onClose, linguetta, musica, tasti, coda, conNome, dueRighe, onAltezza }) {
+export function BarraDelLibro({ titolo, onClose, linguetta, musica, tasti, coda, conNome, dueRighe, onAltezza, tinta }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -231,14 +231,14 @@ export function BarraDelLibro({ titolo, onClose, linguetta, musica, tasti, coda,
     right: 0,
     zIndex: 25,
     padding: "8px 10px",
-    background: `${C.surface}f2`,
+    background: tinta || `${C.surface}f2`,
     backdropFilter: "blur(8px)",
     borderBottom: `1px solid ${C.border}`,
     animation: "bc-fade-in 0.2s ease-out",
   };
   const chiudi = (
     <button onClick={onClose} style={barBtn(false)} aria-label="Chiudi il libro">
-      ✕
+      {tinta ? "←" : "✕"}
     </button>
   );
   const nome = (

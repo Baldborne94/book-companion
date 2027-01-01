@@ -227,7 +227,27 @@ const SCENE = [
         await p.locator(".epub-container iframe").first().waitFor();
         await aspetta(2300);
         await p.touchscreen.tap(755,430);
-        await p.getByRole("button",{name:"Il tuo modo di leggere"}).tap({timeout:5000});
+        const comando=name=>p.getByRole("button",{name,exact:true});
+        await comando("Altro").tap({timeout:5000});
+        await comando("Personalizza barra").tap();
+        await comando("Sposta su Indice").tap();
+        await p.getByRole("checkbox",{name:"Dove eravamo"}).check();
+        const pref=await p.evaluate(()=>JSON.parse(localStorage.bc_menu_epub_2));
+        if(pref.ids.join()!=="toc,search,mark,settings,recap")throw Error("Ordine della barra non salvato");
+        await comando("Ripristina barra").tap();
+        await p.touchscreen.tap(200,120);
+        const rapido=comando("Segnalibro");
+        await rapido.tap();
+        if(await rapido.getAttribute("aria-pressed")!=="true")throw Error("Segnalibro rapido non attivo");
+        await rapido.click({delay:620});
+        await comando("Pagina già salvata").waitFor({timeout:4000});
+        await aspetta(600);
+        if(await p.locator(".epub-container").evaluate(el=>el.scrollLeft))throw Error("La pressione lunga volta pagina");
+        await p.touchscreen.tap(200,120);
+        await rapido.tap();
+        await comando("Rimuovi segnalibro").tap();
+        if(await rapido.getAttribute("aria-pressed")!=="false")throw Error("Segnalibro non rimosso");
+        await p.getByRole("button",{name:"Lettura",exact:true}).tap({timeout:5000});
         const aa=p.getByRole("dialog",{name:"Preferenze di lettura"});
         await aa.getByText("+ Nuovo").tap();
         await aa.getByLabel("Nome profilo").fill("Per la sera");
@@ -296,7 +316,7 @@ const SCENE = [
         // Confronto nello stesso EPUB senza ricaricarlo o perdere la posizione.
         async function versione(prima,dopo){
           await aspetta(600);
-          const opzioni=p.getByRole("button",{name:"Il tuo modo di leggere"});
+          const opzioni=p.getByRole("button",{name:"Lettura",exact:true});
           if(!await opzioni.isVisible())await p.touchscreen.tap(755,430);
           await opzioni.tap({timeout:5000});
           const menu=p.getByLabel("Versione della carta");
@@ -430,7 +450,7 @@ const SCENE = [
       await p.locator(".epub-container iframe").first().waitFor();
       await aspetta(2000);
       await p.touchscreen.tap(450,750);
-      await p.getByRole("button",{name:"Il tuo modo di leggere"}).tap({ timeout:5000 });
+      await p.getByRole("button",{name:"Lettura",exact:true}).tap({ timeout:5000 });
       await p.getByLabel("Profilo", {exact:true}).selectOption("scorrimento", { timeout:5000 });
       await aspetta(1400);
       await p.keyboard.press("Escape");
@@ -2514,8 +2534,7 @@ const SCENE = [
       await finche(() => inAttesa > 0, 10000, "la sincronizzazione non parte");
       // il giro aspetta la rete: adesso si mette il segnalibro
       await p.getByRole("button", { name: "Mostra le barre" }).tap();
-      await p.getByRole("button", { name: /Segnalibri/ }).first().tap();
-      await p.getByRole("button", { name: "📑 Salva qui" }).tap();
+      await p.getByRole("button",{name:"Segnalibro",exact:true}).tap();
       await finche(async () => (await segnalibri()) === 1, 5000, "il segnalibro non si salva");
       // e un'evidenziazione, scritta dove la scrive il lettore: stessa strada
       await p.evaluate(() => {
@@ -2537,6 +2556,7 @@ const SCENE = [
       await p.getByRole("button", { name: /Apri il libro|Riprendi|Continua|Comincia/ }).first().tap();
       await finche(async () => (await testo()).includes("Capitolo"), 25000, "il libro non si riapre");
       await p.getByRole("button", { name: "Mostra le barre" }).tap();
+      await p.getByRole("button",{name:"Altro",exact:true}).tap();
       await p.getByRole("button", { name: /Segnalibri/ }).first().tap();
       if (await p.getByText("Nessun segnalibro ancora.").count()) throw new Error("riaperto il libro, il segnalibro non c'è più");
       return { guasti: d.guasti, nota: `messo con ${inAttesa} letture del cloud in attesa, rimasto qui e salito` };
@@ -2566,6 +2586,7 @@ const SCENE = [
         localStorage.setItem(`bc_marks_${id}`, JSON.stringify([{ id: "dal-pc", cfi: "epubcfi(/6/8!/4/2/1:0)", label: "Dal computer · 40%", createdAt: Date.now() - 5000, updatedAt: Date.now() - 5000 }]));
       });
       await p.getByRole("button", { name: "Mostra le barre" }).tap();
+      await p.getByRole("button",{name:"Altro",exact:true}).tap();
       await p.getByRole("button", { name: /Segnalibri/ }).first().tap();
       await finche(() => p.getByText("Dal computer · 40%").count(), 5000, "il segnalibro arrivato dall'altro dispositivo non si vede nel pannello");
       await p.getByRole("button", { name: "📑 Salva qui" }).tap();
@@ -2738,6 +2759,7 @@ const SCENE = [
       }, 25000, "le evidenziazioni del Kindle non si traducono aprendo il libro");
       // nell'elenco del libro, con la nota del Kindle; un tocco porta alla pagina
       await d.p.getByRole("button", { name: "Mostra le barre" }).tap();
+      await d.p.getByRole("button",{name:"Altro",exact:true}).tap();
       await d.p.getByRole("button", { name: /Evidenziazioni/ }).first().tap();
       await finche(() => d.p.getByText("da ricordare").count(), 8000, "la nota del Kindle non si vede fra le evidenziazioni del libro");
       await d.p.getByText("corsivo e grassetto annidato").first().tap();
@@ -6677,10 +6699,9 @@ const SCENE = [
 // venti minuti, e il log arriva solo a corsa finita).
 const TETTO_SCENA = 180_000;
 const TETTO_CHIUSURA = 10_000;
-// La corsa intera sulla CI durava dieci minuti e mezzo, e la sala a dito
-// alla misura del tablet (disegno software: un fotogramma al secondo) ne
-// aggiunge due: il tetto e' salito da 12 a 15 minuti, quello della scena no
-const TETTO_TUTTO = 15 * 60_000;
+// Con 111 scene il disegno software delle sale in CI può superare i 15 minuti complessivi.
+// Resta invariato il limite per ciascuna scena.
+const TETTO_TUTTO = 17 * 60_000;
 const entro = (p, ms, perche) => {
   let t;
   return Promise.race([p, new Promise((_, ko) => (t = setTimeout(() => ko(new Error(`${perche} (dopo ${ms / 1000} s)`)), ms)))]).finally(() => clearTimeout(t));

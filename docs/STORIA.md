@@ -777,3 +777,7 @@ Dopo un intervallo lungo il movimento automatico recupera al massimo 34 ms per f
 ## 1 gennaio 2027 · Carta V7.3 e Aa 2.0
 
 Nel tema Notte il riflesso caldo rendeva il foglio più chiaro. Nella stessa presa in Chrome il centro del foglio passa da #161320 sulla V7.2 a #141120 sulla V7.3, come il fondo fermo. La V7.3 mantiene la diagnostica e usa illuminazione neutra per Notte e Nero. Aa apre una scheda per volta con l'ultima scelta locale e lascia visibile il libro. I profili personali EPUB copiano le impostazioni del lettore e ne conservano una copia iniziale per il ripristino. I comandi del telecomando rimangono comuni ai lettori. Verificati in Chrome creazione, modifica e ripristino del profilo, cambio versione e gesti.
+
+## 1 gennaio 2027 · Reader Menu 2.0
+
+Negli EPUB Lettura apre le preferenze e Altro raccoglie gli strumenti e la personalizzazione locale di cinque scorciatoie. Il segnalibro si salva con un tocco. Tenendo premuto si consulta l’elenco. Il pulsante trattiene il gesto fino al rilascio perché l’apertura del pannello poteva far voltare anche la pagina. In Chrome la prova verifica la posizione dopo la pressione lunga e ripete i gesti di Carta V7.3. Il cursore mostra la percentuale prima del salto. Il timer chiude il libro e ferma voce e musica.
