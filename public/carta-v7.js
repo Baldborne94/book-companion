@@ -64,6 +64,8 @@ uniform sampler2D prima, dopo, sagoma;
 uniform int strato;
 uniform float dir, fase, costa;
 uniform bool notte, leggera, neutra;
+// Intensità dell’ombra, modellazione, riflesso e luce sul taglio.
+uniform vec4 luceCarta;
 out vec4 colore;
 float cucitura(float u){
   float d=u*costa;
@@ -87,8 +89,21 @@ void main(){
     float h=margine.y;
     float bordo=dir*margine.x+.12*h;
     float d=abs(x-bordo);
-    float ombra=leggera ? .19*smoothstep(.0,.08,h)*(1.-smoothstep(0.,.04+.18*h,d)) : smoothstep(.0,.08,h)*(.22*exp(-d/(.012+.16*h))+
+    float ombra=0.;
+    if(luceCarta.x==0.)ombra=leggera ? .19*smoothstep(.0,.08,h)*(1.-smoothstep(0.,.04+.18*h,d)) : smoothstep(.0,.08,h)*(.22*exp(-d/(.012+.16*h))+
       .17*(1.-h)*exp(-d/(.006+.04*h)));
+    if(luceCarta.x>0.){
+      // La luce arriva da sinistra. Il contatto segue il margine reale,
+      // la penombra si sposta verso destra e si allarga con il sollevamento.
+      float pixel=1./costa;
+      float dist=abs(x-dir*margine.x);
+      float vicino=1.-smoothstep(0.,2.*pixel+.006+.031*h,dist);
+      float raggio=.024+.205*h;
+      float diffusa=1.-smoothstep(0.,raggio,d);
+      float contatto=(leggera ? .17 : .29)*vicino*(1.-smoothstep(.0,.32,h));
+      float sfondo=diffusa*(.21-.115*min(h,1.));
+      ombra=luceCarta.x*smoothstep(.0,.045,h)*(contatto+sfondo);
+    }
 #else
     vec2 q=vec2(st.x,1.-st.y);
     float contatto=textureLod(sagoma,q,1.).r;
@@ -115,7 +130,18 @@ void main(){
   float luce=1.-.20*curvatura+.085*n.y*n.x*dir+.035*quota;
   float filo=smoothstep(.996,1.,st.x)*smoothstep(0.,.05,quota);
   luce*=1.-cucitura(st.x)*(1.-smoothstep(.0,.45,quota+sin(3.14159265*fase)));
-  if(neutra){
+  if(luceCarta.x>0.){
+    // Luce sul lato rivolto alla sorgente. Il riflesso resta sul foglio,
+    // con un limite sul nero e senza campionare due volte i caratteri.
+    float sollevata=smoothstep(0.,.07,quota);
+    float radente=max(0.,dir*n.x*n.y*2.);
+    float lucido=radente*radente;
+    float bordo=1.-smoothstep(0.,max(fwidth(st.x)*1.3,1./costa),1.-st.x);
+    float illuminazione=1.-luceCarta.y*curvatura+.045*luceCarta.y*quota;
+    float dorso=1.-cucitura(st.x)*(1.-smoothstep(0.,.45,quota+sin(3.14159265*fase)));
+    luce=illuminazione*dorso;
+    carta+=sollevata*(luceCarta.z*lucido*lucido+luceCarta.w*bordo)*(1.-carta);
+  }else if(neutra){
     // Nessuna luce colorata nel fondo scuro. Il bordo sottile e la
     // penombra separano il lembo senza schiarire la pagina OLED.
     luce=mix(1.,luce,.23+.77*(1.-smoothstep(.0,.08,st.x)));
@@ -124,6 +150,15 @@ void main(){
   else luce-=.12*filo;
   colore=vec4(carta*luce,1.);
 }`;
+
+const luci={
+  paper:[1,.245,.068,.17],
+  sepia:[.92,.22,.076,.19],
+  grove:[.95,.23,.06,.16],
+  night:[.75,.105,.015,.052],
+  oled:[.64,.075,0,.033],
+};
+const classica=[0,0,0,0];
 
 export function creaMotoreV7(gl,fluida=false){
   const programma=gl.createProgram();
@@ -140,7 +175,7 @@ export function creaMotoreV7(gl,fluida=false){
   gl.linkProgram(programma);
   if(!gl.getProgramParameter(programma,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(programma));
   gl.useProgram(programma);
-  const u=Object.fromEntries(["neutra","leggera","asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
+  const u=Object.fromEntries(["luceCarta","neutra","leggera","asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
     .map(k=>[k,gl.getUniformLocation(programma,k)]));
   gl.uniform1i(u.prima,0);gl.uniform1i(u.dopo,1);gl.uniform1i(u.sagoma,2);
 
@@ -180,8 +215,9 @@ export function creaMotoreV7(gl,fluida=false){
     gl.uniform1i(u.strato,strato);
     gl.drawElements(gl.TRIANGLES,indici.length,gl.UNSIGNED_SHORT,0);
   }
-  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno,misura,neutra}){
-    const p=piega(t,tilt,flex,altezza,ritorno);
+  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno,misura,neutra,morbida,tema}){
+    const p=piega(t,tilt,flex,altezza,ritorno,morbida);
+    gl.uniform4fv(u.luceCarta,morbida ? (luci[tema] || luci.paper) : classica);
     if(fluida){
       gl.uniform1i(u.neutra,neutra?1:0);
       gl.uniform1i(u.leggera,misura?.leggera?1:0);

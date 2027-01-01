@@ -4,16 +4,18 @@
 const pi=Math.PI;
 const limita=x=>Math.max(0,Math.min(1,x));
 
-export function piega(t, presa, flex, altezza, ritorno=0) {
+export function piega(t, presa, flex, altezza, ritorno=0, morbida=false) {
   const onda=Math.max(0,Math.sin(pi*t));
   const inclinazione=Math.max(-1,Math.min(1,-2*presa));
   // Il punto di presa anticipa l'altro angolo. L'asse torna parallelo
   // al dorso man mano che il foglio si apre sul lato opposto.
-  const skew=inclinazione*(.25+.32*flex)*(1-t)**2/Math.max(1,altezza);
+  const skew=(morbida ? .86:1)*inclinazione*(.25+.32*flex)*(1-t)**2/Math.max(1,altezza);
   const c=Math.cos(skew), s=Math.sin(skew);
   const arco=(1.34+1.23*flex+ritorno)*onda**.72;
   const base=(pi-arco)*t*t*(3-2*t);
-  const larghezza=(.63-.32*flex)*(.85+.15*onda);
+  // V7.4 distribuisce la stessa rotazione su un arco più largo nella
+  // parte centrale della corsa. La presa e il disegno condividono il raggio.
+  const larghezza=(.63-.32*flex)*(.85+.15*onda)+(morbida ? (.07+.055*flex)*onda : 0);
   const inizio=.97*c*(1-t)**4;
   return {c,s,altezza,arco,inizio,larghezza,cb:Math.cos(base),sb:Math.sin(base)};
 }
@@ -39,12 +41,12 @@ export function superficie(p,u,v,out=[],i=0){
 }
 
 // La distanza trascinata governa il margine, anche invertendo il gesto.
-export function seguiBordo(d,v,presa,flex,altezza,ritorno=0){
+export function seguiBordo(d,v,presa,flex,altezza,ritorno=0,morbida=false){
   if(d<=0 || d>=1)return limita(d);
   let min=0,max=1;
   for(let i=0;i<15;i++){
     const t=(min+max)/2;
-    if(superficie(piega(t,presa,flex,altezza,ritorno),1,v)[0]>1-2*d)min=t;
+    if(superficie(piega(t,presa,flex,altezza,ritorno,morbida),1,v)[0]>1-2*d)min=t;
     else max=t;
   }
   return (min+max)/2;

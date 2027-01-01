@@ -448,7 +448,25 @@ const SCENE = [
         await aspetta(500);
         await p.mouse.click(6,460);
         await finche(async()=>await x()===0,5000,"V7.3 indietro");
-        await versione("7.3","6.2");
+        await versione("7.3","7.4");
+        const morbida=p.locator('canvas[data-carta="v74"]');
+        await dito("touchStart",1360);
+        await dito("touchMove",1080);
+        await dito("touchMove",460);
+        await morbida.waitFor({state:"visible",timeout:3500});
+        const luce=await morbida.evaluate(el=>{
+          const gl=el.getContext("webgl2"), prog=gl.getParameter(gl.CURRENT_PROGRAM);
+          return gl.getUniform(prog,gl.getUniformLocation(prog,"luceCarta"))?.[0];
+        });
+        if(!(luce>0 && luce<1))throw Error("V7.4 luce notturna assente");
+        await dito("touchEnd");
+        await finche(async()=>await x()>1000,5000,"V7.4 dito");
+        await morbida.waitFor({state:"hidden",timeout:2500});
+        await aspetta(600);
+        await p.mouse.click(6,460);
+        await morbida.waitFor({state:"visible",timeout:3500});
+        await finche(async()=>await x()===0,5000,"V7.4 clic");
+        await versione("7.4","6.2");
         if(await x()!==0 || !await p.locator('[ref="bc-hl"]').count())throw Error("ritorno alla V6.2");
         await p.mouse.click(1495,460);
         await tela.waitFor({state:"visible",timeout:3500});
