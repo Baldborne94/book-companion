@@ -1,3 +1,4 @@
+import { useMenuReader, usePressione, Simbolo, tastiMenu, BarraBassa, AltriComandi } from "./MenuReader.jsx";
 import PannelloAa from "./PannelloAa.jsx";
 import OpzioniCarta from "./OpzioniCarta.jsx";
 import { usaCarta, prenotaPresa, confermaPresa } from "../lib/gestoCarta.js";
@@ -113,7 +114,7 @@ const infoRimando = (a) => ({
   ruolo: a.getAttribute("role") || "",
 });
 
-function Panel({ title, onClose, children }) {
+function Panel({ title, onClose, children, compatto }) {
   return (
     <div
       onClick={onClose}
@@ -123,6 +124,7 @@ function Panel({ title, onClose, children }) {
         onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
+          ...(compatto ? {maxWidth:640,marginInline:"auto",accentColor:C.accent,color:C.text} : {}),
           maxHeight: "72%",
           overflowY: "auto",
           background: C.surface,
@@ -218,6 +220,19 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   }, [status]);
   const [chrome, setChrome] = useState(() => !isTouch());
   const [panel, setPanel] = useState(null);
+  const menu=useMenuReader();
+  const pressione=usePressione(()=>setPanel("marks"));
+  const [cfiMenu,setCfiMenu]=useState(null);
+  const [fine,impostaFine]=useState(null);
+  const scadenza=useRef(null);
+  useEffect(()=>{
+    scadenza.current=()=>{voceTaci();onMusicStop?.();handleClose()};
+  });
+  useEffect(()=>{
+    if(!fine)return;
+    const id=setTimeout(()=>scadenza.current(),Math.max(0,fine-Date.now()));
+    return ()=>clearTimeout(id);
+  },[fine]);
   const [progress, setProgressUi] = useState(() => getProgress(book.id));
   const [locReady, setLocReady] = useState(false);
   // il libro che le pagine non si e' lasciate contare: non e' «sto ancora
@@ -766,6 +781,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         aliveRef.current?.();
         voceVista.current?.();
         st.cfi = loc.start.cfi;
+        setCfiMenu(st.cfi);
         st.href = loc.start.href;
         // l'ancora segue solo le pagine scelte dal lettore: quelle rese da un
         // reimpaginamento sono un ripiego e non devono diventare il nuovo "li'"
@@ -1449,7 +1465,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       // con la tavola aperta la pagina dietro non si volta: tornando al
       // libro la si ritroverebbe spostata senza averla vista andare
-      if (live.current.tavola) return;
+      if (live.current.tavola || live.current.panel) return;
       if (e.key === "ArrowRight") turnRef.current("next");
       if (e.key === "ArrowLeft") turnRef.current("prev");
     };
@@ -2418,8 +2434,8 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   // appena c'e'; il vocabolario in rete arriva dopo e completa la scheda.
   // Su una frase lunga la rete non serve a nulla: e' il modo di dire che si
   // vuole capire, e quello sta nel glossario.
-  async function defineSelection() {
-    const raw = selMenu?.text || "";
+  async function defineSelection(term) {
+    const raw = term ?? (selMenu?.text || "");
     const context = selMenu?.context || "";
     const dove = selMenu?.cfi || "";
     const word = cleanWord(raw);
@@ -2655,6 +2671,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   // riempie la larghezza e quasi tutti i tocchi finiscono sul testo, dove
   // la cura c'era gia'.
   function decidiAside(target, clientX) {
+    if(panel)return;
     const root = rootRef.current;
     if (target !== root && !bookRef.current?.contains(target)) return;
     if (selMenu) return setSelMenu(null);
@@ -2826,6 +2843,30 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     return toc.find((t) => (t.href || "").split("#")[0] === base)?.label || null;
   })();
 
+  const corrente = marks.find(m=>m.cfi===cfiMenu);
+  const tinta = "color-mix(in srgb, "+C.surface+" 89%, "+theme.bg+" 7%)";
+  const comandi = {
+    search:<TastoBarra nome="Cerca" glifo={<IconaCerca />} onClick={()=>setPanel("search")} />,
+    toc:<TastoBarra nome="Indice" glifo={<IconaIndice />} onClick={()=>setPanel("toc")} />,
+    mark:<TastoBarra nome="Segnalibro" attivo={!!corrente} aria-pressed={!!corrente}
+      title="Tocca per segnare la pagina, tieni premuto per l’elenco"
+      glifo={<Simbolo tipo="mark" pieno={!!corrente}/>} {...pressione}
+      onClick={()=>corrente ? setPanel("removeMark") : addMark()}/>,
+    settings:<TastoBarra nome="Lettura" glifo={<Simbolo tipo="settings"/>} onClick={()=>setPanel("settings")} />,
+    marks:<TastoBarra nome="Segnalibri" glifo={<IconaSegnalibri />} onClick={()=>setPanel("marks")} />,
+    hl:<TastoBarra nome="Evidenziazioni" glifo={<IconaEvidenzia />} onClick={()=>setPanel("hl")} />,
+    recap:<TastoBarra nome="Dove eravamo" glifo={<IconaBussola />} onClick={()=>{setPanel(null);dovEravamo()}} />,
+    voice:sintesi && paginated && <TastoBarra nome={voce?"Smetti":"Ascolta"} attivo={!!voce}
+      glifo={<IconaAscolta />} onClick={()=>voce?voceTaci():voceComincia()}/>,
+    music:<TastoBarra nome="Musica" attivo={music?.playing} glifo={<Simbolo tipo="music"/>}
+      onClick={()=>{handleClose();onMusicRoom?.()}}/>,
+    screen:serveTastoSchermo({abilitato:document.fullscreenEnabled,giaTuttoSchermo:apertaATuttoSchermo()}) &&
+      <TastoBarra nome={isFs?"Esci":"Schermo"} attivo={isFs} glifo={<IconaSchermo esci={isFs}/>} onClick={toggleFullscreen}/>,
+    timer:<TastoBarra nome="Timer" attivo={!!fine} glifo={<Simbolo tipo="timer"/>} onClick={()=>setPanel("timer")}/>,
+  };
+  const sezioni={more:"Altro",custom:"Personalizza barra",removeMark:"Rimuovere il segnalibro?",timer:"Timer di lettura",
+    info:"Informazioni sul libro",stats:"Statistiche di lettura",word:"Dizionario"};
+
   return (
     <div
       ref={rootRef}
@@ -2843,7 +2884,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       onWheel={(e) => {
         // la stessa rotellina anche fuori dall'iframe: sul margine attorno
         // al libro il gesto deve rispondere uguale
-        if (isTouch() || !paginated || status !== "ready") return;
+        if (panel || isTouch() || !paginated || status !== "ready") return;
         if (Math.abs(e.deltaY) < 4) return;
         const ora = Date.now();
         if (ora - rotella.current < 300) return;
@@ -3137,7 +3178,11 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           piu' le frecce e il margine attorno al libro. */}
 
       {/* fuori dalla barra: la linguetta da sola, sul bordo dello schermo */}
-      {status === "ready" && !chrome && linguetta()}
+      {status === "ready" && !chrome && !panel && <>
+        {menu.pref.linguetta && linguetta()}
+        {corrente && <div aria-label="Pagina segnata" style={{position:"absolute",top:0,right:"5%",width:19,height:33,background:C.accent,clipPath:"polygon(0 0,100% 0,100% 100%,50% 77%,0 100%)",pointerEvents:"none",zIndex:20}}/>}
+        {menu.pref.linea && locReady && <div style={{position:"absolute",bottom:0,left:0,width:(progress||0)*100+"%",height:2,background:C.accent,opacity:.6,pointerEvents:"none",zIndex:20}}/>}
+      </>}
 
       {/* I COMANDI DELLA VOCE restano a schermo anche a barre nascoste:
           chi ascolta posa il tablet, e per fermarlo non deve cercare prima
@@ -3188,80 +3233,16 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       {chrome && panel!=="settings" && (
         <>
           <BarraDelLibro
-            titolo={book.title}
+            titolo={[book.title,capitolo].filter(Boolean).join(" · ")}
+            tinta={tinta}
             onClose={handleClose}
             linguetta={linguetta()}
             conNome={nomiNeiTasti}
-            dueRighe={dueRighe}
+            dueRighe={dueRighe && (!!music?.current || window.innerWidth < px(640)) && menu.pref.ids.length>0}
             onAltezza={setAltezzaBarra}
             musica={<MusicaInBarra music={music} onMusicToggle={onMusicToggle} onMusicNext={onMusicNext} onMusicVolume={onMusicVolume} onMusicStop={onMusicStop} onMusicRoom={onMusicRoom} onClose={handleClose} />}
-            tasti={
-              <>
-                {/* I NOMI SONO QUELLI DEI PANNELLI CHE APRONO: «Indice»,
-                    «Segnalibri», «Evidenziazioni». La bussola è il caso che
-                    conta — 🧭 apre il riassunto della storia fin dove sei, e
-                    non lo indovina nessuno. «Aa» resta senza parola: è la
-                    convenzione dei lettori di libri, quella la si riconosce. */}
-                <TastoBarra
-                  onClick={() => setPanel(panel === "search" ? null : "search")}
-                  attivo={panel === "search"}
-                  conNome={nomiNeiTasti}
-                  nome="Cerca"
-                  glifo={<IconaCerca />}
-                />
-                <TastoBarra
-                  onClick={() => setPanel(panel === "toc" ? null : "toc")}
-                  attivo={panel === "toc"}
-                  conNome={nomiNeiTasti}
-                  nome="Indice"
-                  glifo={<IconaIndice />}
-                />
-                <TastoBarra
-                  onClick={() => setPanel(panel === "marks" ? null : "marks")}
-                  attivo={panel === "marks"}
-                  conNome={nomiNeiTasti}
-                  nome="Segnalibri"
-                  glifo={<IconaSegnalibri />}
-                />
-                <TastoBarra
-                  onClick={() => setPanel(panel === "hl" ? null : "hl")}
-                  attivo={panel === "hl"}
-                  conNome={nomiNeiTasti}
-                  nome="Evidenziazioni"
-                  glifo={<IconaEvidenzia />}
-                />
-                <TastoBarra onClick={dovEravamo} conNome={nomiNeiTasti} nome="Dove eravamo" glifo={<IconaBussola />} />
-                {/* il tasto c'e' solo dove la voce sa girare pagina: nello
-                    scorrimento continuo una «pagina» non esiste */}
-                {sintesi && paginated && (
-                  <TastoBarra
-                    onClick={() => (voce ? voceTaci() : voceComincia())}
-                    attivo={!!voce}
-                    conNome={nomiNeiTasti}
-                    nome={voce ? "Smetti" : "Ascolta"}
-                    glifo={<IconaAscolta />}
-                  />
-                )}
-                {serveTastoSchermo({ abilitato: document.fullscreenEnabled, giaTuttoSchermo: apertaATuttoSchermo() }) && (
-                  <TastoBarra
-                    onClick={toggleFullscreen}
-                    attivo={isFs}
-                    conNome={nomiNeiTasti}
-                    nome={isFs ? "Esci" : "Schermo"}
-                    glifo={<IconaSchermo esci={isFs} />}
-                  />
-                )}
-              </>
-            }
-            coda={
-              <TastoBarra
-                onClick={() => setPanel(panel === "settings" ? null : "settings")}
-                attivo={panel === "settings"}
-                nome="Il tuo modo di leggere"
-                glifo="Aa"
-                stile={{ fontFamily: FONT_TITLE, fontSize: F.rilievo }}
-              />
-            }
+            tasti={tastiMenu(comandi,menu.pref.ids,nomiNeiTasti)}
+            coda={<TastoBarra nome="Altro" conNome={nomiNeiTasti} glifo={<Simbolo tipo="more"/>} onClick={()=>setPanel("more")}/>}
           />
 
           <div
@@ -3272,29 +3253,23 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               right: 0,
               zIndex: 25,
               padding: "10px 16px calc(10px + env(safe-area-inset-bottom))",
-              background: `${C.surface}f2`,
-              backdropFilter: "blur(8px)",
-              borderTop: `1px solid ${C.border}`,
-              animation: "bc-fade-in 0.2s ease-out",
+              background:tinta,
+              backdropFilter:"blur(8px)",
+              borderTop:"1px solid "+C.border,
+              animation:"bc-fade-in .2s ease-out",
+              accentColor:C.accent,
             }}
           >
-            <input
-              type="range"
-              min={0}
-              max={1000}
-              value={Math.round((progress || 0) * 1000)}
-              disabled={!locReady}
-              onChange={(e) => {
-                if (!locReady) return;
-                const cfi = epubRef.current.locations.cfiFromPercentage(parseInt(e.target.value, 10) / 1000);
+            <BarraBassa comandi={comandi} pref={menu.pref} turn={turn} progress={progress} locReady={locReady}
+              vai={valore=>{
+                const cfi=epubRef.current?.locations.cfiFromPercentage(valore);
+                if(!cfi)return;
                 muovi();
-                segnoDaTenere.current = null;
+                segnoDaTenere.current=null;
                 assestamento.current++;
                 setVelo(false);
-                if (cfi) rendRef.current?.display(cfi);
-              }}
-              style={{ width: "100%", accentColor: C.accent }}
-            />
+                rendRef.current?.display(cfi);
+              }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: F.minuscolo, color: C.muted, marginTop: 2 }}>
               <span>{locReady ? [`${pct}%`, resta].filter(Boolean).join(" · ") : pagineMute ? "pagine non misurabili" : "misuro le pagine…"}</span>
               <span>
@@ -3310,8 +3285,46 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
                   .join(" · ") || "…"}
               </span>
             </div>
+            </BarraBassa>
           </div>
         </>
+      )}
+
+      {Object.hasOwn(sezioni,panel) && (
+        <Panel compatto key={panel} title={sezioni[panel]} onClose={()=>setPanel(null)}>
+          {["more","custom"].includes(panel) ? (
+            <AltriComandi menu={menu} comandi={comandi} personalizza={panel==="custom"} apri={setPanel} extra={<>
+              <button onClick={()=>setPanel("word")}>Dizionario</button>
+              <button onClick={()=>setPanel("info")}>Informazioni sul libro</button>
+              <button onClick={()=>setPanel("stats")}>Statistiche di lettura</button>
+              <button onClick={()=>{
+                try { localStorage.bc_aa_scheda="Voltata" } catch {}
+                setPanel("settings");
+              }}>Diagnostica voltata</button>
+            </>}/>
+          ) : panel==="word" ? (
+            <form className="rm-lista" onSubmit={e=>{e.preventDefault();defineSelection(e.currentTarget.elements.term.value.trim())}}>
+              <input name="term" placeholder="Parola o frase" aria-label="Parola o frase" required/>
+              <button>Cerca nel dizionario</button>
+            </form>
+          ) : <div className="rm-lista">
+            {panel==="info" && <><strong>{book.title}</strong><p>{book.author}</p><p>EPUB · {capitolo}</p></>}
+            {panel==="stats" && <>
+              <strong>{pct}% letto · {resta}</strong>
+              <p>{capitolo} {pagine && " · Pagina "+pagine.n+" di "+pagine.tot}</p>
+              <p>{marks.length} segnalibri · {hls.length} evidenziazioni</p>
+            </>}
+            {panel==="removeMark" && <>
+              <button onClick={()=>setPanel(null)}>Mantieni</button>
+              {corrente && <button onClick={()=>{removeMark(corrente);setPanel(null);notify("Segnalibro rimosso")}}>Rimuovi segnalibro</button>}
+            </>}
+            {panel==="timer" && <>
+              <p>Alla scadenza si chiude il libro e si fermano voce e musica. Uscendo prima, il timer si annulla.</p>
+              {fine && <button onClick={()=>{impostaFine(null);setPanel(null)}}>Annulla timer delle {new Date(fine).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}</button>}
+              {[15,30,45,60].map(n=><button key={n} onClick={()=>{impostaFine(Date.now()+60000*n);setPanel(null)}}>{n} minuti</button>)}
+            </>}
+          </div>}
+        </Panel>
       )}
 
       {selMenu && (
@@ -3384,7 +3397,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
           )}
           {settings.dizionario !== false && wordCount(selMenu.text) <= PHRASE_WORDS && (
             <button
-              onClick={defineSelection}
+              onClick={()=>defineSelection()}
               style={{
                 marginLeft: 4,
                 padding: "6px 12px",

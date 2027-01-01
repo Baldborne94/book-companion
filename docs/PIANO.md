@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase O · Reader Menu 2.0
+
+- Integrati per EPUB barra personalizzabile, segnalibro rapido e navigazione con anteprima. Chrome verificato con pressione lunga, clic e trascinamento. Carta V7.3 invariata. Da provare su Android.
+
 ### Fase N · Carta V7.3 e Aa 2.0
 
 - Integrati fondo notte neutro, pannello adattivo a schede e profili EPUB personali locali. Chrome verificato in entrambe le orientazioni, confronto fisico V7.2 e V7.3 da completare.

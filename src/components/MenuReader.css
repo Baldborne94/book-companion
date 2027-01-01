@@ -1,0 +1,15 @@
+.rm-lista { max-width: 580px; margin: auto; display: grid; gap: 5px; }
+.rm-lista > div, .rm-lista label, .rm-azioni, .rm-riga { display:flex; align-items:center; gap:8px; }
+.rm-lista label { flex:1; min-height:46px; }
+.rm-lista input[type=checkbox] { width:20px; height:20px; }
+.rm-lista button, .rm-riga button { color:inherit; min-width:44px; min-height:44px; border-radius:12px; background:color-mix(in srgb,currentColor 6%,transparent); }
+.rm-lista button:disabled { opacity:.32; }
+.rm-riga { position:relative; }
+.rm-riga button { font-size:26px; }
+.rm-riga input { flex:1; min-width:0; height:38px; touch-action:none; }
+.rm-riga output { position:absolute; left:50%; transform:translateX(-50%); bottom:100%; background:#23212c; color:white; padding:6px 12px; border-radius:12px; pointer-events:none; }
+.rm-azioni { justify-content:center; flex-wrap:wrap; margin-top:5px; }
+.rm-lista .rm-azioni { margin-bottom:12px; gap:14px; }
+.rm-lista > button { text-align:left; padding-inline:16px; }
+.rm-lista > input { padding:12px; color:inherit; background:transparent; border:1px solid currentColor; border-radius:12px; }
+.rm-lista button:active, .rm-azioni button:active { opacity:.72; }
