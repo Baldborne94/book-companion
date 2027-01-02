@@ -27,7 +27,9 @@ const veloce=`#version 300 es
 precision highp float;
 layout(location=2) in vec2 uv;
 uniform int strato;
-uniform vec4 asse, curva;
+uniform vec4 asse, curva, raccordi;
+uniform float angolo;
+uniform bool progressiva;
 uniform float dir, altezza;
 out vec2 st,n;
 out float quota;
@@ -36,12 +38,28 @@ vec3 punto(float u){
   float d=max(0.,asse.x*u+asse.y*(uv.y-step(0.,asse.y))*altezza-curva.x);
   float l=min(d,curva.y);
   float a=curva.z*l/curva.y;
+  float r=curva.w;
+  vec2 origine=vec2(0.);
+  if(progressiva){
+    // Stessi centri di superficie(). Un solo seno e coseno per vertice.
+    float f=l/curva.y;
+    bool centro=f>.25 && f<.75;
+    bool fine=f>=.75;
+    a=curva.z*(centro ? 1.2*f-.1 : .8*f+(fine ? .2 : 0.));
+    r/=centro ? 1.2 : .8;
+    origine=centro ? raccordi.xy : fine ? raccordi.zw : vec2(0.);
+  }
   float ca=cos(a),sa=sin(a);
-  float delta=curva.z>.000001 ? curva.w*sa+(d-l)*ca-d : 0.;
-  float z=curva.w*(1.-ca)+(d-l)*sa;
+  float delta=curva.z>.000001 ? origine.x+r*sa+(d-l)*ca-d : 0.;
+  float z=origine.y+r*(progressiva && ca>.5 ? sa*sa/(1.+ca) : 1.-ca)+(d-l)*sa;
   float x=u+asse.x*delta;
   n=vec2(asse.z*ca-asse.w*asse.x*sa,asse.w*ca+asse.z*asse.x*sa);
-  return vec3(asse.z*x-asse.w*z,uv.y+asse.y*delta/altezza,max(0.,asse.w*x+asse.z*z));
+  vec3 posizione=vec3(asse.z*x-asse.w*z,uv.y+asse.y*delta/altezza,max(0.,asse.w*x+asse.z*z));
+  if(progressiva){
+    float q=max(0.,1.-4.*(1.-u)-5.*min(uv.y,1.-uv.y)*altezza);
+    posizione.xz+=angolo*q*q*n.x*vec2(-n.y,n.x);
+  }
+  return posizione;
 }
 void main(){
   st=uv;
@@ -63,7 +81,7 @@ in vec2 margine;
 uniform sampler2D prima, dopo, sagoma;
 uniform int strato;
 uniform float dir, fase, costa;
-uniform bool notte, leggera, neutra;
+uniform bool notte, leggera, neutra, progressiva;
 // Intensità dell’ombra, modellazione, riflesso e luce sul taglio.
 uniform vec4 luceCarta;
 out vec4 colore;
@@ -102,6 +120,13 @@ void main(){
       float diffusa=1.-smoothstep(0.,raggio,d);
       float contatto=(leggera ? .17 : .29)*vicino*(1.-smoothstep(.0,.32,h));
       float sfondo=diffusa*(.21-.115*min(h,1.));
+      if(progressiva){
+        // Sotto il lembo la luce resta occlusa anche a mezza altezza.
+        // La fascia si dissolve prima del contatto e dopo il sollevamento.
+        float sotto=1.-smoothstep(0.,.014+.092*h,dist);
+        float intensita=(1.-smoothstep(.15,.83,h))*(leggera ? .065 : .135);
+        sfondo+=sotto*intensita;
+      }
       ombra=luceCarta.x*smoothstep(.0,.045,h)*(contatto+sfondo);
     }
 #else
@@ -122,6 +147,9 @@ void main(){
   // Nessun salto di livello della texture dove il recto diventa verso.
   vec2 fronte=vec2(.5+.5*dir*st.x,st.y);
   float scala=mix(1.,.66,smoothstep(.12,.59,abs(n.x)));
+  // Proteggi i tratti sottili sulle zone quasi piane. Sulla piega
+  // resta il filtraggio anisotropico per evitare sfarfallio.
+  if(progressiva)scala=mix(scala,.60,smoothstep(.55,.95,abs(n.x)));
   vec2 dx=dFdx(fronte)*scala,dy=dFdy(fronte)*scala;
   vec2 specchio=vec2(-1.,1.);
   vec3 carta=n.x>=0. ? textureGrad(prima,fronte,dx,dy).rgb
@@ -175,7 +203,7 @@ export function creaMotoreV7(gl,fluida=false){
   gl.linkProgram(programma);
   if(!gl.getProgramParameter(programma,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(programma));
   gl.useProgram(programma);
-  const u=Object.fromEntries(["luceCarta","neutra","leggera","asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
+  const u=Object.fromEntries(["progressiva","raccordi","angolo","luceCarta","neutra","leggera","asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
     .map(k=>[k,gl.getUniformLocation(programma,k)]));
   gl.uniform1i(u.prima,0);gl.uniform1i(u.dopo,1);gl.uniform1i(u.sagoma,2);
 
@@ -215,8 +243,13 @@ export function creaMotoreV7(gl,fluida=false){
     gl.uniform1i(u.strato,strato);
     gl.drawElements(gl.TRIANGLES,indici.length,gl.UNSIGNED_SHORT,0);
   }
-  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno,misura,neutra,morbida,tema}){
-    const p=piega(t,tilt,flex,altezza,ritorno,morbida);
+  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno,misura,neutra,morbida,tema,progressiva}){
+    const p=piega(t,tilt,flex,altezza,ritorno,morbida,progressiva);
+    gl.uniform1i(u.progressiva,progressiva?1:0);
+    if(progressiva){
+      gl.uniform4f(u.raccordi,p.x1,p.z1,p.x2,p.z2);
+      gl.uniform1f(u.angolo,p.angolo);
+    }
     gl.uniform4fv(u.luceCarta,morbida ? (luci[tema] || luci.paper) : classica);
     if(fluida){
       gl.uniform1i(u.neutra,neutra?1:0);

@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase R · Carta V7.5
+
+- Integrati piega progressiva, flessione degli angoli, ombra sotto il lembo e posa più dolce. In Chromium verificati confronto V7.4, trascinamento, annullamento e clic. Confrontare nitidezza e diagnostica sul tablet.
+
 ### Fase Q · Carta V7.4
 
 - Integrata per EPUB a doppia pagina. Curva più ampia, ombre in funzione della quota e luce per tema. Verificati in Chromium presa, clic e confronto con V7.3. Da valutare sul tablet fisico.
