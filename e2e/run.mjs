@@ -212,6 +212,61 @@ const TABLET = {
 
 const SCENE = [
   {
+    nome:"Carta V7.6 attraversa i capitoli senza carta vuota",
+    async fai(){
+      const {browser}=await lanciaBrowser(["--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]);
+      if(!browser)throw Error("Chromium non disponibile");
+      try{
+        const misura={...TABLET,viewport:{width:1503,height:902},screen:{width:1503,height:902}};
+        const {p,guasti}=await dispositivo(browser,{misura,prima:()=>localStorage.setItem("bc_reader",
+          JSON.stringify({svolta:"carta",spread:"auto",cartaVersione:"7.6",theme:"night",brightness:.4,warmth:.45}))});
+        await importa(p,"Otto capitoli.epub",await epubACapitoli({paragrafi:4}),"application/epub+zip");
+        await p.getByText("Otto capitoli").first().tap();
+        await p.getByRole("button",{name:/Apri il libro|Comincia/}).first().tap();
+        const capitolo=n=>p.frameLocator(".epub-container iframe").first().getByText("Capitolo "+n,{exact:true}).waitFor({timeout:8000});
+        await capitolo(1);
+        await aspetta(2300);
+        const tela=p.locator('canvas[data-carta="v76"]');
+        const ponte=p.locator('canvas[data-carta-ponte]');
+        const c=await p.context().newCDPSession(p);
+        const dito=(type,x)=>c.send("Input.dispatchTouchEvent",{type,touchPoints:x?[{x,y:540}]:[]});
+        await p.evaluate(()=>{
+          window.ponti=[];
+          new MutationObserver(records=>{
+            for(const r of records)for(const el of r.addedNodes){
+              if(!el.matches?.("canvas[data-carta-ponte]"))continue;
+              const g=el.getContext("2d");
+              const dati=g.getImageData(0,0,el.width,el.height).data;
+              let inchiostro=0;
+              for(let i=0;i<dati.length;i+=16)if(dati[i]>100)inchiostro++;
+              window.ponti.push(inchiostro);
+            }
+          }).observe(document.body,{childList:true,subtree:true});
+        });
+        await p.mouse.click(1495,430);
+        await tela.waitFor({state:"visible",timeout:5000});
+        await capitolo(2);
+        await ponte.waitFor({state:"detached",timeout:6000});
+        await aspetta(850);
+        await dito("touchStart",110);
+        await dito("touchMove",420);
+        await tela.waitFor({state:"visible",timeout:5000});
+        await dito("touchCancel");
+        await tela.waitFor({state:"hidden",timeout:3000});
+        await capitolo(2);
+        await dito("touchStart",110);
+        await dito("touchMove",520);
+        await dito("touchMove",1210);
+        await dito("touchEnd");
+        await capitolo(1);
+        await ponte.waitFor({state:"detached",timeout:6000});
+        const ponti=await p.evaluate(()=>window.ponti);
+        if(ponti.length!==2 || ponti.some(n=>n<100))throw Error("Copertura senza testo "+ponti);
+        return {guasti,nota:"Pixel di testo campionati "+ponti.join(", ")};
+      }finally{await browser.close()}
+    }
+  },
+  {
     nome: "Carta realistica EPUB sul tablet, trascinamento, annullamento e clic",
     async fai() {
       const { browser } = await lanciaBrowser(["--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]);
@@ -495,6 +550,8 @@ const SCENE = [
         await dito("touchCancel");
         await progressiva.waitFor({state:"hidden",timeout:2500});
         if(await x()!==0)throw Error("V7.5 posizione cambiata dopo annullamento");
+        await versione("7.5","7.6");
+        await versione("7.6","7.5");
         await versione("7.5","6.2");
         if(await x()!==0 || !await p.locator('[ref="bc-hl"]').count())throw Error("ritorno alla V6.2");
         await p.mouse.click(1495,460);

@@ -81,7 +81,7 @@ in vec2 margine;
 uniform sampler2D prima, dopo, sagoma;
 uniform int strato;
 uniform float dir, fase, costa;
-uniform bool notte, leggera, neutra, progressiva;
+uniform bool notte, leggera, neutra, progressiva, continua;
 // Intensità dell’ombra, modellazione, riflesso e luce sul taglio.
 uniform vec4 luceCarta;
 out vec4 colore;
@@ -137,7 +137,7 @@ void main(){
     vec2 morbida=textureLod(sagoma,q,3.8).gb;
     float ombra=(.20*contatto+.16*morbida.x+.18*morbida.y)*smoothstep(0.,.075,min(fase,1.-fase));
 #endif
-    if(neutra)ombra*=.58;
+    if(neutra)ombra*=continua ? .69 : .58;
     // L'altra metà del libro resta HTML con la sua ombra CSS.
     if(dir*x<0.){colore=vec4(0.,0.,0.,ombra);return;}
     vec3 pagina=texture(dopo,st).rgb;
@@ -149,7 +149,7 @@ void main(){
   float scala=mix(1.,.66,smoothstep(.12,.59,abs(n.x)));
   // Proteggi i tratti sottili sulle zone quasi piane. Sulla piega
   // resta il filtraggio anisotropico per evitare sfarfallio.
-  if(progressiva)scala=mix(scala,.60,smoothstep(.55,.95,abs(n.x)));
+  if(progressiva)scala=mix(scala,continua ? .55 : .60,smoothstep(.55,.95,abs(n.x)));
   vec2 dx=dFdx(fronte)*scala,dy=dFdy(fronte)*scala;
   vec2 specchio=vec2(-1.,1.);
   vec3 carta=n.x>=0. ? textureGrad(prima,fronte,dx,dy).rgb
@@ -203,7 +203,7 @@ export function creaMotoreV7(gl,fluida=false){
   gl.linkProgram(programma);
   if(!gl.getProgramParameter(programma,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(programma));
   gl.useProgram(programma);
-  const u=Object.fromEntries(["progressiva","raccordi","angolo","luceCarta","neutra","leggera","asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
+  const u=Object.fromEntries(["continua","progressiva","raccordi","angolo","luceCarta","neutra","leggera","asse","curva","strato","fase","dir","altezza","notte","costa","prima","dopo","sagoma"]
     .map(k=>[k,gl.getUniformLocation(programma,k)]));
   gl.uniform1i(u.prima,0);gl.uniform1i(u.dopo,1);gl.uniform1i(u.sagoma,2);
 
@@ -243,8 +243,9 @@ export function creaMotoreV7(gl,fluida=false){
     gl.uniform1i(u.strato,strato);
     gl.drawElements(gl.TRIANGLES,indici.length,gl.UNSIGNED_SHORT,0);
   }
-  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno,misura,neutra,morbida,tema,progressiva}){
+  return function disegna({t,tilt,flex,dir,altezza,notte,box,ritorno,misura,neutra,morbida,tema,progressiva,continua}){
     const p=piega(t,tilt,flex,altezza,ritorno,morbida,progressiva);
+    gl.uniform1i(u.continua,continua?1:0);
     gl.uniform1i(u.progressiva,progressiva?1:0);
     if(progressiva){
       gl.uniform4f(u.raccordi,p.x1,p.z1,p.x2,p.z2);

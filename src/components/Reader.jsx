@@ -550,13 +550,14 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   live.current.tavola = tavola;
   const theme = READER_THEMES[settings.theme];
   const diagnosi=useRef({attiva:false,righe:[]});
-  const progressiva=settings.cartaVersione==="7.5";
+  const continuaCarta=settings.cartaVersione==="7.6";
+  const progressiva=continuaCarta || settings.cartaVersione==="7.5";
   const morbida=progressiva || settings.cartaVersione==="7.4";
   const uniforme=morbida || settings.cartaVersione==="7.3";
   const stabile=uniforme || settings.cartaVersione==="7.2";
   const fluida = stabile || settings.cartaVersione==="7.1";
   const settima = fluida || settings.cartaVersione==="7";
-  const versioneTela=progressiva?"v75":morbida?"v74":uniforme?"v73":stabile?"v72":fluida?"v71":settima?"v7":"v6";
+  const versioneTela=continuaCarta?"v76":progressiva?"v75":morbida?"v74":uniforme?"v73":stabile?"v72":fluida?"v71":settima?"v7":"v6";
   const cartaScelta = !inPiedi && settings.svolta === "carta" && settings.flow !== "scrolled" && settings.spread === "auto";
   useEffect(() => {
     if (!cartaScelta || !telaRef.current || riduciMovimento()) return;
@@ -576,7 +577,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       cartaRef.current?.chiudi();
       cartaRef.current=null;
     };
-  },[cartaScelta,book.id,settima,fluida,stabile,uniforme,morbida,progressiva]);
+  },[cartaScelta,book.id,settima,fluida,stabile,uniforme,morbida,progressiva,continuaCarta]);
   useEffect(()=>{
     cartaRef.current?.annulla();
     cartaRef.current?.preparaAudio(settings);
@@ -763,7 +764,26 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       // non ancora presa, quindi non c'e' niente da reimpaginare dopo — e
       // non si rientra in epub.js mentre monta, che e' la lezione che il
       // ritaglio dell'avanzo ha gia' pagato.
-      r.hooks.content.register((contents) => {
+      function preparaTesto(contents) {
+        const doc=contents.document;
+        // La sillabazione nasce dalla lingua, e parecchi capitoli non la
+        // dichiarano nemmeno quando il libro la dichiara nel suo indice:
+        // qui gliela si presta. Tocca un attributo di <html>, non la
+        // struttura, quindi i CFI salvati non si muovono di un pelo.
+        if (linguaRef.current) {
+          const el = doc.documentElement;
+          if (!el.getAttribute("lang")) el.setAttribute("lang", linguaRef.current);
+          if (!el.getAttribute("xml:lang")) {
+            try { el.setAttributeNS("http://www.w3.org/XML/1998/namespace", "xml:lang", linguaRef.current); }
+            catch { /* documento che non vuole il namespace: basta `lang` */ }
+          }
+        }
+        const foglioFont = importDelFont(live.current.settings.font);
+        if (foglioFont) {
+          try { contents.addStylesheetCss(foglioFont, "bc-font"); } catch { /* offline: fallback serif */ }
+        }
+      }
+      r.hooks.content.register((contents, _rendition, anteprima) => {
         spegniVuoti(contents?.document);
         // Il paragrafo si segna UNA volta sola, e qui si sceglie come.
         // «Staccati» toglie il rientro che il libro si porta dietro e mette
@@ -776,6 +796,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         // e la scena che certi ePub si portano dentro — il libro finto
         // dipinto dietro il testo di ogni capitolo: la carta e' del tema
         spegniScenografia(contents?.document);
+        if(anteprima===true)preparaTesto(contents);
       });
       applyStyles(r, s);
 
@@ -837,22 +858,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       r.on("rendered", (_section, view) => {
         const doc = view?.contents?.document;
         if (!doc) return;
-        // La sillabazione nasce dalla lingua, e parecchi capitoli non la
-        // dichiarano nemmeno quando il libro la dichiara nel suo indice:
-        // qui gliela si presta. Tocca un attributo di <html>, non la
-        // struttura, quindi i CFI salvati non si muovono di un pelo.
-        if (linguaRef.current) {
-          const el = doc.documentElement;
-          if (!el.getAttribute("lang")) el.setAttribute("lang", linguaRef.current);
-          if (!el.getAttribute("xml:lang")) {
-            try { el.setAttributeNS("http://www.w3.org/XML/1998/namespace", "xml:lang", linguaRef.current); }
-            catch { /* documento che non vuole il namespace: basta `lang` */ }
-          }
-        }
-        const foglioFont = importDelFont(live.current.settings.font);
-        if (foglioFont) {
-          try { view.contents.addStylesheetCss(foglioFont, "bc-font"); } catch { /* offline: fallback serif */ }
-        }
+        preparaTesto(view.contents);
         // Su touch il cambio pagina nasce da qui, non da bottoni sovrapposti:
         // quelli intercettavano il tocco prolungato e rendevano impossibile
         // selezionare una parola nelle fasce laterali.
@@ -1800,7 +1806,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   }
 
   const inAttesa = useRef(null);
-  function step(r, dir) {
+  function step(r, dir, scopriCarta) {
     if (inAttesa.current) {
       const subito = inAttesa.current;
       inAttesa.current = null;
@@ -1850,15 +1856,17 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
 
     const gettone = ++assestamento.current;
     const cala = () => {
-      if (gettone === assestamento.current) setVelo(false);
+      if(scopriCarta)scopriCarta();
+      else if (gettone === assestamento.current) setVelo(false);
     };
-    setVelo(true);
+    if(!scopriCarta)setVelo(true);
     const via = () => {
       inAttesa.current = null;
       if (gettone !== assestamento.current || rendRef.current !== r) return;
       volta();
     };
     inAttesa.current = via;
+    if(scopriCarta)return via();
     // ANCHE IL CONFINE SVOLTA, ma il foglio scopre il VELO e non il
     // capitolo (chiesto dal lettore: «come mai la spazzata a volte funziona
     // e a volte no» → «provaci, ma senza lo scatto»).
@@ -1916,7 +1924,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             const ultima = el.offsetLeft + Math.max(0, el.offsetWidth - cont.clientWidth);
             r.manager.scrollTo(el.offsetLeft + Math.round((ultima - el.offsetLeft) / facciata) * facciata, 0, true);
             r.reportLocation();
-          }, () => setVelo(false));
+          }, scopriCarta || (() => setVelo(false)));
         });
         p?.catch?.(cala);
         if (!p || !p.then) cala();
@@ -1944,7 +1952,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
         // confine attraversato: si atterra all'INIZIO del capitolo nuovo,
         // che non si muove quando la carta cresce — niente da correggere,
         // il velo aspetta solo che la misura si fermi
-        aCapitoloAssestato(() => {}, () => setVelo(false));
+        aCapitoloAssestato(() => {}, scopriCarta || (() => setVelo(false)));
       });
       p?.catch?.(cala);
       if (!p || !p.then) cala();
@@ -1952,12 +1960,15 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   }
 
   // Solo una voltata confermata sposta il gestore e registra il CFI.
-  // Se il capitolo deve ancora essere impaginato rimane il velo di epub.js.
+  // La V7.6 prepara le facciate adiacenti senza spostare il lettore.
   useEffect(()=>{
     if(!fluida || !cartaScelta || status!=="ready" || panel || selMenu)return;
-    const id=setTimeout(()=>avviaCarta("next",false,true),450);
+    const id=setTimeout(()=>{
+      avviaCarta("next",false,true);
+      if(continuaCarta)avviaCarta("prev",false,true);
+    },continuaCarta?260:450);
     return ()=>clearTimeout(id);
-  },[fluida,cartaScelta,status,panel,selMenu,settings,progress]);
+  },[fluida,cartaScelta,status,panel,selMenu,settings,progress,cfiMenu,velo,assesto,continuaCarta]);
 
   function avviaCarta(dir, auto, anticipo=false) {
     const motore=cartaRef.current, r=rendRef.current, m=r?.manager;
@@ -1972,12 +1983,12 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
     const offset=confine ? null : resto || (segno===1?m.layout.delta:-Math.min(x,m.layout.delta));
     const valida=()=>rendRef.current===r && c.isConnected && Math.abs(c.scrollLeft-x)<1 &&
       vistaCorrente()===view && live.current.settings===settings && !live.current.panel && !live.current.selMenu;
-    const conferma=()=>{
+    const conferma=(scopri)=>{
       muovi();
       segnoDaTenere.current=null;
       if(confine){
-        alzaIlVelo();
-        step(r,dir);
+        if(!scopri)alzaIlVelo();
+        step(r,dir,scopri);
         return;
       }
       if(resto)m.scrollBy(resto,0,true);
@@ -1985,6 +1996,12 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
       else m.prev();
       r.reportLocation();
     };
+    if(continuaCarta && confine){
+      const capitolo=motore.anteprima(r,sezione[dir](),segno,settings,theme.bg);
+      if(anticipo)return;
+      return motore.attraversa({view,offset,dir:segno,settings,bg:theme.bg,conferma,valida},capitolo,auto);
+    }
+    if(anticipo && dir==="prev")return;
     if(anticipo)return motore.anticipa({view,offset,bg:theme.bg,valida});
     if(!motore.inizia({view,offset,dir:segno,settings,bg:theme.bg,conferma,valida}))return false;
     if(auto)motore.posa(true,0,true);
@@ -2797,6 +2814,12 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
   const puoGiustificare = !!lingua?.sillababile;
   const paginated = settings.flow !== "scrolled";
   const twoUp = paginated && pages === 2;
+  // Con il filtro più caldo il moltiplicatore blu è già basso. In Notte
+  // proteggiamo il contrasto alle basse luminosità, anche sul foglio in moto.
+  const protezione=continuaCarta && cartaScelta && twoUp && ["night","oled"].includes(settings.theme)
+    ? Math.max(0,(.72-settings.brightness)/.32) : 0;
+  const calore=settings.warmth*(1-.35*protezione);
+  const luminosita=settings.brightness+.09*protezione*settings.warmth/.45;
   const p = Math.min(1, Math.max(0, progress || 0));
   const edgeRead = EDGE_MIN + Math.round((EDGE_MAX - EDGE_MIN) * p);
   const edgeLeftToRead = EDGE_MIN + Math.round((EDGE_MAX - EDGE_MIN) * (1 - p));
@@ -3021,7 +3044,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               inset: 0,
               pointerEvents: "none",
               zIndex: 9,
-              background: `rgba(255, 154, 60, ${settings.warmth})`,
+              background: `rgba(255, 154, 60, ${calore})`,
               mixBlendMode: "multiply",
             }}
           />
@@ -3031,7 +3054,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
               inset: 0,
               pointerEvents: "none",
               zIndex: 9,
-              background: `rgba(0, 0, 0, ${1 - settings.brightness})`,
+              background: `rgba(0, 0, 0, ${1 - luminosita})`,
             }}
           />
         </div>
@@ -3601,7 +3624,7 @@ export default function Reader({ book, startCfi, nextBook, onReadNext, music, on
             </div>
             <p style={{ margin: "5px 0 0", fontSize: F.minuscolo, color: C.muted, lineHeight: 1.45 }}>
               {settings.svolta === "carta"
-                ? (progressiva ? "Carta V7.5" : morbida ? "Carta V7.4" : uniforme ? "Carta V7.3" : stabile ? "Carta V7.2" : fluida ? "Carta V7.1" : settima ? "Carta V7" : "Carta V6.2") + " · Trascina o tocca il bordo in orizzontale con Doppia: auto. In pagina singola resta la dissolvenza."
+                ? (continuaCarta ? "Carta V7.6" : progressiva ? "Carta V7.5" : morbida ? "Carta V7.4" : uniforme ? "Carta V7.3" : stabile ? "Carta V7.2" : fluida ? "Carta V7.1" : settima ? "Carta V7" : "Carta V6.2") + " · Trascina o tocca il bordo in orizzontale con Doppia: auto. In pagina singola resta la dissolvenza."
                 : settings.svolta === "spazzata"
                 ? "Il foglio scorre via come sfogliato. È la più bella e la più cara: il browser fotografa la pagina due volte, e su uno schermo che fatica l'attesa prima del movimento si sente."
                 : settings.svolta === "dissolvenza"

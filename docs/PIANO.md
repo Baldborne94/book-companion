@@ -1,5 +1,9 @@
 # 📖✨ Book Companion — Piano di lavoro "Biblioteca Magica"
 
+### Fase S · Carta V7.6
+
+- Integrati precaricamento ai confini dei capitoli EPUB e contrasto notturno. Chromium verificato con clic, dito, annullamento, ritardo simulato e confronto V7.5. Da valutare su Android.
+
 ### Fase R · Carta V7.5
 
 - Integrati piega progressiva, flessione degli angoli, ombra sotto il lembo e posa più dolce. In Chromium verificati confronto V7.4, trascinamento, annullamento e clic. Confrontare nitidezza e diagnostica sul tablet.
