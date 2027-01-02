@@ -388,12 +388,12 @@ const SCENE = [
           if(lato===6 ? await x()!==0 : await x()<1000)throw Error("clic V7 non riuscito");
         }
         await p.evaluate(()=>{
-          window.lavoroCarta={drawElements:0,bufferSubData:0,generateMipmap:0,texImage2D:0};
+          window.lavoroCarta={drawElements:0,bufferSubData:0,generateMipmap:0,texImage2D:0,texSubImage2D:0};
           const proto=WebGL2RenderingContext.prototype;
           for(const k of Object.keys(window.lavoroCarta)){
             const originale=proto[k];
             proto[k]=function(...args){
-              if(this.canvas.dataset?.carta==="v71")window.lavoroCarta[k]++;
+              if(["v71","v75"].includes(this.canvas.dataset?.carta))window.lavoroCarta[k]++;
               return originale.apply(this,args);
             };
           }
@@ -466,7 +466,36 @@ const SCENE = [
         await p.mouse.click(6,460);
         await morbida.waitFor({state:"visible",timeout:3500});
         await finche(async()=>await x()===0,5000,"V7.4 clic");
-        await versione("7.4","6.2");
+        await versione("7.4","7.5");
+        const progressiva=p.locator('canvas[data-carta="v75"]');
+        await dito("touchStart",1360);
+        await dito("touchMove",1080);
+        await dito("touchMove",460);
+        await progressiva.waitFor({state:"visible",timeout:3500});
+        const attiva=await progressiva.evaluate(el=>{
+          const gl=el.getContext("webgl2"), prog=gl.getParameter(gl.CURRENT_PROGRAM);
+          return gl.getUniform(prog,gl.getUniformLocation(prog,"progressiva")) && !gl.getError();
+        });
+        if(!attiva)throw Error("V7.5 piega progressiva assente");
+        await dito("touchEnd");
+        await finche(async()=>await x()>1000,5000,"V7.5 dito");
+        await progressiva.waitFor({state:"hidden",timeout:2500});
+        await aspetta(600);
+        await p.mouse.click(6,460);
+        await progressiva.waitFor({state:"visible",timeout:3500});
+        await finche(async()=>await x()===0,5000,"V7.5 clic");
+        const dopo=await p.evaluate(()=>window.lavoroCarta);
+        if(dopo.drawElements<=lavoro.drawElements || dopo.bufferSubData || dopo.generateMipmap!==dopo.texImage2D+dopo.texSubImage2D)
+          throw Error("lavoro per frame V7.5 "+JSON.stringify(dopo));
+        await progressiva.waitFor({state:"hidden",timeout:2500});
+        await aspetta(500);
+        await dito("touchStart",1360);
+        await dito("touchMove",1070);
+        await progressiva.waitFor({state:"visible",timeout:3500});
+        await dito("touchCancel");
+        await progressiva.waitFor({state:"hidden",timeout:2500});
+        if(await x()!==0)throw Error("V7.5 posizione cambiata dopo annullamento");
+        await versione("7.5","6.2");
         if(await x()!==0 || !await p.locator('[ref="bc-hl"]').count())throw Error("ritorno alla V6.2");
         await p.mouse.click(1495,460);
         await tela.waitFor({state:"visible",timeout:3500});
